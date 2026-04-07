@@ -26,6 +26,7 @@ dependencies = [
     "httpx>=0.26,<1",              # Pre-1.0; bound to 0.x
     "bcrypt>=4.0,<5",              # Bound to bcrypt 4.x
     "pyjwt>=2.8,<3",              # Bound to PyJWT 2.x
+    "python-dateutil>=2.8,<3",    # Bound to dateutil 2.x
 ]
 
 [project.optional-dependencies]
