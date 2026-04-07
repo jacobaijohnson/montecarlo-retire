@@ -68,10 +68,18 @@ describe("Dockerfile health checks", () => {
 
   describe("LSIO Dockerfile", () => {
     let content: string;
+    let healthcheckScript: string;
 
     beforeAll(() => {
       content = fs.readFileSync(
         path.join(projectRoot, "Dockerfile.lsio"),
+        "utf-8"
+      );
+      healthcheckScript = fs.readFileSync(
+        path.join(
+          projectRoot,
+          "root/etc/s6-overlay/scripts/healthcheck"
+        ),
         "utf-8"
       );
     });
@@ -80,12 +88,20 @@ describe("Dockerfile health checks", () => {
       expect(content).toContain("HEALTHCHECK");
     });
 
-    it("checks port 4010 (LSIO frontend port)", () => {
-      expect(content).toContain("localhost:4010");
+    it("uses the comprehensive healthcheck script", () => {
+      expect(content).toContain("/etc/s6-overlay/scripts/healthcheck");
     });
 
-    it("uses curl for health check", () => {
-      expect(content).toMatch(/curl.*localhost:4010/);
+    it("healthcheck script checks frontend on port 4010", () => {
+      expect(healthcheckScript).toMatch(/curl.*127\.0\.0\.1:4010/);
+    });
+
+    it("healthcheck script checks backend on port 8000", () => {
+      expect(healthcheckScript).toMatch(/curl.*127\.0\.0\.1:8000/);
+    });
+
+    it("healthcheck script checks tunnel when active", () => {
+      expect(healthcheckScript).toMatch(/curl.*127\.0\.0\.1:2000/);
     });
 
     it("has reasonable interval and timeout", () => {

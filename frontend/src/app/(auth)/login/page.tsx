@@ -57,8 +57,8 @@ export default function LoginPage() {
               </label>
               <Input
                 id="email"
-                type="text"
-                placeholder="you@example.com or username"
+                type="email"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);

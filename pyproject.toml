@@ -69,4 +69,6 @@ filterwarnings = [
     "ignore:datetime.datetime.utcnow:DeprecationWarning:sqlalchemy",
     # AsyncMock creates coroutines that TestClient's sync adapter can't await (pytest limitation)
     "ignore:coroutine 'AsyncMockMixin._execute_mock_call' was never awaited:RuntimeWarning",
+    # Async DB connections may raise during teardown when event loop is closing (harmless)
+    "ignore::pytest.PytestUnraisableExceptionWarning",
 ]

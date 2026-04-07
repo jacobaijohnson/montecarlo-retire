@@ -91,6 +91,6 @@ jobs:
         env:
           RETIRE_DATABASE_URL: postgresql+asyncpg://retire_user:retire_password@localhost:5432/retire_db
           RETIRE_AUTH_SECRET_KEY: test_secret_key_for_ci_only
-          RETIRE_AUTH_MODE: local
+          RETIRE_AUTH_MODE: optional
           RETIRE_RATE_LIMIT_ENABLED: "false"
           BETTER_AUTH_SECRET: test_better_auth_secret_for_ci_only

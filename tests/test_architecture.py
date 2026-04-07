@@ -23,6 +23,7 @@ AUTH_EXEMPT_PATHS: Set[str] = {
     "/api/v1/auth/login/json",
     "/api/v1/auth/register",
     "/api/v1/auth/logout",
+    "/api/v1/auth/refresh",
 }
 
 MUTATING_METHODS: Set[str] = {"POST", "PUT", "DELETE", "PATCH"}

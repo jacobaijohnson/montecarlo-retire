@@ -18,6 +18,19 @@ import AuthError from "@/app/(auth)/error";
 import NotFound from "@/app/not-found";
 
 describe("GlobalError", () => {
+  // GlobalError renders its own <html>/<body> (Next.js global-error convention).
+  // React 19 throws a validateDOMNesting error when <html> is nested inside
+  // the jsdom document. We suppress the console.error for these tests.
+  let consoleSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    consoleSpy.mockRestore();
+  });
+
   it("renders error message and try again button", () => {
     const mockReset = jest.fn();
     render(
