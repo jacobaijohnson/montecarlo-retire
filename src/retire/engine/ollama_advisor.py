@@ -11,13 +11,19 @@ from retire.exceptions import OllamaError
 from retire.models.scenario import Scenario, WithdrawalStrategy
 from retire.models.simulation import SimulationResult
 
-# Import conversation history for logging
-from utils.conversation_history import (
-    get_conversation_history,
-    ConversationType,
-    AdvisorRole,
-    ConversationContext,
-)
+# Import conversation history for logging (optional — module was pruned in Layer 1 cleanup)
+try:
+    from utils.conversation_history import (
+        get_conversation_history,
+        ConversationType,
+        AdvisorRole,
+        ConversationContext,
+    )
+except ImportError:
+    get_conversation_history = None
+    ConversationType = None
+    AdvisorRole = None
+    ConversationContext = None
 
 logger = logging.getLogger(__name__)
 

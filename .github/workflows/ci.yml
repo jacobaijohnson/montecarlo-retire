@@ -94,3 +94,4 @@ jobs:
           DATABASE_URL: postgresql+asyncpg://retire_user:retire_password@localhost:5432/retire_db
           JWT_SECRET: test_secret_key_for_ci_only
           BETTER_AUTH_SECRET: test_better_auth_secret_for_ci_only
+          AUTH_MODE: local
