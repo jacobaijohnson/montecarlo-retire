@@ -16,7 +16,7 @@ ENV NODE_ENV=production
 RUN pnpm build
 
 # ---- Stage 2: Build Python backend ----
-FROM python:3.13-slim AS backend-builder
+FROM python:3.14-slim AS backend-builder
 WORKDIR /build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
