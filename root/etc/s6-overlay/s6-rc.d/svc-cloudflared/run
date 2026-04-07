@@ -51,12 +51,18 @@ for i in $(seq 1 60); do
     sleep 2
 done
 
+# ---- Metrics port (tunnel health) ----
+METRICS_PORT="${TUNNEL_METRICS_PORT:-2000}"
+echo "[svc-cloudflared] Health metrics available at http://127.0.0.1:${METRICS_PORT}/ready"
+
 # ---- Run cloudflared ----
 # --no-autoupdate: we pin the version in the Dockerfile
 # --protocol auto: uses QUIC with HTTP/2 fallback
+# --metrics: exposes /ready and /metrics endpoints for tunnel health
 exec cloudflared tunnel \
     --no-autoupdate \
     --protocol auto \
+    --metrics "127.0.0.1:${METRICS_PORT}" \
     --loglevel info \
     --logfile /config/logs/cloudflared.log \
     run --token "${TOKEN}" \
