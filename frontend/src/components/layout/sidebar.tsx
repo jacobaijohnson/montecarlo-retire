@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
-  FileText,
   BarChart3,
   Brain,
   GitCompare,
@@ -27,11 +26,6 @@ const navItems = [
     title: "Dashboard",
     href: "/scenarios",
     icon: LayoutDashboard,
-  },
-  {
-    title: "Planning",
-    href: "/planning",
-    icon: FileText,
   },
   {
     title: "Analytics",
