@@ -1,0 +1,44 @@
+#!/bin/bash
+# ============================================================================
+# Container Health Check
+# Checks all running services and reports their status.
+# Used by Docker HEALTHCHECK and can be run manually:
+#   docker exec montecarlo-retire /etc/s6-overlay/scripts/healthcheck
+# ============================================================================
+
+HEALTHY=true
+
+# ---- Frontend (Next.js on port 4010) ----
+if curl -sf http://127.0.0.1:4010/ >/dev/null 2>&1; then
+    echo "[health] frontend: ok"
+else
+    echo "[health] frontend: FAIL"
+    HEALTHY=false
+fi
+
+# ---- Backend API (FastAPI on port 8000) ----
+if curl -sf http://127.0.0.1:8000/health >/dev/null 2>&1; then
+    echo "[health] backend:  ok"
+else
+    echo "[health] backend:  FAIL"
+    HEALTHY=false
+fi
+
+# ---- Cloudflare Tunnel (port 2000 — only checked when TUNNEL_TOKEN is set) ----
+if [ -n "${TUNNEL_TOKEN:-}" ] || [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then
+    if curl -sf http://127.0.0.1:2000/ready >/dev/null 2>&1; then
+        echo "[health] tunnel:   ok"
+    else
+        echo "[health] tunnel:   FAIL"
+        HEALTHY=false
+    fi
+else
+    echo "[health] tunnel:   disabled"
+fi
+
+# ---- Result ----
+if [ "${HEALTHY}" = true ]; then
+    exit 0
+else
+    exit 1
+fi

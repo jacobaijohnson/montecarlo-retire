@@ -2,6 +2,9 @@
 # Monte Carlo Retire — LSIO-style Docker Compose
 # Single container with embedded SQLite (no external database required)
 # Port 4010 — inspired by 401(k)
+#
+# All configuration lives in .env — copy .env.lsio.example to .env first:
+#   cp .env.lsio.example .env
 # ============================================================================
 
 services:
@@ -12,33 +15,24 @@ services:
     container_name: montecarlo-retire
     environment:
       # LSIO standard
-      - PUID=1000
-      - PGID=1000
-      - TZ=Etc/UTC
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Etc/UTC}
       # Admin account (created on first boot)
       - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@localhost}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
-      # Better Auth
-      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      # Auth secrets
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:4010}
-      # Backend auth
-      - RETIRE_AUTH_SECRET_KEY=${RETIRE_AUTH_SECRET_KEY:-same-as-better-auth}
+      - RETIRE_AUTH_SECRET_KEY=${RETIRE_AUTH_SECRET_KEY:?Set RETIRE_AUTH_SECRET_KEY in .env}
       - RETIRE_AUTH_MODE=required
-      - RETIRE_CORS_ORIGINS=http://localhost:4010
-      # Registration policy: closed | open | allowlist,invite,approval (OR logic)
+      - RETIRE_CORS_ORIGINS=${RETIRE_CORS_ORIGINS:-http://localhost:4010}
+      # Registration
       - REGISTRATION_POLICY=${REGISTRATION_POLICY:-closed}
-      # AI Advisor (optional — point to external Ollama or leave default)
+      # AI Advisor (optional)
       - OLLAMA_HOST=${OLLAMA_HOST:-http://ollama:11434}
-      # ── Cloudflare Tunnel (optional) ──────────────────────────────
-      # Option A: Plain environment variable
-      #   - TUNNEL_TOKEN=${TUNNEL_TOKEN}
-      # Option B: Docker secret (recommended — see secrets: section below)
-      #   - TUNNEL_TOKEN_FILE=/run/secrets/tunnel_token
-      # When active, RETIRE_AUTH_MODE is automatically enforced to "required".
-      # ──────────────────────────────────────────────────────────────
-    # Uncomment to use Docker secrets for the tunnel token:
-    # secrets:
-    #   - tunnel_token
+      # Cloudflare Tunnel (optional — set TUNNEL_TOKEN in .env to activate)
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:-}
     volumes:
       - ./config:/config
     ports:
@@ -67,33 +61,29 @@ volumes:
   ollama_data:
     driver: local
 
-# Uncomment to define the Docker secret for Cloudflare Tunnel:
-# secrets:
-#   tunnel_token:
-#     file: ./tunnel_token.txt   # One-line file containing your tunnel token
-
 # ============================================================================
-# Quick Start (local only):
+# Quick Start:
 #   1. cp .env.lsio.example .env
-#   2. Edit .env — set ADMIN_PASSWORD and BETTER_AUTH_SECRET
+#   2. Edit .env — set ADMIN_PASSWORD, BETTER_AUTH_SECRET, RETIRE_AUTH_SECRET_KEY
 #   3. docker compose -f docker-compose.lsio.yml up -d
 #   4. Open http://localhost:4010
 #   5. Log in with your ADMIN_EMAIL / ADMIN_PASSWORD
 #
-# Quick Start (Cloudflare Tunnel — expose to internet):
+# Cloudflare Tunnel (expose to internet without port forwarding):
 #   1. Create a tunnel at https://one.dash.cloudflare.com → Networks → Tunnels
-#   2. Copy the tunnel token
-#   3. Either:
-#      a) Add TUNNEL_TOKEN=<token> to your .env file, OR
-#      b) echo "<token>" > tunnel_token.txt and uncomment the secrets sections
-#   4. Set BETTER_AUTH_URL to your public domain (e.g. https://retire.example.com)
-#   5. Set RETIRE_CORS_ORIGINS to your public domain
-#   6. docker compose -f docker-compose.lsio.yml up -d
-#   7. Access via your Cloudflare domain — no port forwarding needed!
+#   2. Add TUNNEL_TOKEN=<token> to your .env
+#   3. Update BETTER_AUTH_URL and RETIRE_CORS_ORIGINS to your public domain
+#   4. docker compose -f docker-compose.lsio.yml up -d
+#   5. Access via your Cloudflare domain — no port forwarding needed!
 #
-# Configuration:
-#   All data stored in ./config/ — back up this directory
-#   Logs:     ./config/logs/         (includes cloudflared.log when tunnel active)
+# Health Checks:
+#   App:    docker exec montecarlo-retire curl -sf http://127.0.0.1:4010/
+#   API:    docker exec montecarlo-retire curl -sf http://127.0.0.1:8000/health
+#   Tunnel: docker exec montecarlo-retire curl -sf http://127.0.0.1:2000/ready
+#
+# Data:
+#   All persistent data in ./config/ — back up this directory
+#   Logs:     ./config/logs/  (backend.log, frontend.log, cloudflared.log)
 #   Database: ./config/db/
 #   Backups:  ./config/backups/
 #
