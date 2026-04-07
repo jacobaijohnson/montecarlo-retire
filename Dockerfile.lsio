@@ -36,7 +36,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 RUN uv pip install ".[ai]" python-dateutil aiosqlite scipy "python-jose[cryptography]"
 
 # ---- Stage 3: Production runtime ----
-FROM alpine:3.21
+FROM alpine:3.23
 
 # set version label
 ARG BUILD_DATE
