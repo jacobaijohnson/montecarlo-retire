@@ -16,13 +16,13 @@ ENV NODE_ENV=production
 RUN pnpm build
 
 # ---- Stage 2: Build Python backend ----
-FROM python:3.13-slim AS backend-builder
+FROM python:3.13-alpine AS backend-builder
 WORKDIR /build
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
+RUN apk add --no-cache \
+    build-base \
     libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+    libffi-dev
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.3 /uv /usr/local/bin/uv
 
