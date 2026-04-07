@@ -1,0 +1,196 @@
+"""
+JWKS Token Verifier for Better Auth JWT Bridge.
+
+This module verifies JWTs issued by Better Auth's JWT plugin.
+Instead of using a shared secret (HS256), Better Auth signs JWTs
+with an RSA private key and exposes the public key via a JWKS endpoint.
+
+FastAPI fetches the public keys from the JWKS endpoint and uses them
+to verify incoming JWTs statelessly — no database call needed for
+token verification.
+
+Flow:
+  1. User logs in via Better Auth on the Next.js frontend
+  2. Frontend requests a JWT via Better Auth's /api/auth/token endpoint
+  3. Frontend sends the JWT as Bearer token to FastAPI
+  4. FastAPI fetches JWKS from Next.js and verifies the JWT signature
+  5. FastAPI extracts user info from the JWT claims
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Optional
+
+import httpx
+from jose import jwt, JWTError, jwk
+from jose.utils import base64url_decode
+
+logger = logging.getLogger(__name__)
+
+
+class JWKSVerifier:
+    """
+    Verifies JWTs using public keys fetched from a JWKS endpoint.
+
+    Features:
+    - Caches JWKS keys to avoid fetching on every request
+    - Automatically refreshes cache when keys expire or are not found
+    - Supports RSA (RS256) key types used by Better Auth
+    - Falls back gracefully if JWKS endpoint is unreachable
+    """
+
+    def __init__(
+        self,
+        jwks_url: str,
+        audience: Optional[str] = None,
+        issuer: Optional[str] = None,
+        cache_ttl: int = 3600,  # Cache keys for 1 hour
+    ):
+        self.jwks_url = jwks_url
+        self.audience = audience
+        self.issuer = issuer
+        self.cache_ttl = cache_ttl
+        self._keys: dict = {}
+        self._last_fetch: float = 0
+
+    async def _fetch_jwks(self) -> dict:
+        """Fetch JWKS from the Better Auth endpoint."""
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(self.jwks_url)
+                response.raise_for_status()
+                jwks_data = response.json()
+                self._keys = {
+                    key["kid"]: key
+                    for key in jwks_data.get("keys", [])
+                }
+                self._last_fetch = time.time()
+                logger.info(
+                    f"Fetched {len(self._keys)} keys from JWKS endpoint"
+                )
+                return jwks_data
+        except Exception as e:
+            logger.error(f"Failed to fetch JWKS from {self.jwks_url}: {e}")
+            return {}
+
+    async def _get_signing_key(self, kid: str) -> Optional[dict]:
+        """Get the signing key for a given key ID, refreshing cache if needed."""
+        # Check if cache is stale
+        if time.time() - self._last_fetch > self.cache_ttl:
+            await self._fetch_jwks()
+
+        # Try to find the key
+        key = self._keys.get(kid)
+        if key is None:
+            # Key not found — maybe keys were rotated, try refreshing
+            await self._fetch_jwks()
+            key = self._keys.get(kid)
+
+        return key
+
+    async def verify_token(self, token: str) -> Optional[dict]:
+        """
+        Verify a JWT token using JWKS public keys.
+
+        Returns the decoded token claims if valid, None otherwise.
+
+        The token is expected to contain:
+        - sub: The user ID
+        - email: The user's email
+        - iat: Issued at timestamp
+        - exp: Expiration timestamp
+        """
+        try:
+            # Decode the header without verification to get the key ID
+            unverified_header = jwt.get_unverified_header(token)
+            kid = unverified_header.get("kid")
+
+            if not kid:
+                logger.warning("JWT missing 'kid' in header")
+                return None
+
+            # Get the signing key
+            signing_key = await self._get_signing_key(kid)
+            if signing_key is None:
+                logger.warning(f"No signing key found for kid: {kid}")
+                return None
+
+            # Build verification options
+            options = {
+                "verify_exp": True,
+                "verify_iat": True,
+                "verify_sub": True,
+            }
+
+            # Audience and issuer verification (if configured)
+            if self.audience:
+                options["verify_aud"] = True
+            else:
+                options["verify_aud"] = False
+
+            if self.issuer:
+                options["verify_iss"] = True
+            else:
+                options["verify_iss"] = False
+
+            # Determine the algorithm from the key
+            algorithm = signing_key.get("alg", "RS256")
+
+            # Verify and decode the token
+            claims = jwt.decode(
+                token,
+                signing_key,
+                algorithms=[algorithm],
+                audience=self.audience if self.audience else None,
+                issuer=self.issuer if self.issuer else None,
+                options=options,
+            )
+
+            return claims
+
+        except JWTError as e:
+            logger.warning(f"JWT verification failed: {e}")
+            return None
+        except Exception as e:
+            logger.error(f"Unexpected error verifying JWT: {e}")
+            return None
+
+
+# Singleton instance — configured at startup
+_verifier: Optional[JWKSVerifier] = None
+
+
+def get_jwks_verifier() -> JWKSVerifier:
+    """Get the global JWKS verifier instance."""
+    global _verifier
+    if _verifier is None:
+        raise RuntimeError(
+            "JWKS verifier not initialized. Call init_jwks_verifier() first."
+        )
+    return _verifier
+
+
+def init_jwks_verifier(
+    frontend_url: str,
+    audience: Optional[str] = None,
+    issuer: Optional[str] = None,
+) -> JWKSVerifier:
+    """
+    Initialize the global JWKS verifier.
+
+    Args:
+        frontend_url: Base URL of the Next.js frontend (e.g., http://frontend:3000)
+        audience: Expected audience claim in the JWT (optional)
+        issuer: Expected issuer claim in the JWT (optional)
+    """
+    global _verifier
+    jwks_url = f"{frontend_url.rstrip('/')}/api/auth/.well-known/jwks.json"
+    _verifier = JWKSVerifier(
+        jwks_url=jwks_url,
+        audience=audience,
+        issuer=issuer,
+    )
+    logger.info(f"JWKS verifier initialized with endpoint: {jwks_url}")
+    return _verifier

@@ -1,0 +1,247 @@
+"""FastAPI application entry point."""
+
+import logging
+import uvicorn
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, APIRouter
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+
+from retire.config import settings
+from retire.db.engine import init_db
+from retire.guards import startup_security_check
+from retire.api import (
+    scenarios_router,
+    simulations_router,
+    comparisons_router,
+    advisor_router,
+    auth_router,
+)
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifespan handler."""
+    # Startup
+    logger.info(f"Starting {settings.app_name} in {settings.env.value} mode")
+    logger.info(f"Auth mode: {settings.auth_mode.value}")
+
+    # Safely log database info (mask credentials)
+    db_url = settings.database_url
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(db_url)
+        safe_url = f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 5432}/{parsed.path.lstrip('/')}"
+        logger.info(f"Database: {safe_url}")
+    except Exception:
+        logger.info("Database: configured")
+
+    # Production security checks
+    if settings.is_production:
+        if settings.auth_secret_key_is_auto_generated:
+            raise RuntimeError(
+                "CRITICAL: RETIRE_AUTH_SECRET_KEY must be set in production. "
+                "Auto-generated keys invalidate all JWTs on restart. "
+                "Generate a key with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            )
+        if "localhost" in settings.cors_origins:
+            logger.warning("CORS origins contain localhost in production - security risk!")
+    else:
+        if settings.auth_secret_key_is_auto_generated:
+            logger.warning(
+                "Auth secret key is auto-generated. JWTs will be invalidated on restart. "
+                "Set RETIRE_AUTH_SECRET_KEY for persistent sessions."
+            )
+
+    await init_db()
+
+    # Initialize JWKS verifier for Better Auth JWT bridge
+    if settings.jwks_enabled:
+        try:
+            from retire.auth.jwks_verifier import init_jwks_verifier
+            init_jwks_verifier(
+                frontend_url=settings.frontend_url,
+                issuer=settings.frontend_url,
+            )
+            logger.info(f"JWKS verifier initialized for frontend: {settings.frontend_url}")
+        except Exception as e:
+            logger.warning(f"Failed to initialize JWKS verifier: {e}")
+
+    # Runtime security guards
+    try:
+        startup_security_check(app, fail_on_violation=settings.is_production)
+    except RuntimeError:
+        if settings.is_production:
+            raise
+        logger.warning("Security guard check failed, continuing in dev mode")
+    except Exception as e:
+        logger.warning(f"Security guard check error: {e}")
+
+    # Recover any simulation jobs that were in-flight during the last shutdown
+    try:
+        from utils.background_simulation import recover_interrupted_jobs, cleanup_old_jobs
+        interrupted = await recover_interrupted_jobs()
+        if interrupted:
+            logger.info(f"Marked {interrupted} orphaned simulation job(s) as interrupted")
+        cleaned = await cleanup_old_jobs()
+        if cleaned:
+            logger.info(f"Cleaned up {cleaned} old simulation job(s)")
+    except Exception as e:
+        logger.debug(f"Simulation job recovery skipped: {e}")
+
+    yield
+    # Shutdown (cleanup if needed)
+    logger.info("Shutting down...")
+
+
+# OpenAPI Configuration
+
+OPENAPI_TAGS = [
+    {
+        "name": "authentication",
+        "description": "User authentication, registration, JWT tokens, API keys, and OAuth flows.",
+    },
+    {
+        "name": "scenarios",
+        "description": "Retirement scenarios CRUD operations. Create, read, update, delete, and clone scenarios.",
+    },
+    {
+        "name": "simulations",
+        "description": "Monte Carlo simulations for retirement planning. Run projections and analyze outcomes.",
+    },
+    {
+        "name": "compare",
+        "description": "Compare multiple scenarios side-by-side to evaluate different retirement strategies.",
+    },
+    {
+        "name": "advisor",
+        "description": "AI-powered retirement advice and recommendations based on your scenarios.",
+    },
+]
+
+app = FastAPI(
+    title=settings.app_name,
+    version="1.0.0",
+    description="""
+# Monte Carlo Retire API
+
+A comprehensive retirement planning API with Monte Carlo simulations, tax optimization,
+and multi-user support.
+
+## Features
+
+- **Monte Carlo Simulations**: Run thousands of market scenarios to estimate retirement success probability
+- **Tax Optimization**: Federal and state tax calculations with Roth conversion strategies
+- **Multiple Withdrawal Strategies**: Fixed percentage, VPW, guardrails, CAPE-adjusted, and floor-ceiling
+- **Account Support**: 401(k), IRA, Roth IRA, HSA, and taxable brokerage accounts
+- **Social Security**: Benefit estimation with taxation calculations
+
+## Authentication
+
+The API supports multiple authentication methods:
+- **JWT Tokens**: Short-lived access tokens with refresh capability
+- **API Keys**: Long-lived keys for programmatic access (prefix: `rp_`)
+- **OAuth 2.0**: Google OAuth integration
+
+## Versioning
+
+This API uses URL versioning. Current version: **v1**
+
+All endpoints are prefixed with `/api/v1/`
+    """,
+    lifespan=lifespan,
+    openapi_tags=OPENAPI_TAGS,
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json",
+)
+
+# CORS middleware - uses environment-configured origins
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
+    max_age=3600,
+)
+
+# API Version 1 Router
+
+api_v1 = APIRouter(prefix="/api/v1")
+
+# Include all routers under /api/v1
+api_v1.include_router(auth_router, prefix="/auth", tags=["authentication"])
+api_v1.include_router(scenarios_router, prefix="/scenarios", tags=["scenarios"])
+api_v1.include_router(simulations_router, prefix="/simulations", tags=["simulations"])
+api_v1.include_router(comparisons_router, prefix="/compare", tags=["compare"])
+api_v1.include_router(advisor_router, prefix="/advisor", tags=["advisor"])
+
+# Mount versioned API
+app.include_router(api_v1)
+
+
+
+@app.get("/health", tags=["health"])
+async def health_check():
+    """
+    Health check endpoint with database connectivity verification.
+
+    Returns the API health status and database connection state.
+    Use this endpoint for load balancer health checks and monitoring.
+    """
+    try:
+        from retire.db.engine import engine as db_engine
+        async with db_engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        return {"status": "healthy", "database": "connected", "version": "1.0.0"}
+    except Exception as e:
+        logger.error(f"Health check database connection failed: {e}")
+        return JSONResponse(
+            status_code=503,
+            content={"status": "degraded", "database": "unavailable", "version": "1.0.0"}
+        )
+
+
+@app.get("/", include_in_schema=False)
+async def root():
+    """Redirect to API documentation."""
+    return RedirectResponse(url="/docs")
+
+
+@app.get("/api", include_in_schema=False)
+async def api_root():
+    """API root - redirect to v1 documentation."""
+    return {
+        "message": "Monte Carlo Retire API",
+        "version": "1.0.0",
+        "docs": "/docs",
+        "v1": "/api/v1"
+    }
+
+
+# Static files
+static_dir = Path(__file__).parent / "static"
+if static_dir.exists():
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+
+def run():
+    """Run the development server."""
+    uvicorn.run(
+        "retire.main:app",
+        host=settings.host,
+        port=settings.port,
+        reload=True,
+    )
+
+
+if __name__ == "__main__":
+    run()

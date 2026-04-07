@@ -1,0 +1,545 @@
+"""Social Security benefit calculation engine.
+
+This module calculates Social Security retirement benefits including:
+- Average Indexed Monthly Earnings (AIME) calculation
+- Primary Insurance Amount (PIA) using bend points
+- Benefit adjustments for early/late claiming
+- Spousal and survivor benefits
+- Full Retirement Age determination by birth year
+"""
+
+import logging
+from dataclasses import dataclass
+from typing import Optional
+
+import numpy as np
+from numpy.typing import NDArray
+
+# Import constants
+import sys
+from pathlib import Path
+
+_project_root = Path(__file__).parent.parent.parent.parent
+if str(_project_root) not in sys.path:
+    sys.path.insert(0, str(_project_root))
+
+try:
+    from utils.constants import (
+        DEFAULT_COLA_RATE,
+        DEFAULT_INFLATION_RATE,
+        DEFAULT_WAGE_GROWTH_RATE,
+        DEFAULT_BEND_POINT_COLA,
+        FRA_BASE_AGE,
+        FRA_TRANSITIONAL_START,
+        FRA_MID_AGE,
+        FRA_TRANSITIONAL_END,
+        FRA_FULL_AGE,
+        SS_EARLY_REDUCTION_FIRST_36,
+        SS_EARLY_REDUCTION_BEYOND_36,
+        SS_DELAYED_CREDIT_PER_MONTH,
+        SS_MIN_CLAIMING_AGE,
+        SS_MAX_CLAIMING_AGE,
+    )
+except ImportError:
+    # Fallback constants if import fails
+    DEFAULT_COLA_RATE = 0.02
+    DEFAULT_INFLATION_RATE = 0.03
+    DEFAULT_WAGE_GROWTH_RATE = 0.035
+    DEFAULT_BEND_POINT_COLA = 0.025
+    FRA_BASE_AGE = 65
+    FRA_TRANSITIONAL_START = 1938
+    FRA_MID_AGE = 66
+    FRA_TRANSITIONAL_END = 1959
+    FRA_FULL_AGE = 67
+    SS_EARLY_REDUCTION_FIRST_36 = 5 / 9 / 100
+    SS_EARLY_REDUCTION_BEYOND_36 = 5 / 12 / 100
+    SS_DELAYED_CREDIT_PER_MONTH = 2 / 3 / 100
+    SS_MIN_CLAIMING_AGE = 62
+    SS_MAX_CLAIMING_AGE = 70
+
+logger = logging.getLogger(__name__)
+
+
+# Historical AWI values (source: SSA.gov/oact/cola/AWI.html)
+AWI_HISTORY = {
+    2020: 55628.60,
+    2021: 60575.07,
+    2022: 63795.13,
+    2023: 66621.80,
+    # Future years: projected at ~3.5% annual growth
+}
+AWI_2023 = AWI_HISTORY[2023]  # Keep backward compatibility
+
+# 2024 bend points (SSA published)
+BEND_POINT_1_2024 = 1174
+BEND_POINT_2_2024 = 7078
+# 2025 bend points (SSA published Oct 2024)
+BEND_POINT_1_2025 = 1226
+BEND_POINT_2_2025 = 7391
+
+BEND_POINTS_BY_YEAR = {
+    2024: (BEND_POINT_1_2024, BEND_POINT_2_2024),
+    2025: (BEND_POINT_1_2025, BEND_POINT_2_2025),
+}
+
+
+def get_bend_points(year: int, cola: float = DEFAULT_BEND_POINT_COLA) -> tuple[float, float]:
+    """Get PIA bend points for a given year.
+
+    If the year has published bend points, return them directly.
+    Otherwise, project from the closest known year using *cola* as the
+    annual adjustment rate.
+    """
+    if year in BEND_POINTS_BY_YEAR:
+        return BEND_POINTS_BY_YEAR[year]
+    base_year = max(y for y in BEND_POINTS_BY_YEAR if y <= year) \
+        if any(y <= year for y in BEND_POINTS_BY_YEAR) \
+        else max(BEND_POINTS_BY_YEAR.keys())
+    base_bp1, base_bp2 = BEND_POINTS_BY_YEAR[base_year]
+    factor = (1 + cola) ** (year - base_year)
+    return (base_bp1 * factor, base_bp2 * factor)
+
+# Replacement rates
+REPLACEMENT_RATE_1 = 0.90  # 90% of first bend point
+REPLACEMENT_RATE_2 = 0.32  # 32% between bend points
+REPLACEMENT_RATE_3 = 0.15  # 15% above second bend point
+
+# Maximum taxable earnings (2024)
+MAX_TAXABLE_EARNINGS_2024 = 168600
+
+# Full Retirement Age by birth year (IRS rules, fractional years)
+# CRITICAL-004: Must use exact fractional ages, not integer approximations
+FRA_TABLE = {
+    1938: 65 + 2 / 12,   # 65 years, 2 months
+    1939: 65 + 4 / 12,   # 65 years, 4 months
+    1940: 65 + 6 / 12,   # 65 years, 6 months
+    1941: 65 + 8 / 12,   # 65 years, 8 months
+    1942: 65 + 10 / 12,  # 65 years, 10 months
+    1955: 66 + 2 / 12,   # 66 years, 2 months
+    1956: 66 + 4 / 12,   # 66 years, 4 months
+    1957: 66 + 6 / 12,   # 66 years, 6 months
+    1958: 66 + 8 / 12,   # 66 years, 8 months
+    1959: 66 + 10 / 12,  # 66 years, 10 months
+}
+
+# Early/late claiming adjustments
+EARLY_REDUCTION_PER_MONTH = 5 / 9 / 100  # First 36 months before FRA
+EARLY_REDUCTION_ADDITIONAL = 5 / 12 / 100  # Additional months beyond 36
+DELAYED_CREDIT_PER_MONTH = 2 / 3 / 100  # Per month after FRA (born 1943+)
+
+
+@dataclass
+class EarningsRecord:
+    """A single year of earnings."""
+    year: int
+    earnings: float  # Nominal earnings
+
+
+@dataclass
+class SSBenefit:
+    """Calculated Social Security benefit."""
+    aime: float  # Average Indexed Monthly Earnings
+    pia: float  # Primary Insurance Amount (at FRA)
+    benefit_at_age: dict[int, float]  # Monthly benefit by claiming age
+    optimal_claiming_age: int
+    optimal_monthly_benefit: float
+    lifetime_value: dict[int, float]  # NPV of lifetime benefits by claiming age
+
+
+class SocialSecurityCalculator:
+    """Calculate Social Security benefits."""
+
+    def __init__(
+        self,
+        birth_year: int = 1960,
+        life_expectancy: int = 95,
+        discount_rate: float = 0.03,
+        cola_rate: float = None,
+        wage_growth_rate: float = None,
+        bend_point_cola: float = None,
+    ):
+        """
+        Initialize Social Security calculator.
+
+        Args:
+            birth_year: Year of birth
+            life_expectancy: Expected age at death
+            discount_rate: Rate for NPV calculations
+            cola_rate: Annual cost-of-living adjustment (defaults to DEFAULT_COLA_RATE)
+            wage_growth_rate: Annual wage growth rate for indexing (defaults to DEFAULT_WAGE_GROWTH_RATE)
+            bend_point_cola: Annual adjustment for bend points (defaults to DEFAULT_BEND_POINT_COLA)
+        """
+        self.birth_year = birth_year
+        self.life_expectancy = life_expectancy
+        self.discount_rate = discount_rate
+        self.cola_rate = cola_rate if cola_rate is not None else DEFAULT_COLA_RATE
+        self.wage_growth_rate = wage_growth_rate if wage_growth_rate is not None else DEFAULT_WAGE_GROWTH_RATE
+        self.bend_point_cola = bend_point_cola if bend_point_cola is not None else DEFAULT_BEND_POINT_COLA
+        self.fra = self._get_fra()
+
+    @classmethod
+    def from_scenario(cls, scenario) -> "SocialSecurityCalculator":
+        """
+        Create a SocialSecurityCalculator from a Scenario object.
+
+        This factory method extracts birth_year from the scenario's primary person
+        and uses scenario's inflation_rate as a basis for COLA estimation.
+
+        Args:
+            scenario: The retirement scenario
+
+        Returns:
+            SocialSecurityCalculator configured with scenario values
+        """
+        from datetime import date
+        current_year = date.today().year
+        birth_year = current_year - scenario.primary.age
+
+        # Use scenario inflation rate as proxy for COLA (SS COLA typically tracks inflation)
+        cola_rate = scenario.inflation_rate if hasattr(scenario, 'inflation_rate') else DEFAULT_COLA_RATE
+
+        return cls(
+            birth_year=birth_year,
+            cola_rate=cola_rate,
+        )
+
+    def _get_fra(self) -> float:
+        """Get Full Retirement Age based on birth year per IRS rules.
+
+        Returns fractional years (e.g. 66.167 for birth year 1955 = 66 years, 2 months).
+        See CRITICAL-004 for details.
+        """
+        if self.birth_year <= 1937:
+            return 65.0
+        elif self.birth_year in FRA_TABLE:
+            return FRA_TABLE[self.birth_year]
+        elif 1943 <= self.birth_year <= 1954:
+            return 66.0
+        elif self.birth_year >= 1960:
+            return 67.0
+        else:
+            return 67.0
+
+    def calculate_aime(
+        self,
+        earnings_history: list[EarningsRecord],
+        reference_year: int = 2024,
+    ) -> float:
+        """
+        Calculate Average Indexed Monthly Earnings.
+
+        Uses highest 35 years of indexed earnings.
+
+        Args:
+            earnings_history: List of yearly earnings records
+            reference_year: Year to use for indexing
+
+        Returns:
+            AIME (monthly amount)
+        """
+        # Index each year's earnings to the reference year
+        indexed_earnings = []
+
+        for record in earnings_history:
+            # Cap at maximum taxable earnings for that year
+            # Simplified: using 2024 cap for all years
+            capped = min(record.earnings, MAX_TAXABLE_EARNINGS_2024)
+
+            # NOTE: Using general wage_growth_rate as proxy for SSA's Average Wage Index.
+            # AWI can differ from general wage growth by 0.5-1.5% annually.
+            # For more accurate PIA, load historical AWI from SSA data.
+            years_to_index = reference_year - record.year
+            index_factor = (1 + self.wage_growth_rate) ** years_to_index
+            indexed = capped * index_factor
+
+            indexed_earnings.append(indexed)
+
+        # Sort and take highest 35 years
+        indexed_earnings.sort(reverse=True)
+        top_35 = indexed_earnings[:35]
+
+        # Pad with zeros if less than 35 years
+        while len(top_35) < 35:
+            top_35.append(0)
+
+        # AIME = total of 35 years / 420 months
+        total = sum(top_35)
+        aime = total / 420
+
+        return aime
+
+    def calculate_pia(
+        self,
+        aime: float,
+        reference_year: int = 2024,
+    ) -> float:
+        """
+        Calculate Primary Insurance Amount using bend point formula.
+
+        PIA = 90% of first bend point
+            + 32% between bend points
+            + 15% above second bend point
+
+        Args:
+            aime: Average Indexed Monthly Earnings
+            reference_year: Year for bend point values
+
+        Returns:
+            PIA (monthly benefit at Full Retirement Age)
+        """
+        bend_1, bend_2 = get_bend_points(reference_year, cola=self.bend_point_cola)
+
+        # Apply replacement rates
+        if aime <= bend_1:
+            pia = aime * REPLACEMENT_RATE_1
+        elif aime <= bend_2:
+            pia = (
+                bend_1 * REPLACEMENT_RATE_1
+                + (aime - bend_1) * REPLACEMENT_RATE_2
+            )
+        else:
+            pia = (
+                bend_1 * REPLACEMENT_RATE_1
+                + (bend_2 - bend_1) * REPLACEMENT_RATE_2
+                + (aime - bend_2) * REPLACEMENT_RATE_3
+            )
+
+        return pia
+
+    def calculate_benefit_at_age(
+        self,
+        pia: float,
+        claiming_age: int,
+    ) -> float:
+        """
+        Calculate monthly benefit for a specific claiming age.
+
+        Early claiming (62-FRA): Reduced benefit
+        Late claiming (FRA-70): Increased benefit (Delayed Retirement Credits)
+
+        Args:
+            pia: Primary Insurance Amount
+            claiming_age: Age when benefits begin
+
+        Returns:
+            Monthly benefit amount
+        """
+        if claiming_age < 62:
+            raise ValueError("Cannot claim before age 62")
+        if claiming_age > 70:
+            claiming_age = 70  # No additional credit after 70
+
+        fra = self.fra
+        months_diff = (claiming_age - fra) * 12
+
+        if months_diff < 0:
+            # Early claiming reduction
+            months_early = -months_diff
+
+            if months_early <= 36:
+                # First 36 months: 5/9 of 1% per month
+                reduction = months_early * EARLY_REDUCTION_PER_MONTH
+            else:
+                # Additional months: 5/12 of 1% per month
+                reduction = (
+                    36 * EARLY_REDUCTION_PER_MONTH
+                    + (months_early - 36) * EARLY_REDUCTION_ADDITIONAL
+                )
+
+            return pia * (1 - reduction)
+
+        elif months_diff > 0:
+            # Delayed retirement credits
+            months_late = months_diff
+            credit = months_late * DELAYED_CREDIT_PER_MONTH
+            return pia * (1 + credit)
+
+        else:
+            # Claiming at FRA
+            return pia
+
+    def calculate_full_benefit(
+        self,
+        earnings_history: Optional[list[EarningsRecord]] = None,
+        estimated_pia: Optional[float] = None,
+    ) -> SSBenefit:
+        """
+        Calculate full Social Security benefit analysis.
+
+        Args:
+            earnings_history: Historical earnings for AIME calculation
+            estimated_pia: Direct PIA input if no earnings history
+
+        Returns:
+            SSBenefit with all claiming scenarios
+        """
+        if earnings_history:
+            aime = self.calculate_aime(earnings_history)
+            pia = self.calculate_pia(aime)
+        elif estimated_pia:
+            aime = 0  # Not calculated
+            pia = estimated_pia
+        else:
+            raise ValueError("Must provide earnings_history or estimated_pia")
+
+        # Calculate benefit at each claiming age
+        benefit_at_age = {}
+        for age in range(62, 71):
+            benefit_at_age[age] = self.calculate_benefit_at_age(pia, age)
+
+        # Calculate lifetime value (NPV) for each claiming age
+        lifetime_value = {}
+        for claiming_age in range(62, 71):
+            npv = self._calculate_lifetime_npv(
+                benefit_at_age[claiming_age],
+                claiming_age,
+            )
+            lifetime_value[claiming_age] = npv
+
+        # Find optimal claiming age (highest NPV)
+        optimal_age = max(lifetime_value, key=lifetime_value.get)
+
+        return SSBenefit(
+            aime=aime,
+            pia=pia,
+            benefit_at_age=benefit_at_age,
+            optimal_claiming_age=optimal_age,
+            optimal_monthly_benefit=benefit_at_age[optimal_age],
+            lifetime_value=lifetime_value,
+        )
+
+    def _calculate_lifetime_npv(
+        self,
+        monthly_benefit: float,
+        claiming_age: int,
+    ) -> float:
+        """
+        Calculate NPV of lifetime benefits.
+
+        Args:
+            monthly_benefit: Monthly benefit amount
+            claiming_age: Age when benefits start
+
+        Returns:
+            Net Present Value of all benefits
+        """
+        from retire.utils.money import to_decimal, to_float, money_round, Decimal
+
+        annual_benefit_d = to_decimal(monthly_benefit) * Decimal("12")
+        npv = Decimal("0")
+        cola = Decimal("1") + to_decimal(self.cola_rate)
+        discount = Decimal("1") + to_decimal(self.discount_rate)
+
+        for age in range(claiming_age, self.life_expectancy + 1):
+            years_from_now = age - claiming_age
+            discount_factor = discount ** years_from_now
+            npv += annual_benefit_d / discount_factor
+            annual_benefit_d *= cola
+
+        return to_float(money_round(npv))
+
+    def calculate_spousal_benefit(
+        self,
+        higher_earner_pia: float,
+        lower_earner_pia: float,
+        claiming_age: int,
+    ) -> float:
+        """
+        Calculate spousal benefit.
+
+        Spousal benefit = max(own benefit, 50% of spouse's PIA)
+
+        Args:
+            higher_earner_pia: PIA of higher-earning spouse
+            lower_earner_pia: PIA of lower-earning spouse
+            claiming_age: Age when claiming
+
+        Returns:
+            Monthly spousal benefit
+        """
+        # Own benefit at claiming age
+        own_benefit = self.calculate_benefit_at_age(lower_earner_pia, claiming_age)
+
+        # Spousal benefit (50% of higher earner's PIA)
+        # Note: Spousal benefit is reduced if claimed before FRA
+        spousal_max = higher_earner_pia * 0.5
+
+        if claiming_age < self.fra:
+            # Two-tier reduction for early claiming:
+            # First 36 months: 25/36 of 1% per month (≈0.694%/month)
+            # Beyond 36 months: 5/12 of 1% per month (≈0.417%/month)
+            months_early = (self.fra - claiming_age) * 12
+            if months_early <= 36:
+                reduction = months_early * (25 / 36 / 100)
+            else:
+                reduction = (
+                    36 * (25 / 36 / 100)
+                    + (months_early - 36) * (5 / 12 / 100)
+                )
+            spousal_benefit = spousal_max * (1 - reduction)
+        else:
+            spousal_benefit = spousal_max
+
+        return max(own_benefit, spousal_benefit)
+
+    def calculate_survivor_benefit(
+        self,
+        deceased_pia: float,
+        survivor_claiming_age: int,
+    ) -> float:
+        """
+        Calculate survivor benefit.
+
+        Survivor can receive up to 100% of deceased's benefit.
+
+        Args:
+            deceased_pia: PIA of deceased spouse
+            survivor_claiming_age: Age when survivor claims
+
+        Returns:
+            Monthly survivor benefit
+        """
+        # Full survivor benefit is deceased's PIA (or actual benefit if higher)
+        full_benefit = deceased_pia
+
+        # Reduced if claimed before survivor's FRA
+        if survivor_claiming_age < self.fra:
+            # Reduction starts at 60 (earliest eligibility)
+            months_early = (self.fra - survivor_claiming_age) * 12
+            max_months_early = (self.fra - 60) * 12
+            reduction = 0.285 * (months_early / max_months_early)  # Max 28.5% reduction
+            return full_benefit * (1 - reduction)
+
+        return full_benefit
+
+    def estimate_benefit_from_income(
+        self,
+        current_annual_income: float,
+        years_worked: int = 35,
+    ) -> float:
+        """
+        Quick estimate of PIA from current income.
+
+        Useful when full earnings history isn't available.
+
+        Args:
+            current_annual_income: Current annual income
+            years_worked: Years expected to work
+
+        Returns:
+            Estimated PIA (monthly)
+        """
+        # Assume income was consistent (inflation-adjusted)
+        # This is a rough estimate
+        capped_income = min(current_annual_income, MAX_TAXABLE_EARNINGS_2024)
+
+        # Create synthetic earnings history
+        earnings = [
+            EarningsRecord(year=2024 - i, earnings=capped_income / ((1.035) ** i))
+            for i in range(years_worked)
+        ]
+
+        aime = self.calculate_aime(earnings)
+        pia = self.calculate_pia(aime)
+
+        return pia
