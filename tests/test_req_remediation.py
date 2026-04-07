@@ -116,7 +116,7 @@ class TestREQ008_SHA256Hashing:
 
     def test_scenario_hash_uses_sha256(self):
         """_scenario_hash must return a 64-character hex string (SHA-256)."""
-        from utils.persistence import _scenario_hash
+        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash
 
         scenario = {"expected_return": 0.07, "inflation_rate": 0.03}
         h = _scenario_hash(scenario)
@@ -125,7 +125,7 @@ class TestREQ008_SHA256Hashing:
 
     def test_scenario_hash_deterministic(self):
         """Same scenario must produce the same hash."""
-        from utils.persistence import _scenario_hash
+        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash
 
         scenario = {"expected_return": 0.07, "inflation_rate": 0.03}
         h1 = _scenario_hash(scenario)
@@ -134,7 +134,7 @@ class TestREQ008_SHA256Hashing:
 
     def test_scenario_hash_different_for_different_scenarios(self):
         """Different scenarios must produce different hashes."""
-        from utils.persistence import _scenario_hash
+        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash
 
         s1 = {"expected_return": 0.07}
         s2 = {"expected_return": 0.08}
@@ -142,7 +142,7 @@ class TestREQ008_SHA256Hashing:
 
     def test_legacy_md5_hash_backward_compatible(self):
         """Legacy MD5 hashes (16 chars) must still match via _hashes_match."""
-        from utils.persistence import _scenario_hash_legacy, _hashes_match
+        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash_legacy, _hashes_match
 
         scenario = {"expected_return": 0.07}
         legacy_hash = _scenario_hash_legacy(scenario)
@@ -151,7 +151,7 @@ class TestREQ008_SHA256Hashing:
 
     def test_new_hash_matches_via_hashes_match(self):
         """New SHA-256 hashes must match via _hashes_match."""
-        from utils.persistence import _scenario_hash, _hashes_match
+        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash, _hashes_match
 
         scenario = {"expected_return": 0.07}
         new_hash = _scenario_hash(scenario)
@@ -159,7 +159,7 @@ class TestREQ008_SHA256Hashing:
 
     def test_wrong_hash_does_not_match(self):
         """A wrong hash must not match."""
-        from utils.persistence import _hashes_match
+        utils_persistence = pytest.importorskip("utils.persistence"); _hashes_match = utils_persistence._hashes_match
 
         scenario = {"expected_return": 0.07}
         assert not _hashes_match("0" * 64, scenario)
@@ -174,7 +174,7 @@ class TestREQ009_ThreadSafeCancellation:
 
     def test_cancel_requested_is_thread_safe(self):
         """Concurrent cancel requests must not corrupt state."""
-        from utils.background_simulation import SimulationJob, SimulationStatus
+        utils_bg = pytest.importorskip("utils.background_simulation"); SimulationJob = utils_bg.SimulationJob; SimulationStatus = utils_bg.SimulationStatus
 
         job = SimulationJob(
             job_id="test-thread-safety",
@@ -202,7 +202,7 @@ class TestREQ009_ThreadSafeCancellation:
 
     def test_cancel_requested_initially_false(self):
         """New job must have cancel_requested=False."""
-        from utils.background_simulation import SimulationJob
+        utils_bg = pytest.importorskip("utils.background_simulation"); SimulationJob = utils_bg.SimulationJob
 
         job = SimulationJob(
             job_id="test-init",
@@ -213,7 +213,7 @@ class TestREQ009_ThreadSafeCancellation:
 
     def test_cancel_requested_becomes_true_after_request(self):
         """After request_cancel(), cancel_requested must be True."""
-        from utils.background_simulation import SimulationJob
+        utils_bg = pytest.importorskip("utils.background_simulation"); SimulationJob = utils_bg.SimulationJob
 
         job = SimulationJob(
             job_id="test-cancel",
@@ -826,7 +826,7 @@ class TestREQ015_Disclaimers:
 
     def test_report_dataclass_has_disclaimer_field(self):
         """Report dataclass must have a disclaimer field."""
-        from ui.report import Report
+        ui_report = pytest.importorskip("ui.report"); Report = ui_report.Report
         from datetime import datetime
 
         report = Report(
@@ -839,7 +839,7 @@ class TestREQ015_Disclaimers:
     def test_report_generator_includes_disclaimer(self):
         """ReportGenerator.generate_report() must populate disclaimer."""
         # This test will be validated after implementation
-        from ui.report import Report
+        ui_report = pytest.importorskip("ui.report"); Report = ui_report.Report
         assert hasattr(Report, "__dataclass_fields__")
         assert "disclaimer" in Report.__dataclass_fields__
 

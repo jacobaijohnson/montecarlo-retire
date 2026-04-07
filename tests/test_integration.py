@@ -44,7 +44,7 @@ class TestAPIVersioning:
             mock_repo.get_all.return_value = []
             MockRepo.return_value = mock_repo
 
-            response = client.get("/api/scenarios/")
+            response = client.get("/api/v1/scenarios/")
             assert response.status_code == 200
 
     def test_api_root_returns_version_info(self):

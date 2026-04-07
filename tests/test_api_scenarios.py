@@ -192,7 +192,7 @@ class TestListScenarios:
             mock_repo.get_all.return_value = []
             MockRepo.return_value = mock_repo
 
-            response = client.get("/api/scenarios/")
+            response = client.get("/api/v1/scenarios/")
 
             assert response.status_code == 200
             assert response.json() == []
@@ -206,7 +206,7 @@ class TestListScenarios:
             mock_repo.get_all.return_value = [mock_scenario_orm]
             MockRepo.return_value = mock_repo
 
-            response = client.get("/api/scenarios/")
+            response = client.get("/api/v1/scenarios/")
 
             assert response.status_code == 200
             data = response.json()
@@ -236,7 +236,7 @@ class TestListScenarios:
             mock_repo.get_all.return_value = [mock_scenario_orm, mock_scenario_2]
             MockRepo.return_value = mock_repo
 
-            response = client.get("/api/scenarios/")
+            response = client.get("/api/v1/scenarios/")
 
             assert response.status_code == 200
             data = response.json()
@@ -261,7 +261,7 @@ class TestListScenarios:
             mock_repo.get_all.return_value = [mock_scenario_orm]
             MockRepo.return_value = mock_repo
 
-            response = client.get("/api/scenarios/")
+            response = client.get("/api/v1/scenarios/")
 
             assert response.status_code == 200
             data = response.json()
@@ -283,7 +283,7 @@ class TestCreateScenario:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 200
             data = response.json()
@@ -303,7 +303,7 @@ class TestCreateScenario:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_married_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_married_scenario_data)
 
             assert response.status_code == 200
 
@@ -311,7 +311,7 @@ class TestCreateScenario:
         """Test creating scenario without required name field returns 422."""
         del valid_scenario_data["name"]
 
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
         data = response.json()
@@ -321,7 +321,7 @@ class TestCreateScenario:
         """Test creating scenario without required primary person returns 422."""
         del valid_scenario_data["primary"]
 
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
 
@@ -329,7 +329,7 @@ class TestCreateScenario:
         """Test creating scenario with invalid return_model returns 422."""
         valid_scenario_data["return_model"] = "invalid_model"
 
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
         data = response.json()
@@ -339,7 +339,7 @@ class TestCreateScenario:
         """Test creating scenario with invalid withdrawal_strategy returns 422."""
         valid_scenario_data["withdrawal_strategy"] = "invalid_strategy"
 
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
 
@@ -347,7 +347,7 @@ class TestCreateScenario:
         """Test creating scenario with invalid account type returns 422."""
         valid_scenario_data["accounts"][0]["account_type"] = "invalid_type"
 
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
 
@@ -356,7 +356,7 @@ class TestCreateScenario:
         valid_scenario_data["accounts"][0]["balance"] = -50000
 
         # No mock needed - validation fails before repository is called
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         # Pydantic model validation should catch negative balance
         assert response.status_code == 422
@@ -366,7 +366,7 @@ class TestCreateScenario:
         valid_scenario_data["expected_return"] = 0.6
 
         # No mock needed - validation fails before repository is called
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
 
@@ -375,7 +375,7 @@ class TestCreateScenario:
         valid_scenario_data["withdrawal_rate"] = 0.20
 
         # No mock needed - validation fails before repository is called
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
 
@@ -384,7 +384,7 @@ class TestCreateScenario:
         valid_scenario_data["withdrawal_rate"] = 0.005
 
         # No mock needed - validation fails before repository is called
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
 
@@ -401,7 +401,7 @@ class TestCreateScenario:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             # Future birth dates are currently accepted (no validation)
             assert response.status_code == 200
@@ -411,7 +411,7 @@ class TestCreateScenario:
         valid_scenario_data["primary"]["ss_claiming_age"] = 60
 
         # No mock needed - validation fails before repository is called
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
 
@@ -420,7 +420,7 @@ class TestCreateScenario:
         valid_scenario_data["primary"]["ss_claiming_age"] = 75
 
         # No mock needed - validation fails before repository is called
-        response = client.post("/api/scenarios/", json=valid_scenario_data)
+        response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
         assert response.status_code == 422
 
@@ -434,7 +434,7 @@ class TestCreateScenario:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 200
             data = response.json()
@@ -459,7 +459,7 @@ class TestCreateScenario:
                 mock_repo.create.return_value = mock_scenario_orm
                 MockRepo.return_value = mock_repo
 
-                response = client.post("/api/scenarios/", json=valid_scenario_data)
+                response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
                 assert response.status_code == 200, f"Failed for strategy: {strategy}"
 
@@ -480,7 +480,7 @@ class TestCreateScenario:
                 mock_repo.create.return_value = mock_scenario_orm
                 MockRepo.return_value = mock_repo
 
-                response = client.post("/api/scenarios/", json=valid_scenario_data)
+                response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
                 assert response.status_code == 200, f"Failed for return model: {model}"
 
@@ -513,7 +513,7 @@ class TestCreateScenario:
                 mock_repo.create.return_value = mock_scenario_orm
                 MockRepo.return_value = mock_repo
 
-                response = client.post("/api/scenarios/", json=valid_scenario_data)
+                response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
                 assert response.status_code == 200, f"Failed for account type: {account_type}"
 
@@ -534,7 +534,7 @@ class TestGetScenario:
             mock_repo.get_by_id.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.get(f"/api/scenarios/{scenario_id}")
+            response = client.get(f"/api/v1/scenarios/{scenario_id}")
 
             assert response.status_code == 200
             data = response.json()
@@ -554,7 +554,7 @@ class TestGetScenario:
             mock_repo.get_by_id.return_value = None
             MockRepo.return_value = mock_repo
 
-            response = client.get(f"/api/scenarios/{invalid_id}")
+            response = client.get(f"/api/v1/scenarios/{invalid_id}")
 
             assert response.status_code == 404
             data = response.json()
@@ -570,13 +570,13 @@ class TestGetScenario:
             mock_repo.get_by_id.return_value = None
             MockRepo.return_value = mock_repo
 
-            response = client.get(f"/api/scenarios/{nonexistent_uuid}")
+            response = client.get(f"/api/v1/scenarios/{nonexistent_uuid}")
 
             assert response.status_code == 404
 
     def test_get_scenario_invalid_uuid_format(self):
         """Test getting a scenario with invalid UUID format returns 400."""
-        response = client.get("/api/scenarios/nonexistent-id-12345")
+        response = client.get("/api/v1/scenarios/nonexistent-id-12345")
         assert response.status_code == 400
         assert "Invalid scenario ID format" in response.json()["detail"]
 
@@ -590,7 +590,7 @@ class TestGetScenario:
             mock_repo.get_by_id.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.get(f"/api/scenarios/{scenario_id}")
+            response = client.get(f"/api/v1/scenarios/{scenario_id}")
 
             assert response.status_code == 200
             data = response.json()
@@ -628,7 +628,7 @@ class TestGetScenario:
             mock_repo.get_by_id.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.get(f"/api/scenarios/{scenario_id}")
+            response = client.get(f"/api/v1/scenarios/{scenario_id}")
 
             assert response.status_code == 200
             data = response.json()
@@ -665,7 +665,7 @@ class TestUpdateScenario:
             mock_repo.update.return_value = updated_mock
             MockRepo.return_value = mock_repo
 
-            response = client.put(f"/api/scenarios/{scenario_id}", json=valid_scenario_data)
+            response = client.put(f"/api/v1/scenarios/{scenario_id}", json=valid_scenario_data)
 
             assert response.status_code == 200
             data = response.json()
@@ -681,7 +681,7 @@ class TestUpdateScenario:
             mock_repo.get_by_id.return_value = None
             MockRepo.return_value = mock_repo
 
-            response = client.put(f"/api/scenarios/{invalid_id}", json=valid_scenario_data)
+            response = client.put(f"/api/v1/scenarios/{invalid_id}", json=valid_scenario_data)
 
             assert response.status_code == 404
             data = response.json()
@@ -695,7 +695,7 @@ class TestUpdateScenario:
             # Missing required primary field
         }
 
-        response = client.put(f"/api/scenarios/{scenario_id}", json=invalid_data)
+        response = client.put(f"/api/v1/scenarios/{scenario_id}", json=invalid_data)
 
         assert response.status_code == 422
 
@@ -709,7 +709,7 @@ class TestUpdateScenario:
             mock_repo.get_by_id.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.put(f"/api/scenarios/{scenario_id}", json=valid_scenario_data)
+            response = client.put(f"/api/v1/scenarios/{scenario_id}", json=valid_scenario_data)
 
             assert response.status_code == 422
 
@@ -736,7 +736,7 @@ class TestUpdateScenario:
             mock_repo.update.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.put(f"/api/scenarios/{scenario_id}", json=valid_scenario_data)
+            response = client.put(f"/api/v1/scenarios/{scenario_id}", json=valid_scenario_data)
 
             assert response.status_code == 200
 
@@ -754,7 +754,7 @@ class TestUpdateScenario:
             mock_repo.update.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.put(f"/api/scenarios/{scenario_id}", json=valid_scenario_data)
+            response = client.put(f"/api/v1/scenarios/{scenario_id}", json=valid_scenario_data)
 
             assert response.status_code == 200
 
@@ -774,7 +774,7 @@ class TestDeleteScenario:
             mock_repo.delete.return_value = True
             MockRepo.return_value = mock_repo
 
-            response = client.delete(f"/api/scenarios/{scenario_id}")
+            response = client.delete(f"/api/v1/scenarios/{scenario_id}")
 
             assert response.status_code == 200
             data = response.json()
@@ -789,7 +789,7 @@ class TestDeleteScenario:
             mock_repo.delete.return_value = False
             MockRepo.return_value = mock_repo
 
-            response = client.delete(f"/api/scenarios/{invalid_id}")
+            response = client.delete(f"/api/v1/scenarios/{invalid_id}")
 
             assert response.status_code == 404
             data = response.json()
@@ -802,7 +802,7 @@ class TestDeleteScenario:
             mock_repo.delete.return_value = False
             MockRepo.return_value = mock_repo
 
-            response = client.delete("/api/scenarios/does-not-exist")
+            response = client.delete("/api/v1/scenarios/does-not-exist")
 
             assert response.status_code == 404
 
@@ -832,7 +832,7 @@ class TestCloneScenario:
             MockRepo.return_value = mock_repo
 
             response = client.post(
-                f"/api/scenarios/{original_id}/clone",
+                f"/api/v1/scenarios/{original_id}/clone",
                 json={"new_name": "Cloned Scenario"}
             )
 
@@ -851,7 +851,7 @@ class TestCloneScenario:
             MockRepo.return_value = mock_repo
 
             response = client.post(
-                f"/api/scenarios/{invalid_id}/clone",
+                f"/api/v1/scenarios/{invalid_id}/clone",
                 json={"new_name": "Cloned Test"}
             )
 
@@ -863,7 +863,7 @@ class TestCloneScenario:
         """Test cloning a scenario without new_name parameter returns 422."""
         scenario_id = mock_scenario_orm.id
 
-        response = client.post(f"/api/scenarios/{scenario_id}/clone")
+        response = client.post(f"/api/v1/scenarios/{scenario_id}/clone")
 
         assert response.status_code == 422
 
@@ -886,7 +886,7 @@ class TestCloneScenario:
             MockRepo.return_value = mock_repo
 
             response = client.post(
-                f"/api/scenarios/{original_id}/clone",
+                f"/api/v1/scenarios/{original_id}/clone",
                 json={"new_name": "Cloned Test"}
             )
 
@@ -915,7 +915,7 @@ class TestEdgeCases:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=minimal_data)
+            response = client.post("/api/v1/scenarios/", json=minimal_data)
 
             assert response.status_code == 200
 
@@ -934,7 +934,7 @@ class TestEdgeCases:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 200
 
@@ -950,7 +950,7 @@ class TestEdgeCases:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 200
 
@@ -965,7 +965,7 @@ class TestEdgeCases:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 200
 
@@ -991,7 +991,7 @@ class TestEdgeCases:
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 200
             data = response.json()
@@ -1000,7 +1000,7 @@ class TestEdgeCases:
     def test_malformed_json_request(self):
         """Test handling of malformed JSON in request."""
         response = client.post(
-            "/api/scenarios/",
+            "/api/v1/scenarios/",
             content="{ invalid json }",
             headers={"Content-Type": "application/json"}
         )
@@ -1010,7 +1010,7 @@ class TestEdgeCases:
     def test_wrong_content_type(self, valid_scenario_data):
         """Test handling of wrong content type."""
         response = client.post(
-            "/api/scenarios/",
+            "/api/v1/scenarios/",
             content=str(valid_scenario_data),
             headers={"Content-Type": "text/plain"}
         )
@@ -1019,7 +1019,7 @@ class TestEdgeCases:
 
     def test_empty_request_body(self):
         """Test handling of empty request body."""
-        response = client.post("/api/scenarios/", json={})
+        response = client.post("/api/v1/scenarios/", json={})
 
         assert response.status_code == 422
 
@@ -1040,7 +1040,7 @@ class TestEdgeCases:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 422
 
@@ -1059,7 +1059,7 @@ class TestValidationErrorDetails:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 422
             data = response.json()
@@ -1076,7 +1076,7 @@ class TestValidationErrorDetails:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 422
 
@@ -1088,6 +1088,6 @@ class TestValidationErrorDetails:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
-            response = client.post("/api/scenarios/", json=valid_scenario_data)
+            response = client.post("/api/v1/scenarios/", json=valid_scenario_data)
 
             assert response.status_code == 422

@@ -197,7 +197,7 @@ class TestRunSimulation:
             mock_simulator_instance.run.return_value = mock_simulation_result
             MockSimulator.return_value = mock_simulator_instance
 
-            response = client.post(f"/api/simulations/{scenario_id}/run")
+            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
             assert response.status_code == 200
             data = response.json()
@@ -228,7 +228,7 @@ class TestRunSimulation:
             mock_simulator_instance.run.return_value = mock_simulation_result
             MockSimulator.return_value = mock_simulator_instance
 
-            response = client.post(f"/api/simulations/{scenario_id}/run")
+            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
             assert response.status_code == 200
             data = response.json()
@@ -277,7 +277,7 @@ class TestRunSimulation:
             MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/simulations/{scenario_id}/run",
+                f"/api/v1/simulations/{scenario_id}/run",
                 json={"num_simulations": custom_num_simulations}
             )
 
@@ -315,7 +315,7 @@ class TestRunSimulation:
             MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/simulations/{scenario_id}/run",
+                f"/api/v1/simulations/{scenario_id}/run",
                 json={"random_seed": random_seed}
             )
 
@@ -335,7 +335,7 @@ class TestRunSimulation:
             mock_scenario_repo.get_by_id.return_value = None
             MockScenarioRepo.return_value = mock_scenario_repo
 
-            response = client.post(f"/api/simulations/{invalid_scenario_id}/run")
+            response = client.post(f"/api/v1/simulations/{invalid_scenario_id}/run")
 
             assert response.status_code == 404
             data = response.json()
@@ -348,7 +348,7 @@ class TestRunSimulation:
             mock_scenario_repo.get_by_id.return_value = None
             MockScenarioRepo.return_value = mock_scenario_repo
 
-            response = client.post("/api/simulations/nonexistent-id-12345/run")
+            response = client.post("/api/v1/simulations/nonexistent-id-12345/run")
 
             assert response.status_code == 404
 
@@ -374,7 +374,7 @@ class TestRunSimulation:
             mock_simulator_instance.run.return_value = mock_simulation_result
             MockSimulator.return_value = mock_simulator_instance
 
-            response = client.post(f"/api/simulations/{scenario_id}/run")
+            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
             assert response.status_code == 200
             # Verify save was called with correct arguments
@@ -405,7 +405,7 @@ class TestRunSimulation:
                 mock_simulator_instance.run.return_value = mock_simulation_result
                 MockSimulator.return_value = mock_simulator_instance
 
-                response = client.post(f"/api/simulations/{scenario_id}/run")
+                response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
                 assert response.status_code == 200
                 data = response.json()
@@ -427,7 +427,7 @@ class TestGetLatestSimulation:
             mock_result_repo.get_latest.return_value = mock_simulation_result_orm
             MockResultRepo.return_value = mock_result_repo
 
-            response = client.get(f"/api/simulations/{scenario_id}/latest")
+            response = client.get(f"/api/v1/simulations/{scenario_id}/latest")
 
             assert response.status_code == 200
             data = response.json()
@@ -447,7 +447,7 @@ class TestGetLatestSimulation:
             mock_result_repo.get_latest.return_value = mock_simulation_result_orm
             MockResultRepo.return_value = mock_result_repo
 
-            response = client.get(f"/api/simulations/{scenario_id}/latest")
+            response = client.get(f"/api/v1/simulations/{scenario_id}/latest")
 
             assert response.status_code == 200
             data = response.json()
@@ -471,7 +471,7 @@ class TestGetLatestSimulation:
             mock_result_repo.get_latest.return_value = None
             MockResultRepo.return_value = mock_result_repo
 
-            response = client.get(f"/api/simulations/{scenario_id}/latest")
+            response = client.get(f"/api/v1/simulations/{scenario_id}/latest")
 
             assert response.status_code == 404
             data = response.json()
@@ -484,7 +484,7 @@ class TestGetLatestSimulation:
             mock_result_repo.get_latest.return_value = None
             MockResultRepo.return_value = mock_result_repo
 
-            response = client.get("/api/simulations/nonexistent-scenario/latest")
+            response = client.get("/api/v1/simulations/nonexistent-scenario/latest")
 
             assert response.status_code == 404
 
@@ -497,7 +497,7 @@ class TestGetLatestSimulation:
             mock_result_repo.get_latest.return_value = mock_simulation_result_orm
             MockResultRepo.return_value = mock_result_repo
 
-            response = client.get(f"/api/simulations/{scenario_id}/latest")
+            response = client.get(f"/api/v1/simulations/{scenario_id}/latest")
 
             assert response.status_code == 200
             data = response.json()
@@ -710,7 +710,7 @@ class TestSimulationIntegration:
             mock_simulator_instance.run.return_value = mock_simulation_result
             MockSimulator.return_value = mock_simulator_instance
 
-            run_response = client.post(f"/api/simulations/{scenario_id}/run")
+            run_response = client.post(f"/api/v1/simulations/{scenario_id}/run")
             assert run_response.status_code == 200
 
         # Then, get latest
@@ -719,7 +719,7 @@ class TestSimulationIntegration:
             mock_result_repo.get_latest.return_value = mock_simulation_result_orm
             MockResultRepo.return_value = mock_result_repo
 
-            latest_response = client.get(f"/api/simulations/{scenario_id}/latest")
+            latest_response = client.get(f"/api/v1/simulations/{scenario_id}/latest")
             assert latest_response.status_code == 200
 
     def test_charts_are_json_serializable(
@@ -745,7 +745,7 @@ class TestSimulationIntegration:
             mock_simulator_instance.run.return_value = mock_simulation_result
             MockSimulator.return_value = mock_simulator_instance
 
-            response = client.post(f"/api/simulations/{scenario_id}/run")
+            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
             assert response.status_code == 200
             data = response.json()
@@ -788,7 +788,7 @@ class TestSimulationEdgeCases:
             MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/simulations/{scenario_id}/run",
+                f"/api/v1/simulations/{scenario_id}/run",
                 json={"num_simulations": 1}
             )
 
@@ -818,7 +818,7 @@ class TestSimulationEdgeCases:
             MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/simulations/{scenario_id}/run",
+                f"/api/v1/simulations/{scenario_id}/run",
                 json={"num_simulations": 10000}
             )
 
@@ -849,7 +849,7 @@ class TestSimulationEdgeCases:
             mock_simulator_instance.run.return_value = mock_simulation_result
             MockSimulator.return_value = mock_simulator_instance
 
-            response = client.post(f"/api/simulations/{scenario_id}/run")
+            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
             assert response.status_code == 200
             data = response.json()
@@ -878,7 +878,7 @@ class TestSimulationEdgeCases:
             mock_simulator_instance.run.return_value = mock_simulation_result
             MockSimulator.return_value = mock_simulator_instance
 
-            response = client.post(f"/api/simulations/{scenario_id}/run")
+            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
             assert response.status_code == 200
             data = response.json()
@@ -907,7 +907,7 @@ class TestSimulationEdgeCases:
             mock_simulator_instance.run.return_value = mock_simulation_result
             MockSimulator.return_value = mock_simulator_instance
 
-            response = client.post(f"/api/simulations/{scenario_id}/run")
+            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
             assert response.status_code == 200
             data = response.json()

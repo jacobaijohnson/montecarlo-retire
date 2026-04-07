@@ -69,12 +69,12 @@ class TestModelsEndpoint:
 
     def test_models_endpoint_returns_200(self, mock_ollama_available):
         """Should return 200 OK."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         assert response.status_code == 200
 
     def test_models_response_structure(self, mock_ollama_available):
         """Response should have correct structure."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         assert "models" in data
@@ -83,7 +83,7 @@ class TestModelsEndpoint:
 
     def test_model_info_fields(self, mock_ollama_available):
         """Each model should have required fields."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         required_fields = [
@@ -101,7 +101,7 @@ class TestModelsEndpoint:
 
     def test_installed_models_marked_correctly(self, mock_ollama_available):
         """Installed models should be marked as installed=True."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         # Find llama3.2 which should be installed (mock returns llama3.2:latest)
@@ -116,7 +116,7 @@ class TestModelsEndpoint:
 
     def test_uninstalled_models_marked_correctly(self, mock_ollama_available):
         """Uninstalled models should be marked as installed=False."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         # phi3 is not in our mock installed list
@@ -126,7 +126,7 @@ class TestModelsEndpoint:
 
     def test_capabilities_present(self, mock_ollama_available):
         """Models should have capabilities list."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         for model in data["models"]:
@@ -135,7 +135,7 @@ class TestModelsEndpoint:
 
     def test_vision_model_has_vision_capability(self, mock_ollama_available):
         """Vision model should have 'vision' in capabilities."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         vision_model = next(
@@ -148,7 +148,7 @@ class TestModelsEndpoint:
 
     def test_text_models_have_text_capability(self, mock_ollama_available):
         """Text-only models should have 'text' capability only."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         llama = next((m for m in data["models"] if m["name"] == "llama3.2"), None)
@@ -158,7 +158,7 @@ class TestModelsEndpoint:
 
     def test_recommended_for_present(self, mock_ollama_available):
         """Models should have recommended_for list."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         for model in data["models"]:
@@ -166,7 +166,7 @@ class TestModelsEndpoint:
 
     def test_all_registered_models_returned(self, mock_ollama_available):
         """Should return all models from registry."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         expected_models = [
@@ -188,7 +188,7 @@ class TestModelsEndpointNoVision:
 
     def test_no_vision_models_installed(self, mock_ollama_no_vision):
         """Should correctly mark vision model as not installed."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         vision_model = next(
@@ -200,7 +200,7 @@ class TestModelsEndpointNoVision:
 
     def test_text_models_still_installed(self, mock_ollama_no_vision):
         """Text models should still be marked as installed."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         llama = next((m for m in data["models"] if m["name"] == "llama3.2"), None)
@@ -216,12 +216,12 @@ class TestStatusEndpoint:
 
     def test_status_endpoint_returns_200(self, mock_ollama_available):
         """Should return 200 OK."""
-        response = client.get("/api/advisor/status")
+        response = client.get("/api/v1/advisor/status")
         assert response.status_code == 200
 
     def test_status_response_structure(self, mock_ollama_available):
         """Response should have correct structure."""
-        response = client.get("/api/advisor/status")
+        response = client.get("/api/v1/advisor/status")
         data = response.json()
 
         assert "available" in data
@@ -231,7 +231,7 @@ class TestStatusEndpoint:
 
     def test_status_when_ollama_available(self, mock_ollama_available):
         """Status should show Ollama running when available."""
-        response = client.get("/api/advisor/status")
+        response = client.get("/api/v1/advisor/status")
         data = response.json()
 
         assert data["ollama_running"] is True
@@ -240,7 +240,7 @@ class TestStatusEndpoint:
 
     def test_status_when_ollama_unavailable(self, mock_ollama_unavailable):
         """Status should show Ollama not running when unavailable."""
-        response = client.get("/api/advisor/status")
+        response = client.get("/api/v1/advisor/status")
         data = response.json()
 
         assert data["ollama_running"] is False
@@ -248,7 +248,7 @@ class TestStatusEndpoint:
 
     def test_status_includes_config(self, mock_ollama_available):
         """Status should include configuration details."""
-        response = client.get("/api/advisor/status")
+        response = client.get("/api/v1/advisor/status")
         data = response.json()
 
         assert "config" in data
@@ -268,7 +268,7 @@ class TestModelVersionMatching:
 
     def test_matches_model_with_latest_tag(self, mock_ollama_available):
         """Should match 'llama3.2:latest' to 'llama3.2'."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         llama = next((m for m in data["models"] if m["name"] == "llama3.2"), None)
@@ -277,7 +277,7 @@ class TestModelVersionMatching:
 
     def test_matches_model_with_version_tag(self, mock_ollama_available):
         """Should match 'mistral:7b-instruct' to 'mistral'."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         mistral = next((m for m in data["models"] if m["name"] == "mistral"), None)
@@ -286,7 +286,7 @@ class TestModelVersionMatching:
 
     def test_matches_vision_model_with_size_tag(self, mock_ollama_available):
         """Should match 'llama3.2-vision:11b' to 'llama3.2-vision'."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         vision = next((m for m in data["models"] if m["name"] == "llama3.2-vision"), None)
@@ -302,7 +302,7 @@ class TestModelCapabilities:
 
     def test_all_models_have_text_capability(self, mock_ollama_available):
         """All models should support text tasks."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         for model in data["models"]:
@@ -310,7 +310,7 @@ class TestModelCapabilities:
 
     def test_only_vision_model_has_vision_capability(self, mock_ollama_available):
         """Only llama3.2-vision should have vision capability."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         vision_capable = [m for m in data["models"] if "vision" in m["capabilities"]]
@@ -319,7 +319,7 @@ class TestModelCapabilities:
 
     def test_capabilities_enable_task_filtering(self, mock_ollama_available):
         """Capabilities should enable proper task filtering."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         data = response.json()
 
         # All models should work for text tasks (analyze, question, explain)
@@ -339,24 +339,24 @@ class TestResponseTypes:
 
     def test_models_returns_json(self, mock_ollama_available):
         """Models endpoint should return JSON."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         assert response.headers["content-type"] == "application/json"
 
     def test_status_returns_json(self, mock_ollama_available):
         """Status endpoint should return JSON."""
-        response = client.get("/api/advisor/status")
+        response = client.get("/api/v1/advisor/status")
         assert response.headers["content-type"] == "application/json"
 
     def test_models_json_is_valid(self, mock_ollama_available):
         """Models response should be valid JSON."""
-        response = client.get("/api/advisor/models")
+        response = client.get("/api/v1/advisor/models")
         # This will raise if JSON is invalid
         data = response.json()
         assert data is not None
 
     def test_status_json_is_valid(self, mock_ollama_available):
         """Status response should be valid JSON."""
-        response = client.get("/api/advisor/status")
+        response = client.get("/api/v1/advisor/status")
         # This will raise if JSON is invalid
         data = response.json()
         assert data is not None

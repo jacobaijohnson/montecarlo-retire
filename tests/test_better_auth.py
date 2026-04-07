@@ -250,40 +250,40 @@ class TestFrontendAuthConfig:
     def test_better_auth_server_config_exists(self):
         """REQ-AUTH-018: Better Auth server config file exists."""
         from pathlib import Path
-        auth_file = Path("/home/ubuntu/retire_review/retire/frontend/src/lib/auth.ts")
+        auth_file = Path("frontend/src/lib/auth.ts")
         assert auth_file.exists(), "Better Auth server config (auth.ts) not found"
 
     def test_better_auth_client_config_exists(self):
         """REQ-AUTH-019: Better Auth client config file exists."""
         from pathlib import Path
-        client_file = Path("/home/ubuntu/retire_review/retire/frontend/src/lib/auth-client.ts")
+        client_file = Path("frontend/src/lib/auth-client.ts")
         assert client_file.exists(), "Better Auth client config (auth-client.ts) not found"
 
     def test_api_route_handler_exists(self):
         """REQ-AUTH-020: Next.js API route handler for Better Auth exists."""
         from pathlib import Path
         route_file = Path(
-            "/home/ubuntu/retire_review/retire/frontend/src/app/api/auth/[...all]/route.ts"
+            "frontend/src/app/api/auth/[...all]/route.ts"
         )
         assert route_file.exists(), "Better Auth API route handler not found"
 
     def test_auth_server_config_has_jwt_plugin(self):
         """REQ-AUTH-021: Better Auth server config includes JWT plugin."""
-        auth_file = Path("/home/ubuntu/retire_review/retire/frontend/src/lib/auth.ts")
+        auth_file = Path("frontend/src/lib/auth.ts")
         content = auth_file.read_text()
         assert "jwt(" in content, "JWT plugin not configured in auth.ts"
         assert "jwks" in content, "JWKS configuration missing from auth.ts"
 
     def test_auth_client_config_has_jwt_client(self):
         """REQ-AUTH-022: Better Auth client config includes JWT client plugin."""
-        client_file = Path("/home/ubuntu/retire_review/retire/frontend/src/lib/auth-client.ts")
+        client_file = Path("frontend/src/lib/auth-client.ts")
         content = client_file.read_text()
         assert "jwtClient" in content, "JWT client plugin not configured"
 
     def test_auth_store_uses_better_auth(self):
         """REQ-AUTH-023: Auth store uses Better Auth methods instead of manual JWT."""
         store_file = Path(
-            "/home/ubuntu/retire_review/retire/frontend/src/lib/store/auth-store.ts"
+            "frontend/src/lib/store/auth-store.ts"
         )
         content = store_file.read_text()
         assert "authClient" in content, "Auth store should use Better Auth client"
@@ -296,7 +296,7 @@ class TestFrontendAuthConfig:
     def test_api_client_uses_better_auth_token(self):
         """REQ-AUTH-024: API client fetches JWT from Better Auth, not localStorage."""
         client_file = Path(
-            "/home/ubuntu/retire_review/retire/frontend/src/lib/api/client.ts"
+            "frontend/src/lib/api/client.ts"
         )
         content = client_file.read_text()
         assert "authClient.token()" in content, "API client should use authClient.token()"
@@ -306,7 +306,7 @@ class TestFrontendAuthConfig:
     def test_login_page_uses_email(self):
         """REQ-AUTH-025: Login page uses email field instead of username."""
         login_file = Path(
-            "/home/ubuntu/retire_review/retire/frontend/src/app/(auth)/login/page.tsx"
+            "frontend/src/app/(auth)/login/page.tsx"
         )
         content = login_file.read_text()
         assert 'type="email"' in content, "Login page should have email input type"
@@ -314,7 +314,7 @@ class TestFrontendAuthConfig:
     def test_register_page_uses_name(self):
         """REQ-AUTH-026: Register page uses name field instead of username."""
         register_file = Path(
-            "/home/ubuntu/retire_review/retire/frontend/src/app/(auth)/register/page.tsx"
+            "frontend/src/app/(auth)/register/page.tsx"
         )
         content = register_file.read_text()
         assert "Full Name" in content or "name" in content.lower(), (

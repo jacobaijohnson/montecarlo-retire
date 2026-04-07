@@ -91,7 +91,7 @@ class TestRegistrationEndpoint:
     async def test_register_new_user(self, client: AsyncClient):
         """New user registration should succeed."""
         response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "newuser@example.com",
                 "password": "SecurePass123",
@@ -109,7 +109,7 @@ class TestRegistrationEndpoint:
     async def test_register_first_user_is_owner(self, client: AsyncClient):
         """First registered user should be owner."""
         response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "firstowner@example.com",
                 "password": "OwnerPass123",
@@ -126,7 +126,7 @@ class TestRegistrationEndpoint:
         """Registering with existing email should fail."""
         # Register first user
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "duplicate@example.com",
                 "password": "FirstPass123",
@@ -135,7 +135,7 @@ class TestRegistrationEndpoint:
 
         # Try to register with same email
         response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "duplicate@example.com",
                 "password": "SecondPass123",
@@ -148,7 +148,7 @@ class TestRegistrationEndpoint:
     async def test_register_invalid_password(self, client: AsyncClient):
         """Registration with weak password should fail validation."""
         response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "weakpass@example.com",
                 "password": "weak",  # Too short, no uppercase, no digit
@@ -161,7 +161,7 @@ class TestRegistrationEndpoint:
     async def test_register_invalid_email(self, client: AsyncClient):
         """Registration with invalid email should fail."""
         response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "not-an-email",
                 "password": "ValidPass123",
@@ -181,7 +181,7 @@ class TestLoginEndpoints:
         """Login with form data should return tokens."""
         # Register user first
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "loginform@example.com",
                 "password": "FormPass123",
@@ -190,7 +190,7 @@ class TestLoginEndpoints:
 
         # Login with form data
         response = await client.post(
-            "/api/auth/login",
+            "/api/v1/auth/login",
             data={
                 "username": "loginform@example.com",
                 "password": "FormPass123",
@@ -208,7 +208,7 @@ class TestLoginEndpoints:
         """Login with JSON body should return tokens."""
         # Register user first
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "loginjson@example.com",
                 "password": "JsonPass123",
@@ -217,7 +217,7 @@ class TestLoginEndpoints:
 
         # Login with JSON
         response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "loginjson@example.com",
                 "password": "JsonPass123",
@@ -233,7 +233,7 @@ class TestLoginEndpoints:
         """Login with wrong password should fail."""
         # Register user first
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "wrongpass@example.com",
                 "password": "CorrectPass123",
@@ -242,7 +242,7 @@ class TestLoginEndpoints:
 
         # Try to login with wrong password
         response = await client.post(
-            "/api/auth/login",
+            "/api/v1/auth/login",
             data={
                 "username": "wrongpass@example.com",
                 "password": "WrongPass123",
@@ -255,7 +255,7 @@ class TestLoginEndpoints:
     async def test_login_nonexistent_user(self, client: AsyncClient):
         """Login with non-existent user should fail."""
         response = await client.post(
-            "/api/auth/login",
+            "/api/v1/auth/login",
             data={
                 "username": "nonexistent@example.com",
                 "password": "AnyPass123",
@@ -275,7 +275,7 @@ class TestTokenRefresh:
         """Valid refresh token should return new access token."""
         # Register and login
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "refresh@example.com",
                 "password": "RefreshPass123",
@@ -283,7 +283,7 @@ class TestTokenRefresh:
         )
 
         login_response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "refresh@example.com",
                 "password": "RefreshPass123",
@@ -293,7 +293,7 @@ class TestTokenRefresh:
 
         # Refresh the token
         response = await client.post(
-            "/api/auth/refresh",
+            "/api/v1/auth/refresh",
             params={"refresh_token": tokens["refresh_token"]},
         )
 
@@ -307,7 +307,7 @@ class TestTokenRefresh:
     async def test_refresh_invalid_token(self, client: AsyncClient):
         """Invalid refresh token should fail."""
         response = await client.post(
-            "/api/auth/refresh",
+            "/api/v1/auth/refresh",
             params={"refresh_token": "invalid-token"},
         )
 
@@ -324,7 +324,7 @@ class TestUserProfile:
         """Authenticated user should get their profile."""
         # Register and login
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "profile@example.com",
                 "password": "ProfilePass123",
@@ -333,7 +333,7 @@ class TestUserProfile:
         )
 
         login_response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "profile@example.com",
                 "password": "ProfilePass123",
@@ -343,7 +343,7 @@ class TestUserProfile:
 
         # Get profile
         response = await client.get(
-            "/api/auth/me",
+            "/api/v1/auth/me",
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
 
@@ -355,7 +355,7 @@ class TestUserProfile:
     @pytest.mark.asyncio
     async def test_get_profile_unauthenticated(self, client: AsyncClient):
         """Unauthenticated request should fail."""
-        response = await client.get("/api/auth/me")
+        response = await client.get("/api/v1/auth/me")
 
         assert response.status_code == 401
 
@@ -368,7 +368,7 @@ class TestAuthStatus:
     @pytest.mark.asyncio
     async def test_auth_status_returns_config(self, client: AsyncClient):
         """Auth status should return authentication configuration."""
-        response = await client.get("/api/auth/status")
+        response = await client.get("/api/v1/auth/status")
 
         assert response.status_code == 200
         data = response.json()
@@ -387,7 +387,7 @@ class TestLogout:
         """Logout should succeed for authenticated user."""
         # Register and login
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "logout@example.com",
                 "password": "LogoutPass123",
@@ -395,7 +395,7 @@ class TestLogout:
         )
 
         login_response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "logout@example.com",
                 "password": "LogoutPass123",
@@ -405,7 +405,7 @@ class TestLogout:
 
         # Logout
         response = await client.post(
-            "/api/auth/logout",
+            "/api/v1/auth/logout",
             params={"refresh_token": tokens["refresh_token"]},
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
@@ -417,7 +417,7 @@ class TestLogout:
         """Logout should revoke the refresh token."""
         # Register and login
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "logoutrevoke@example.com",
                 "password": "RevokePass123",
@@ -425,7 +425,7 @@ class TestLogout:
         )
 
         login_response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "logoutrevoke@example.com",
                 "password": "RevokePass123",
@@ -435,14 +435,14 @@ class TestLogout:
 
         # Logout with refresh token
         await client.post(
-            "/api/auth/logout",
+            "/api/v1/auth/logout",
             params={"refresh_token": tokens["refresh_token"]},
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
 
         # Try to use the refresh token
         response = await client.post(
-            "/api/auth/refresh",
+            "/api/v1/auth/refresh",
             params={"refresh_token": tokens["refresh_token"]},
         )
 
@@ -459,7 +459,7 @@ class TestAdminEndpoints:
         """Owner should be able to list all users."""
         # Register owner (first user)
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "ownerlist@example.com",
                 "password": "OwnerPass123",
@@ -468,7 +468,7 @@ class TestAdminEndpoints:
 
         # Register another user
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "otheruser@example.com",
                 "password": "OtherPass123",
@@ -477,7 +477,7 @@ class TestAdminEndpoints:
 
         # Login as owner
         login_response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "ownerlist@example.com",
                 "password": "OwnerPass123",
@@ -487,7 +487,7 @@ class TestAdminEndpoints:
 
         # List users
         response = await client.get(
-            "/api/auth/users",
+            "/api/v1/auth/users",
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
 
@@ -500,7 +500,7 @@ class TestAdminEndpoints:
         """Regular user should not be able to list users."""
         # Register owner (first user)
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "owner2@example.com",
                 "password": "OwnerPass123",
@@ -509,7 +509,7 @@ class TestAdminEndpoints:
 
         # Register regular user
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "regular@example.com",
                 "password": "RegularPass123",
@@ -518,7 +518,7 @@ class TestAdminEndpoints:
 
         # Login as regular user
         login_response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "regular@example.com",
                 "password": "RegularPass123",
@@ -528,7 +528,7 @@ class TestAdminEndpoints:
 
         # Try to list users
         response = await client.get(
-            "/api/auth/users",
+            "/api/v1/auth/users",
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
 
@@ -539,7 +539,7 @@ class TestAdminEndpoints:
         """Owner should be able to delete other users."""
         # Register owner (first user)
         await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "ownerdelete@example.com",
                 "password": "OwnerPass123",
@@ -548,7 +548,7 @@ class TestAdminEndpoints:
 
         # Register user to delete
         delete_response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "todelete@example.com",
                 "password": "DeletePass123",
@@ -558,7 +558,7 @@ class TestAdminEndpoints:
 
         # Login as owner
         login_response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "ownerdelete@example.com",
                 "password": "OwnerPass123",
@@ -568,7 +568,7 @@ class TestAdminEndpoints:
 
         # Delete the user
         response = await client.delete(
-            f"/api/auth/users/{user_to_delete['id']}",
+            f"/api/v1/auth/users/{user_to_delete['id']}",
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
 
@@ -579,7 +579,7 @@ class TestAdminEndpoints:
         """Owner should not be able to delete themselves."""
         # Register owner (first user)
         register_response = await client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={
                 "email": "selfdelete@example.com",
                 "password": "SelfPass123",
@@ -589,7 +589,7 @@ class TestAdminEndpoints:
 
         # Login as owner
         login_response = await client.post(
-            "/api/auth/login/json",
+            "/api/v1/auth/login/json",
             json={
                 "email": "selfdelete@example.com",
                 "password": "SelfPass123",
@@ -599,7 +599,7 @@ class TestAdminEndpoints:
 
         # Try to delete self
         response = await client.delete(
-            f"/api/auth/users/{owner['id']}",
+            f"/api/v1/auth/users/{owner['id']}",
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
 
