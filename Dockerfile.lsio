@@ -36,7 +36,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 RUN uv pip install ".[ai]" python-dateutil aiosqlite scipy "python-jose[cryptography]"
 
 # ---- Stage 3: Production runtime ----
-FROM alpine:3.23
+FROM python:3.13-alpine
 
 # set version label
 ARG BUILD_DATE
@@ -78,9 +78,7 @@ RUN set -eux; \
 
 # ---- Install runtime dependencies ----
 RUN apk add --no-cache \
-    # Python runtime
-    python3 \
-    py3-pip \
+    # PostgreSQL client library (for psycopg2)
     libpq \
     # Node.js runtime
     nodejs \
@@ -96,11 +94,6 @@ RUN apk add --no-cache \
 
 # ---- Copy Python backend ----
 COPY --from=backend-builder /opt/venv /opt/venv
-# Fix venv symlinks: builder used python:3.13-slim (/usr/local/bin/python3)
-# but runtime uses Alpine's python3 (/usr/bin/python3)
-RUN ln -sf /usr/bin/python3 /opt/venv/bin/python && \
-    ln -sf /usr/bin/python3 /opt/venv/bin/python3 && \
-    ln -sf /usr/bin/python3 /opt/venv/bin/python3.13
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 ENV PYTHONUNBUFFERED=1
