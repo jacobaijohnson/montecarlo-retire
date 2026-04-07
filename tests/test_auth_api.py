@@ -47,7 +47,15 @@ async def test_app(async_engine):
     """Create a test application with test database."""
     from retire.main import app
     from retire.db.engine import get_db
+    from retire.config import settings, AuthMode
     from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+
+    # Override settings for auth tests — CI may set AUTH_MODE=local which
+    # disables registration. Auth tests need optional mode and a proper key.
+    original_auth_mode = settings.auth_mode
+    original_secret_key = settings.auth_secret_key
+    settings.auth_mode = AuthMode.OPTIONAL
+    settings.auth_secret_key = "test-secret-key-for-testing-only-32chars!"
 
     # Create session factory for test database
     test_session_factory = async_sessionmaker(
@@ -72,6 +80,8 @@ async def test_app(async_engine):
     yield app
 
     app.dependency_overrides.clear()
+    settings.auth_mode = original_auth_mode
+    settings.auth_secret_key = original_secret_key
 
 
 @pytest_asyncio.fixture
