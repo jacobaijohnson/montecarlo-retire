@@ -1,6 +1,6 @@
 {
   "name": "montecarlo-retire-frontend",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Monte Carlo Retire \u2014 Next.js frontend",
   "main": "index.js",
   "scripts": {
