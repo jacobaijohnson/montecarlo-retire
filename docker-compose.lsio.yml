@@ -37,6 +37,12 @@ services:
       - ./config:/config
     ports:
       - 4010:4010
+    healthcheck:
+      test: ["/etc/s6-overlay/scripts/healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 45s
+      retries: 3
     restart: unless-stopped
 
   # Optional: Ollama AI Service (comment out if running separately)
@@ -77,6 +83,8 @@ volumes:
 #   5. Access via your Cloudflare domain — no port forwarding needed!
 #
 # Health Checks:
+#   Status: docker compose -f docker-compose.lsio.yml ps
+#   Detail: docker exec montecarlo-retire /etc/s6-overlay/scripts/healthcheck
 #   App:    docker exec montecarlo-retire curl -sf http://127.0.0.1:4010/
 #   API:    docker exec montecarlo-retire curl -sf http://127.0.0.1:8000/health
 #   Tunnel: docker exec montecarlo-retire curl -sf http://127.0.0.1:2000/ready

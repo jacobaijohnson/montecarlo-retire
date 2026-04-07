@@ -113,6 +113,12 @@ services:
       - ./config:/config
     ports:
       - 4010:4010
+    healthcheck:
+      test: ["/etc/s6-overlay/scripts/healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 45s
+      retries: 3
     restart: unless-stopped
 
   # Optional: Ollama AI Service (comment out if running separately)
@@ -164,16 +170,18 @@ When `TUNNEL_TOKEN` is set, the container automatically enforces `RETIRE_AUTH_MO
 
 ## Health Checks
 
-The container includes a comprehensive health check that monitors all running services. Docker automatically runs this every 30 seconds, but you can also check manually:
+The container includes a built-in health check defined in `docker-compose.lsio.yml`. Docker runs it automatically every 30 seconds and reports the status in `docker compose ps`:
 
 ```bash
-# Full health check (frontend + backend + tunnel if active)
-docker exec montecarlo-retire /etc/s6-overlay/scripts/healthcheck
+$ docker compose -f docker-compose.lsio.yml ps
+NAME                  STATUS                  PORTS
+montecarlo-retire     Up 2 minutes (healthy)  0.0.0.0:4010->4010/tcp
 ```
 
-Example output:
+For detailed per-service status, run the health check script directly:
 
-```
+```bash
+$ docker exec montecarlo-retire /etc/s6-overlay/scripts/healthcheck
 [health] frontend: ok
 [health] backend:  ok
 [health] tunnel:   ok        (or "disabled" when no TUNNEL_TOKEN is set)
