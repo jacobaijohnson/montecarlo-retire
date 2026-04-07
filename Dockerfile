@@ -18,8 +18,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Pin uv version for reproducible builds and layer caching (DEV-003)
 COPY --from=ghcr.io/astral-sh/uv:0.5.18 /uv /usr/local/bin/uv
 
-# Copy project files
-COPY pyproject.toml .
+# Copy project files (README.md required by hatchling build system)
+COPY pyproject.toml README.md ./
+COPY uv.lock ./
 COPY src/ ./src/
 
 # Create virtual environment
