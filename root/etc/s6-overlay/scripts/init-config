@@ -5,6 +5,9 @@
 # Runs after user setup, before services start
 # ============================================================================
 
+PUID=${PUID:-1000}
+PGID=${PGID:-1000}
+
 echo "[init-config] Initializing configuration..."
 
 # Create config subdirectories if they don't exist
@@ -21,7 +24,7 @@ if [ ! -f /config/db/auth.db ]; then
     sqlite3 /config/db/auth.db "SELECT 1;" 2>/dev/null
 fi
 
-# Set proper ownership
+# Set proper ownership (use numeric IDs which always work)
 chown -R "${PUID}:${PGID}" /config
 
 echo "[init-config] Configuration initialized."

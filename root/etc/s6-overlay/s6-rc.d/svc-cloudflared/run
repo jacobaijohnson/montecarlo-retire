@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/command/with-contenv bash
 # ============================================================================
 # Cloudflare Tunnel Service (Optional)
 # Managed by s6-overlay — activates only when TUNNEL_TOKEN is provided.
