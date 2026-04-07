@@ -93,7 +93,6 @@ ENV PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
 COPY src/ ./src/
-COPY migrations.py ./
 
 # ---- Copy Next.js frontend ----
 COPY --from=frontend-builder /app/.next/standalone /app/frontend/

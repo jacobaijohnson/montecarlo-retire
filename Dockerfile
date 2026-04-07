@@ -63,7 +63,6 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 # Copy application code
 COPY src/ ./src/
-COPY migrations.py .
 COPY tests/ ./tests/
 
 # Create non-root user for security
@@ -104,7 +103,6 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 # Copy application code (no tests in production)
 COPY src/ ./src/
-COPY migrations.py .
 
 # Copy and set entrypoint script
 COPY docker-entrypoint.sh /usr/local/bin/
