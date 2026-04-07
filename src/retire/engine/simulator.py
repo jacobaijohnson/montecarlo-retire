@@ -179,7 +179,7 @@ def clear_engine_caches() -> None:
     """Clear all cached sub-engine instances.
 
     Call this periodically to prevent memory accumulation from lru_cache.
-    Useful in long-running processes (FastAPI, Streamlit).
+    Useful in long-running processes (FastAPI).
     """
     _get_cached_tax_engine.cache_clear()
     _get_cached_rmd_calculator.cache_clear()

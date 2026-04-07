@@ -144,10 +144,8 @@ async def init_db() -> None:
     from retire.db.models import Base, SimulationJobORM
     from retire.db.audit import AuditLogORM
     from retire.db.jobs import JobORM
-    from retire.auth.passkeys import PasskeyCredentialORM, PasskeyChallengeORM
-
     # Force model registration
-    _ = AuditLogORM, JobORM, SimulationJobORM, PasskeyCredentialORM, PasskeyChallengeORM
+    _ = AuditLogORM, JobORM, SimulationJobORM
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

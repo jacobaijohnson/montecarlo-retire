@@ -1,7 +1,7 @@
 """
 Simulation Facade — API boundary between UI and engine layers.
 
-REQ-013: The Streamlit UI should import simulation-related classes from this
+REQ-013: Import simulation-related classes from this
 facade module rather than directly from retire.engine.* modules. This creates
 a clean architectural boundary that:
 
@@ -10,7 +10,7 @@ a clean architectural boundary that:
 3. Provides a single point of control for engine access
 4. Enables future migration to a distributed architecture (Celery, etc.)
 
-Usage in Streamlit:
+Usage:
     from retire.api.simulation_facade import Simulator, SimulationConfig
     from retire.api.simulation_facade import SensitivityAnalyzer
     from retire.api.simulation_facade import check_ollama_status

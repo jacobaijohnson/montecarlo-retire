@@ -22,7 +22,6 @@ from retire.db.engine import (
 from retire.db.models import (
     Base,
     UserORM,
-    APIKeyORM,
     RefreshTokenORM,
     ScenarioORM,
     AccountORM,
@@ -52,7 +51,6 @@ __all__ = [
     # Models
     "Base",
     "UserORM",
-    "APIKeyORM",
     "RefreshTokenORM",
     "ScenarioORM",
     "AccountORM",

@@ -5,7 +5,6 @@ Tests cover:
 1. JWKS Verifier initialization and configuration
 2. JWT token verification with RSA keys
 3. Token verification fallback (JWKS → local HS256)
-4. API key authentication still works alongside JWKS
 5. LOCAL auth mode bypass still works
 6. Frontend auth client configuration
 """
@@ -214,41 +213,7 @@ class TestDependenciesJWKSFallback:
                 auth_service=MagicMock(),
             )
             assert user.id == "local-user"
-            assert user.email == "local@retire-planner.app"
-        finally:
-            object.__setattr__(settings, "auth_mode", original_mode)
-
-    @pytest.mark.asyncio
-    async def test_api_key_still_works(self):
-        """REQ-AUTH-016: API keys (rp_*) are still validated correctly."""
-        from retire.auth.dependencies import get_current_user
-        from retire.config import settings, AuthMode
-
-        original_mode = settings.auth_mode
-        try:
-            object.__setattr__(settings, "auth_mode", AuthMode.REQUIRED)
-
-            mock_user_orm = MagicMock()
-            mock_user_orm.id = "user-123"
-            mock_user_orm.email = "test@example.com"
-            mock_user_orm.display_name = "Test User"
-            mock_user_orm.role = "user"
-            mock_user_orm.provider = "local"
-            mock_user_orm.is_active = True
-            mock_user_orm.is_verified = True
-            mock_user_orm.created_at = None
-
-            mock_auth_service = AsyncMock()
-            mock_auth_service.validate_api_key = AsyncMock(return_value=mock_user_orm)
-
-            user = await get_current_user(
-                token="rp_test_api_key_12345",
-                db=MagicMock(),
-                auth_service=mock_auth_service,
-            )
-            assert user.id == "user-123"
-            assert user.email == "test@example.com"
-            mock_auth_service.validate_api_key.assert_called_once()
+            assert user.email == "local@montecarlo-retire.app"
         finally:
             object.__setattr__(settings, "auth_mode", original_mode)
 

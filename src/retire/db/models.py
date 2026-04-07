@@ -91,7 +91,7 @@ class UserORM(Base):
 
     # Role and status
     role: str = Column(String(20), default="user", nullable=False)  # user, admin, owner
-    provider: str = Column(String(20), default="local", nullable=False)  # local, google
+    provider: str = Column(String(20), default="local", nullable=False)  # local, better_auth
     provider_id: Optional[str] = Column(String(255), nullable=True)  # External provider user ID
 
     is_active: bool = Column(Boolean, default=True, nullable=False)
@@ -108,29 +108,7 @@ class UserORM(Base):
 
     # Relationships
     scenarios = relationship("ScenarioORM", back_populates="owner", cascade="all, delete-orphan")
-    api_keys = relationship("APIKeyORM", back_populates="user", cascade="all, delete-orphan")
     refresh_tokens = relationship("RefreshTokenORM", back_populates="user", cascade="all, delete-orphan")
-
-
-class APIKeyORM(Base):
-    """Database model for API keys."""
-
-    __tablename__ = "api_keys"
-
-    id: str = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    user_id: str = Column(String(36), ForeignKey("users.id"), nullable=False)
-
-    name: str = Column(String(100), nullable=False)
-    key_prefix: str = Column(String(12), unique=True, nullable=False, index=True)  # For lookup
-    hashed_key: str = Column(String(64), nullable=False)  # SHA256 hash
-
-    is_active: bool = Column(Boolean, default=True, nullable=False)
-    created_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-    last_used: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
-    expires_at: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
-
-    # Relationships
-    user = relationship("UserORM", back_populates="api_keys")
 
 
 class RefreshTokenORM(Base):

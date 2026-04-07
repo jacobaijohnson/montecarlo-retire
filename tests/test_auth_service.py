@@ -5,10 +5,8 @@ Tests cover:
 - User registration and management
 - Password hashing and verification
 - JWT token creation, validation, and refresh
-- API key management
 - Account lockout on failed logins
 - Token revocation
-- OAuth user creation
 """
 
 import hashlib
@@ -27,18 +25,15 @@ from tests.conftest_auth import (
     owner_user,
     second_user,
     user_tokens,
-    test_api_key,
     create_expired_token,
     create_locked_user,
 )
-from retire.db.models import UserORM, APIKeyORM, RefreshTokenORM
+from retire.db.models import UserORM, RefreshTokenORM
 from retire.auth.service import AuthService
 from retire.auth.models import (
     UserCreate,
     UserRole,
     AuthProvider,
-    APIKeyCreate,
-    OAuthUserInfo,
 )
 
 
@@ -467,237 +462,6 @@ class TestJWTTokens:
 
         assert new_tokens is None
 
-
-# API KEY TESTS
-
-class TestAPIKeys:
-    """Tests for API key management."""
-
-    @pytest.mark.asyncio
-    async def test_create_api_key(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-        test_user: UserORM,
-    ):
-        """API key should be created with correct prefix."""
-        key_create = APIKeyCreate(name="Test Key", expires_in_days=30)
-
-        response = await auth_service.create_api_key(db_session, test_user, key_create)
-        await db_session.commit()
-
-        assert response.key.startswith("rp_")
-        assert response.name == "Test Key"
-        assert response.expires_at is not None
-
-    @pytest.mark.asyncio
-    async def test_validate_api_key(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-        test_user: UserORM,
-    ):
-        """Valid API key should return the associated user."""
-        key_create = APIKeyCreate(name="Test Key")
-        response = await auth_service.create_api_key(db_session, test_user, key_create)
-        await db_session.commit()
-
-        validated_user = await auth_service.validate_api_key(db_session, response.key)
-
-        assert validated_user is not None
-        assert validated_user.id == test_user.id
-
-    @pytest.mark.asyncio
-    async def test_validate_invalid_api_key(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-    ):
-        """Invalid API key should return None."""
-        validated_user = await auth_service.validate_api_key(
-            db_session,
-            "rp_invalid_key_12345",
-        )
-
-        assert validated_user is None
-
-    @pytest.mark.asyncio
-    async def test_validate_api_key_without_prefix(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-    ):
-        """API key without proper prefix should return None."""
-        validated_user = await auth_service.validate_api_key(
-            db_session,
-            "no_prefix_key",
-        )
-
-        assert validated_user is None
-
-    @pytest.mark.asyncio
-    async def test_revoke_api_key(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-        test_user: UserORM,
-    ):
-        """Revoked API key should no longer validate."""
-        key_create = APIKeyCreate(name="Revokable Key")
-        response = await auth_service.create_api_key(db_session, test_user, key_create)
-        await db_session.commit()
-
-        # Revoke the key
-        result = await auth_service.revoke_api_key(
-            db_session,
-            response.key_prefix,
-            test_user,
-        )
-        await db_session.commit()
-
-        assert result is True
-
-        # Key should no longer validate
-        validated_user = await auth_service.validate_api_key(db_session, response.key)
-        assert validated_user is None
-
-    @pytest.mark.asyncio
-    async def test_api_key_updates_last_used(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-        test_user: UserORM,
-    ):
-        """Validating API key should update last_used timestamp."""
-        key_create = APIKeyCreate(name="Track Usage Key")
-        response = await auth_service.create_api_key(db_session, test_user, key_create)
-        await db_session.commit()
-
-        before = datetime.now(timezone.utc)
-
-        await auth_service.validate_api_key(db_session, response.key)
-        await db_session.commit()
-
-        # Check last_used was updated
-        result = await db_session.execute(
-            select(APIKeyORM).where(APIKeyORM.key_prefix == response.key_prefix)
-        )
-        api_key = result.scalar_one()
-
-        assert api_key.last_used is not None
-        # Compare timezone-aware datetimes (PostgreSQL returns tz-aware)
-        last_used = api_key.last_used
-        if last_used.tzinfo is None:
-            last_used = last_used.replace(tzinfo=timezone.utc)
-        assert last_used >= before
-
-
-# OAUTH USER TESTS
-
-class TestOAuthUsers:
-    """Tests for OAuth user creation and management."""
-
-    @pytest.mark.asyncio
-    async def test_create_oauth_user(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-    ):
-        """OAuth user should be created from provider info."""
-        oauth_info = OAuthUserInfo(
-            provider=AuthProvider.GOOGLE,
-            provider_id="google_123456",
-            email="oauth@gmail.com",
-            display_name="OAuth User",
-            verified=True,
-        )
-
-        user = await auth_service.create_oauth_user(db_session, oauth_info)
-        await db_session.commit()
-
-        assert user is not None
-        assert user.email == "oauth@gmail.com"
-        assert user.provider == AuthProvider.GOOGLE
-        assert user.is_verified is True
-
-    @pytest.mark.asyncio
-    async def test_oauth_user_has_no_password(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-    ):
-        """OAuth user should not have a password hash."""
-        oauth_info = OAuthUserInfo(
-            provider=AuthProvider.GOOGLE,
-            provider_id="google_789",
-            email="nopass@gmail.com",
-            display_name="No Password User",
-            verified=True,
-        )
-
-        await auth_service.create_oauth_user(db_session, oauth_info)
-        await db_session.commit()
-
-        user_orm = await auth_service.get_user_by_email(db_session, "nopass@gmail.com")
-
-        assert user_orm.hashed_password is None
-
-    @pytest.mark.asyncio
-    async def test_oauth_user_cannot_password_auth(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-    ):
-        """OAuth-only user should not authenticate with password."""
-        oauth_info = OAuthUserInfo(
-            provider=AuthProvider.GOOGLE,
-            provider_id="google_456",
-            email="oauth_only@gmail.com",
-            display_name="OAuth Only",
-            verified=True,
-        )
-
-        await auth_service.create_oauth_user(db_session, oauth_info)
-        await db_session.commit()
-
-        # Try password authentication
-        user = await auth_service.authenticate_user(
-            db_session,
-            "oauth_only@gmail.com",
-            "AnyPassword123",
-        )
-
-        assert user is None
-
-    @pytest.mark.asyncio
-    async def test_existing_oauth_user_updates_last_login(
-        self,
-        db_session: AsyncSession,
-        auth_service: AuthService,
-    ):
-        """Re-authenticating OAuth user should update last_login."""
-        oauth_info = OAuthUserInfo(
-            provider=AuthProvider.GOOGLE,
-            provider_id="google_repeat",
-            email="repeat@gmail.com",
-            display_name="Repeat User",
-            verified=True,
-        )
-
-        # First login
-        await auth_service.create_oauth_user(db_session, oauth_info)
-        await db_session.commit()
-
-        first_user = await auth_service.get_user_by_email(db_session, "repeat@gmail.com")
-        first_login = first_user.last_login
-
-        # Second login (simulating re-auth)
-        await auth_service.create_oauth_user(db_session, oauth_info)
-        await db_session.commit()
-
-        await db_session.refresh(first_user)
-
-        assert first_user.last_login >= first_login
 
 
 # USER LOOKUP TESTS

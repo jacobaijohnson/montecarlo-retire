@@ -2,15 +2,14 @@
 Authentication and Authorization Module
 
 Provides flexible authentication supporting:
-- JWT with local user accounts
-- OAuth (Google) integration
-- API key authentication for programmatic access
+- JWT with local user accounts (HS256)
+- Better Auth JWKS verification (primary auth via Next.js frontend)
 - Multi-user support with per-user scenarios
 
 Architecture supports:
 - Local deployment (single user, optional auth)
-- Home server (multi-user, local auth)
-- Cloud deployment (full auth with OAuth)
+- Home server (multi-user, Better Auth)
+- Cloud deployment (full auth with Better Auth)
 """
 
 from .models import User, UserCreate, UserLogin, Token, TokenData

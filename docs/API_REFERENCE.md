@@ -1,6 +1,6 @@
 # API Reference
 
-Complete API reference for the Retirement Planning Simulator, covering REST endpoints, Python library API, and engine module interfaces.
+Complete API reference for Monte Carlo Retire, covering REST endpoints, Python library API, and engine module interfaces.
 
 **Base URL**: `http://localhost:8000/api`
 
@@ -21,7 +21,7 @@ Complete API reference for the Retirement Planning Simulator, covering REST endp
 - [Data Types Reference](#data-types-reference)
 - [Error Handling](#error-handling)
 
-> **Auth**: No authentication required. See [ENTERPRISE_ROADMAP.md](ENTERPRISE_ROADMAP.md) for multi-tenant auth plans.
+> **Auth**: All API endpoints require a valid JWT issued by Better Auth. Include the token in the `Authorization: Bearer <token>` header. In `local` auth mode, authentication is bypassed for development.
 
 ---
 
@@ -982,5 +982,5 @@ class InflationEngine(Protocol):
 ## Related Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture and design decisions
-- [MODULE_REFERENCE.md](MODULE_REFERENCE.md) — Module-by-module reference with examples
+- [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) — Docker deployment guide
 - [README.md](../README.md) — Quick start guide

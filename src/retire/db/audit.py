@@ -44,10 +44,7 @@ class AuditAction(str, Enum):
     PASSWORD_CHANGE = "password_change"
     MFA_ENABLED = "mfa_enabled"
     MFA_DISABLED = "mfa_disabled"
-    PASSKEY_REGISTERED = "passkey_registered"
-    PASSKEY_REMOVED = "passkey_removed"
-    API_KEY_CREATED = "api_key_created"
-    API_KEY_REVOKED = "api_key_revoked"
+
 
     # User management
     USER_CREATED = "user_created"
@@ -349,7 +346,6 @@ class PgAuditConfig:
     -- Grant auditor role SELECT on sensitive tables
     -- This enables pgaudit to log all access to these tables
     GRANT SELECT ON users TO auditor;
-    GRANT SELECT ON api_keys TO auditor;
     GRANT SELECT ON refresh_tokens TO auditor;
     GRANT SELECT ON scenarios TO auditor;
     GRANT SELECT ON accounts TO auditor;

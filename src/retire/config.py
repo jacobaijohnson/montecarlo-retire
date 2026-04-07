@@ -65,11 +65,6 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60 * 24  # 24 hours
     refresh_token_expire_days: int = 30
 
-    # OAuth (optional)
-    google_client_id: Optional[str] = None
-    google_client_secret: Optional[str] = None
-    oauth_redirect_uri: str = "http://localhost:8000/auth/callback/google"
-
     # Better Auth / JWKS configuration
     # URL of the Next.js frontend where Better Auth is running
     # FastAPI fetches JWKS public keys from this URL to verify JWTs
@@ -131,8 +126,8 @@ class Settings(BaseSettings):
         if not self.cors_origins:
             # Production with no CORS set = restrictive
             return [] if self.env == Environment.PRODUCTION else [
-                "http://localhost:8501",
-                "http://127.0.0.1:8501",
+                "http://localhost:3000",
+                "http://127.0.0.1:3000",
             ]
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
@@ -140,11 +135,6 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         """Check if running in production."""
         return self.env == Environment.PRODUCTION
-
-    @property
-    def oauth_enabled(self) -> bool:
-        """Check if OAuth is configured."""
-        return bool(self.google_client_id and self.google_client_secret)
 
     @field_validator("database_url")
     @classmethod

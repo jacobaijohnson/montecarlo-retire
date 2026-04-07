@@ -145,9 +145,8 @@ and multi-user support.
 ## Authentication
 
 The API supports multiple authentication methods:
-- **JWT Tokens**: Short-lived access tokens with refresh capability
-- **API Keys**: Long-lived keys for programmatic access (prefix: `rp_`)
-- **OAuth 2.0**: Google OAuth integration
+- **Better Auth (JWKS)**: Primary authentication via the Next.js frontend
+- **JWT Tokens**: Short-lived access tokens with refresh capability (HS256 fallback)
 
 ## Versioning
 

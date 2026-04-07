@@ -9,8 +9,7 @@ in API endpoints. Supports multiple authentication modes:
 
 Token verification supports two methods:
 1. JWKS (Better Auth): Verifies JWTs signed by Better Auth using public keys
-2. Local HS256: Verifies JWTs signed with the local auth secret (legacy/API)
-3. API Keys: Validates static API keys (rp_* prefix)
+2. Local HS256: Verifies JWTs signed with the local auth secret (legacy/direct API)
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Annotated, Optional
 
-from fastapi import Depends, HTTPException, Header, status
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,15 +36,12 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=Fals
 async def get_token_from_header(
     bearer: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
     oauth_token: Optional[str] = Depends(oauth2_scheme),
-    x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ) -> Optional[str]:
-    """Extract authentication token from various sources."""
+    """Extract authentication token from request headers."""
     if bearer and bearer.credentials:
         return bearer.credentials
     if oauth_token:
         return oauth_token
-    if x_api_key:
-        return x_api_key
     return None
 
 
@@ -164,7 +160,7 @@ async def get_current_user(
     if settings.auth_mode == AuthMode.LOCAL:
         return User(
             id="local-user",
-            email="local@retire-planner.app",
+            email="local@montecarlo-retire.app",
             display_name="Local User",
             role=UserRole.OWNER,
             provider="local",
@@ -175,26 +171,6 @@ async def get_current_user(
 
     if token is None:
         raise credentials_exception
-
-    # Check if it's an API key (starts with prefix)
-    if token.startswith("rp_"):
-        user_orm = await auth_service.validate_api_key(db, token)
-        if user_orm is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired API key",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        return User(
-            id=user_orm.id,
-            email=user_orm.email,
-            display_name=user_orm.display_name,
-            role=UserRole(user_orm.role),
-            provider=user_orm.provider,
-            is_active=user_orm.is_active,
-            is_verified=user_orm.is_verified,
-            created_at=user_orm.created_at,
-        )
 
     # Verify JWT (JWKS first, then local HS256)
     user = await _verify_jwt_token(token, auth_service, db)
@@ -219,7 +195,7 @@ async def get_current_user_optional(
     if settings.auth_mode == AuthMode.LOCAL:
         return User(
             id="local-user",
-            email="local@retire-planner.app",
+            email="local@montecarlo-retire.app",
             display_name="Local User",
             role=UserRole.OWNER,
             provider="local",
@@ -229,22 +205,6 @@ async def get_current_user_optional(
         )
 
     if token is None:
-        return None
-
-    # Check if it's an API key
-    if token.startswith("rp_"):
-        user_orm = await auth_service.validate_api_key(db, token)
-        if user_orm:
-            return User(
-                id=user_orm.id,
-                email=user_orm.email,
-                display_name=user_orm.display_name,
-                role=UserRole(user_orm.role),
-                provider=user_orm.provider,
-                is_active=user_orm.is_active,
-                is_verified=user_orm.is_verified,
-                created_at=user_orm.created_at,
-            )
         return None
 
     # Verify JWT (JWKS first, then local HS256)
@@ -283,7 +243,7 @@ def require_auth(
         if settings.auth_mode == AuthMode.LOCAL:
             return User(
                 id="local-user",
-                email="local@retire-planner.app",
+                email="local@montecarlo-retire.app",
                 display_name="Local User",
                 role=UserRole.OWNER,
                 provider="local",
@@ -307,26 +267,6 @@ def require_auth(
 
         if token is None:
             return None
-
-        # Validate the token
-        if token.startswith("rp_"):
-            user_orm = await auth_service.validate_api_key(db, token)
-            if user_orm is None or not user_orm.is_active:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid or expired API key",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-            return User(
-                id=user_orm.id,
-                email=user_orm.email,
-                display_name=user_orm.display_name,
-                role=UserRole(user_orm.role),
-                provider=user_orm.provider,
-                is_active=user_orm.is_active,
-                is_verified=user_orm.is_verified,
-                created_at=user_orm.created_at,
-            )
 
         # Verify JWT (JWKS first, then local HS256)
         user = await _verify_jwt_token(token, auth_service, db)

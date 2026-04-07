@@ -367,47 +367,6 @@ class TestDataVersioning:
 
 
 
-class TestDataService:
-
-    def setup_method(self):
-        self.tmpdir = Path(tempfile.mkdtemp())
-
-    def teardown_method(self):
-        shutil.rmtree(self.tmpdir, ignore_errors=True)
-
-    def test_save_and_get_scenario(self):
-        from ui_pages.data_service import DataService
-        svc = DataService(backend="json", data_dir=self.tmpdir)
-        svc.save_scenario("s1", {"name": "Test Scenario"})
-        result = svc.get_scenario("s1")
-        assert result is not None
-        assert result["name"] == "Test Scenario"
-
-    def test_list_scenarios(self):
-        from ui_pages.data_service import DataService
-        svc = DataService(backend="json", data_dir=self.tmpdir)
-        svc.save_scenario("s1", {"name": "First"})
-        svc.save_scenario("s2", {"name": "Second"})
-        scenarios = svc.list_scenarios()
-        assert len(scenarios) == 2
-
-    def test_delete_scenario(self):
-        from ui_pages.data_service import DataService
-        svc = DataService(backend="json", data_dir=self.tmpdir)
-        svc.save_scenario("s1", {"name": "Delete Me"})
-        assert svc.delete_scenario("s1") is True
-        assert svc.get_scenario("s1") is None
-
-    def test_get_nonexistent_scenario(self):
-        from ui_pages.data_service import DataService
-        svc = DataService(backend="json", data_dir=self.tmpdir)
-        assert svc.get_scenario("nope") is None
-
-    def test_delete_nonexistent_returns_false(self):
-        from ui_pages.data_service import DataService
-        svc = DataService(backend="json", data_dir=self.tmpdir)
-        assert svc.delete_scenario("nope") is False
-
 
 
 class TestAPIUploadSanitization:

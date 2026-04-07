@@ -5,6 +5,9 @@ Supports flexible deployment modes:
 - LOCAL: No authentication required (single user, localhost only)
 - OPTIONAL: Auth available but not required
 - REQUIRED: Full authentication required (production)
+
+Note: Primary authentication is handled by Better Auth in the Next.js frontend.
+This config governs the FastAPI backend's JWT verification and CORS settings.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ class AuthConfig:
     # Core settings
     mode: AuthMode = AuthMode.OPTIONAL
 
-    # JWT settings
+    # JWT settings (used for local HS256 fallback; primary auth is Better Auth JWKS)
     secret_key: str = field(default_factory=lambda: os.getenv(
         "AUTH_SECRET_KEY",
         secrets.token_urlsafe(32)  # Generate if not provided
@@ -40,18 +43,6 @@ class AuthConfig:
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24  # 24 hours
     refresh_token_expire_days: int = 30
-
-    # OAuth settings (Google)
-    google_client_id: Optional[str] = field(default_factory=lambda: os.getenv("GOOGLE_CLIENT_ID"))
-    google_client_secret: Optional[str] = field(default_factory=lambda: os.getenv("GOOGLE_CLIENT_SECRET"))
-    oauth_redirect_uri: str = field(default_factory=lambda: os.getenv(
-        "OAUTH_REDIRECT_URI",
-        "http://localhost:8000/auth/callback/google"
-    ))
-
-    # API key settings
-    allow_api_keys: bool = True
-    api_key_prefix: str = "rp_"  # retirement-planner prefix
 
     # Security settings
     password_min_length: int = 8
@@ -66,11 +57,6 @@ class AuthConfig:
     session_cookie_secure: bool = field(default_factory=lambda: os.getenv("ENV", "development") == "production")
     session_cookie_httponly: bool = True
     session_cookie_samesite: str = "lax"
-
-    @property
-    def oauth_enabled(self) -> bool:
-        """Check if OAuth is properly configured."""
-        return bool(self.google_client_id and self.google_client_secret)
 
     @property
     def is_production(self) -> bool:
@@ -116,11 +102,10 @@ def _get_cors_origins() -> list[str]:
 
     # Development/local defaults
     return [
-        "http://localhost:8501",  # Streamlit default
-        "http://127.0.0.1:8501",
         "http://localhost:8000",  # FastAPI default
         "http://127.0.0.1:8000",
-        "http://localhost:3000",  # Common frontend dev port
+        "http://localhost:3000",  # Next.js frontend
+        "http://127.0.0.1:3000",
     ]
 
 
@@ -132,8 +117,6 @@ def get_auth_config() -> AuthConfig:
     Configuration is loaded from environment variables:
     - AUTH_MODE: local, optional, required
     - AUTH_SECRET_KEY: JWT signing key (MUST set in production)
-    - GOOGLE_CLIENT_ID: OAuth client ID
-    - GOOGLE_CLIENT_SECRET: OAuth client secret
     - CORS_ORIGINS: Comma-separated allowed origins
     - ENV: development, production
     """

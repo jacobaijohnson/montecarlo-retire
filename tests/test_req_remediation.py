@@ -773,7 +773,7 @@ class TestREQ012_ConfigurableWorkers:
 
 
 class TestREQ013_APIBoundary:
-    """REQ-013: API boundary between Streamlit UI and engine.
+    """REQ-013: API boundary between frontend and engine.
 
     AC: A simulation facade module exists that re-exports engine classes.
     """

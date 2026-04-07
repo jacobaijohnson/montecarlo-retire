@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release with Monte Carlo simulation engine.
 - FastAPI backend with SQLite persistence.
-- Streamlit UI for scenario management and visualization.
+- Web UI for scenario management and visualization.
 - Docker Compose deployment with PostgreSQL and PgBouncer.
 - AI-powered retirement advisor via Ollama integration.
 - Pre-commit hooks with Ruff linting.

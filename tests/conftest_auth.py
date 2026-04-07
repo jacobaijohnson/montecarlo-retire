@@ -39,7 +39,6 @@ from retire.db.models import Base, UserORM
 from retire.auth.service import AuthService
 from retire.auth.models import (
     UserCreate,
-    APIKeyCreate,
     Token,
 )
 
@@ -228,45 +227,6 @@ async def owner_tokens(db_session: AsyncSession, auth_service: AuthService, owne
     await db_session.commit()
     return tokens
 
-
-# API KEY FIXTURES
-
-@pytest_asyncio.fixture
-async def test_api_key(
-    db_session: AsyncSession,
-    auth_service: AuthService,
-    test_user: UserORM,
-) -> tuple[str, str]:
-    """Create an API key for the test user. Returns (full_key, key_prefix)."""
-    key_create = APIKeyCreate(name="Test API Key", expires_in_days=30)
-    response = await auth_service.create_api_key(db_session, test_user, key_create)
-    await db_session.commit()
-    return response.key, response.key_prefix
-
-
-# MOCK FIXTURES
-
-@pytest.fixture
-def mock_google_oauth_response() -> dict:
-    """Mock Google OAuth token response."""
-    return {
-        "access_token": "mock_google_access_token",
-        "id_token": "mock_google_id_token",
-        "token_type": "Bearer",
-        "expires_in": 3600,
-    }
-
-
-@pytest.fixture
-def mock_google_userinfo() -> dict:
-    """Mock Google userinfo response."""
-    return {
-        "id": "google_user_123456",
-        "email": "google_user@gmail.com",
-        "name": "Google User",
-        "picture": "https://example.com/avatar.jpg",
-        "verified_email": True,
-    }
 
 
 # HELPER FUNCTIONS

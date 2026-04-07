@@ -1,19 +1,19 @@
 """
 Authentication Service
 
-Core authentication logic using PostgreSQL via SQLAlchemy:
+Core authentication logic using SQLAlchemy:
 - Password hashing and verification
 - JWT token creation and validation
 - User management (CRUD)
-- OAuth flow handling
-- API key management
+
+Note: Primary authentication is handled by Better Auth in the Next.js frontend.
+This service supports the FastAPI backend's own auth layer for direct API access.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
-import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -24,12 +24,9 @@ from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings
-from retire.db.models import UserORM, APIKeyORM, RefreshTokenORM
+from retire.db.models import UserORM, RefreshTokenORM
 from .models import (
-    APIKeyCreate,
-    APIKeyResponse,
     AuthProvider,
-    OAuthUserInfo,
     Token,
     TokenData,
     User,
@@ -43,7 +40,7 @@ logger = logging.getLogger(__name__)
 class AuthService:
     """
     Authentication service providing user management and token handling.
-    Uses PostgreSQL via SQLAlchemy for persistence.
+    Uses SQLAlchemy for persistence.
     """
 
     def __init__(self):
@@ -51,7 +48,6 @@ class AuthService:
         self.algorithm = "HS256"
         self.access_token_expire_minutes = settings.access_token_expire_minutes
         self.refresh_token_expire_days = settings.refresh_token_expire_days
-        self.api_key_prefix = "rp_"
         self.max_login_attempts = 5
         self.lockout_duration_minutes = 15
 
@@ -269,65 +265,6 @@ class AuthService:
             created_at=user_orm.created_at,
         )
 
-    async def create_oauth_user(
-        self,
-        db: AsyncSession,
-        oauth_info: OAuthUserInfo
-    ) -> User:
-        """Create or update a user from OAuth provider."""
-        email_lower = oauth_info.email.lower()
-
-        # Check if user exists
-        existing = await self.get_user_by_email(db, email_lower)
-
-        if existing:
-            # Update last login
-            existing.last_login = datetime.now(timezone.utc)
-            existing.updated_at = datetime.now(timezone.utc)
-
-            # If user was local but now using OAuth, update provider
-            if existing.provider == "local":
-                existing.provider = oauth_info.provider.value
-                existing.provider_id = oauth_info.provider_id
-                existing.is_verified = oauth_info.verified
-
-            await db.flush()
-            user_orm = existing
-        else:
-            # Check if first user
-            result = await db.execute(select(UserORM).limit(1))
-            is_first_user = result.scalar_one_or_none() is None
-            role = "owner" if is_first_user else "user"
-
-            user_orm = UserORM(
-                email=email_lower,
-                display_name=oauth_info.display_name or email_lower.split("@")[0],
-                hashed_password=None,
-                role=role,
-                provider=oauth_info.provider.value,
-                provider_id=oauth_info.provider_id,
-                is_active=True,
-                is_verified=oauth_info.verified,
-                last_login=datetime.now(timezone.utc),
-            )
-
-            db.add(user_orm)
-            await db.flush()
-            await db.refresh(user_orm)
-
-            logger.info(f"Created OAuth user {user_orm.id} ({email_lower}) via {oauth_info.provider}")
-
-        return User(
-            id=user_orm.id,
-            email=user_orm.email,
-            display_name=user_orm.display_name,
-            role=UserRole(user_orm.role),
-            provider=AuthProvider(user_orm.provider),
-            is_active=user_orm.is_active,
-            is_verified=user_orm.is_verified,
-            created_at=user_orm.created_at,
-        )
-
     async def authenticate_user(
         self,
         db: AsyncSession,
@@ -345,9 +282,8 @@ class AuthService:
             logger.warning(f"Account {email} is locked until {user.locked_until}")
             return None
 
-        # OAuth users can't use password auth
-        if user.provider != "local" or user.hashed_password is None:
-            logger.warning(f"User {email} is OAuth-only, cannot use password auth")
+        if user.hashed_password is None:
+            logger.warning(f"User {email} has no password set")
             return None
 
         if not self.verify_password(password, user.hashed_password):
@@ -383,107 +319,6 @@ class AuthService:
             select(UserORM).where(UserORM.email == email.lower())
         )
         return result.scalar_one_or_none()
-
-    # API Key Management
-
-    async def create_api_key(
-        self,
-        db: AsyncSession,
-        user: UserORM,
-        key_create: APIKeyCreate,
-    ) -> APIKeyResponse:
-        """Create a new API key for a user."""
-        # Generate secure random key
-        raw_key = secrets.token_urlsafe(32)
-        full_key = f"{self.api_key_prefix}{raw_key}"
-        key_prefix = full_key[:12]
-
-        # Hash the key for storage
-        hashed_key = hashlib.sha256(full_key.encode()).hexdigest()
-
-        expires_at = None
-        if key_create.expires_in_days:
-            expires_at = datetime.now(timezone.utc) + timedelta(days=key_create.expires_in_days)
-
-        api_key_orm = APIKeyORM(
-            user_id=user.id,
-            name=key_create.name,
-            key_prefix=key_prefix,
-            hashed_key=hashed_key,
-            expires_at=expires_at,
-            is_active=True,
-        )
-
-        db.add(api_key_orm)
-        await db.flush()
-        await db.refresh(api_key_orm)
-
-        logger.info(f"Created API key {key_prefix} for user {user.id}")
-
-        return APIKeyResponse(
-            id=api_key_orm.id,
-            name=api_key_orm.name,
-            key=full_key,
-            key_prefix=key_prefix,
-            created_at=api_key_orm.created_at,
-            expires_at=api_key_orm.expires_at,
-        )
-
-    async def validate_api_key(self, db: AsyncSession, key: str) -> Optional[UserORM]:
-        """Validate an API key and return the associated user."""
-        if not key.startswith(self.api_key_prefix):
-            return None
-
-        key_prefix = key[:12]
-        hashed = hashlib.sha256(key.encode()).hexdigest()
-
-        result = await db.execute(
-            select(APIKeyORM).where(
-                and_(
-                    APIKeyORM.key_prefix == key_prefix,
-                    APIKeyORM.hashed_key == hashed,
-                    APIKeyORM.is_active == True,
-                )
-            )
-        )
-        api_key = result.scalar_one_or_none()
-
-        if api_key is None:
-            return None
-
-        # Check if expired
-        if api_key.expires_at and api_key.expires_at < datetime.now(timezone.utc):
-            return None
-
-        # Update last used
-        api_key.last_used = datetime.now(timezone.utc)
-        await db.flush()
-
-        return await self.get_user_by_id(db, api_key.user_id)
-
-    async def revoke_api_key(
-        self,
-        db: AsyncSession,
-        key_prefix: str,
-        user: UserORM
-    ) -> bool:
-        """Revoke an API key."""
-        result = await db.execute(
-            select(APIKeyORM).where(APIKeyORM.key_prefix == key_prefix)
-        )
-        api_key = result.scalar_one_or_none()
-
-        if api_key is None:
-            return False
-
-        # Only owner or the key's user can revoke
-        if api_key.user_id != user.id and user.role != "owner":
-            return False
-
-        api_key.is_active = False
-        await db.flush()
-        logger.info(f"Revoked API key {key_prefix}")
-        return True
 
 
 # Singleton instance
