@@ -1,0 +1,29 @@
+#!/bin/bash
+
+# ============================================================================
+# Next.js Frontend Service
+# Managed by s6-overlay — will be restarted automatically on crash
+# ============================================================================
+
+echo "[svc-frontend] Starting Next.js frontend on port ${PORT:-4010}..."
+
+cd /app/frontend
+
+# Wait for backend to be ready
+echo "[svc-frontend] Waiting for backend..."
+for i in $(seq 1 30); do
+    if curl -sf http://127.0.0.1:8000/health >/dev/null 2>&1; then
+        echo "[svc-frontend] Backend is ready."
+        break
+    fi
+    sleep 1
+done
+
+# PORT and HOSTNAME must be explicitly set for Next.js standalone server
+export PORT="${PORT:-4010}"
+export HOSTNAME="${HOSTNAME:-0.0.0.0}"
+
+# Run as the configured user
+exec s6-setuidgid retire \
+    node server.js \
+    2>&1 | tee /config/logs/frontend.log

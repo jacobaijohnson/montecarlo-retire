@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# ============================================================================
+# Initialize application configuration and database
+# Runs after user setup, before services start
+# ============================================================================
+
+echo "[init-config] Initializing configuration..."
+
+# Create config subdirectories if they don't exist
+mkdir -p /config/db /config/logs /config/backups
+
+# Initialize SQLite databases if they don't exist
+if [ ! -f /config/db/retirement.db ]; then
+    echo "[init-config] Creating retirement database..."
+    sqlite3 /config/db/retirement.db "SELECT 1;" 2>/dev/null
+fi
+
+if [ ! -f /config/db/auth.db ]; then
+    echo "[init-config] Creating auth database..."
+    sqlite3 /config/db/auth.db "SELECT 1;" 2>/dev/null
+fi
+
+# Set proper ownership
+chown -R "${PUID}:${PGID}" /config
+
+echo "[init-config] Configuration initialized."

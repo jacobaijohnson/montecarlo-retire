@@ -1,0 +1,51 @@
+#!/bin/bash
+
+# ============================================================================
+# LSIO-style user setup — maps PUID/PGID to internal 'retire' user
+# ============================================================================
+
+PUID=${PUID:-1000}
+PGID=${PGID:-1000}
+
+echo "
+-------------------------------------
+   _____      _   _                
+  |  __ \    | | (_)               
+  | |__) |___| |_ _ _ __ ___      
+  |  _  // _ \ __| | '__/ _ \     
+  | | \ \  __/ |_| | | |  __/     
+  |_|  \_\___|\__|_|_|  \___|     
+                                   
+  Retirement Planner
+  LSIO-style Container
+-------------------------------------
+  Brought to you by retirement-planner
+-------------------------------------
+
+GID/UID
+-------------------------------------"
+echo "User UID: ${PUID}"
+echo "User GID: ${PGID}"
+echo "-------------------------------------"
+
+# Create group if it doesn't exist
+groupadd -o -g "$PGID" retire 2>/dev/null || true
+
+# Create user if it doesn't exist
+useradd -o -u "$PUID" -g "$PGID" -d /config -s /bin/bash retire 2>/dev/null || \
+  usermod -o -u "$PUID" -g "$PGID" retire 2>/dev/null || true
+
+# Set ownership of application directories
+echo "[init] Setting permissions..."
+chown -R "${PUID}:${PGID}" \
+    /config \
+    /app
+
+# Set timezone
+if [ -n "${TZ}" ]; then
+    echo "[init] Setting timezone to ${TZ}"
+    ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime
+    echo "${TZ}" > /etc/timezone
+fi
+
+echo "[init] User setup complete."

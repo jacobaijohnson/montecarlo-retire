@@ -1,0 +1,5 @@
+#!/command/execlineb -P
+
+foreground {
+  /etc/s6-overlay/scripts/init-usersetup
+}

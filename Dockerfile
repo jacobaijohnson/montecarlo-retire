@@ -1,0 +1,132 @@
+# Retirement Planner API - Production Dockerfile
+# Multi-stage build for smaller, secure image
+# Supports both development and production builds
+
+# ============================================================================
+# BUILD STAGE (Common)
+# ============================================================================
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+# Install build dependencies (required for some Python packages)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pin uv version for reproducible builds and layer caching (DEV-003)
+COPY --from=ghcr.io/astral-sh/uv:0.5.18 /uv /usr/local/bin/uv
+
+# Copy project files
+COPY pyproject.toml .
+COPY src/ ./src/
+
+# Create virtual environment
+RUN uv venv /opt/venv
+ENV VIRTUAL_ENV=/opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# ============================================================================
+# DEVELOPMENT BUILD
+# Install all dependencies including dev tools
+# ============================================================================
+FROM builder AS dev-builder
+RUN uv pip install -e ".[dev,ai]"
+
+# ============================================================================
+# PRODUCTION BUILD
+# Install only production dependencies (smaller image, reduced attack surface)
+# ============================================================================
+FROM builder AS prod-builder
+RUN uv pip install -e ".[ai]"
+
+# ============================================================================
+# DEVELOPMENT STAGE
+# Full development environment with dev tools
+# ============================================================================
+FROM python:3.12-slim AS development
+
+WORKDIR /app
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy virtual environment from dev builder
+COPY --from=dev-builder /opt/venv /opt/venv
+ENV VIRTUAL_ENV=/opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Copy application code
+COPY src/ ./src/
+COPY migrations.py .
+COPY tests/ ./tests/
+
+# Create non-root user for security
+RUN useradd -m -u 1000 -s /bin/bash appuser && \
+    chown -R appuser:appuser /app
+USER appuser
+
+# Environment variables
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV RETIRE_ENV=development
+ENV RETIRE_DEBUG=true
+
+# Expose API port
+EXPOSE 8000
+
+# Default command for development
+CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+# ============================================================================
+# PRODUCTION STAGE
+# Minimal production image
+# ============================================================================
+FROM python:3.12-slim AS production
+
+WORKDIR /app
+
+# Install runtime dependencies only
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy virtual environment from production builder
+COPY --from=prod-builder /opt/venv /opt/venv
+ENV VIRTUAL_ENV=/opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Copy application code (no tests in production)
+COPY src/ ./src/
+COPY migrations.py .
+
+# Copy and set entrypoint script
+COPY docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh || true
+
+# Create non-root user for security
+RUN useradd -m -u 1000 -s /bin/bash appuser && \
+    chown -R appuser:appuser /app
+USER appuser
+
+# Environment variables (can be overridden at runtime)
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV RETIRE_ENV=production
+ENV RETIRE_DEBUG=false
+
+# Expose API port
+EXPOSE 8000
+
+# Health check - verify response body contains healthy status
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl --fail http://localhost:8000/health | grep -q '"status":"healthy"' || exit 1
+
+# Run the FastAPI application
+CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,75 @@
+# ============================================================================
+# Monte Carlo Retire — LSIO-style Docker Compose
+# Single container with embedded SQLite (no external database required)
+# Port 4010 — inspired by 401(k)
+# ============================================================================
+
+services:
+  montecarlo-retire:
+    build:
+      context: .
+      dockerfile: Dockerfile.lsio
+    container_name: montecarlo-retire
+    environment:
+      # LSIO standard
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+      # Admin account (created on first boot)
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@localhost}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
+      # Better Auth
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:4010}
+      # Backend auth
+      - RETIRE_AUTH_SECRET_KEY=${RETIRE_AUTH_SECRET_KEY:-same-as-better-auth}
+      - RETIRE_AUTH_MODE=required
+      - RETIRE_CORS_ORIGINS=http://localhost:4010
+      # Registration policy: closed | open | allowlist,invite,approval (OR logic)
+      - REGISTRATION_POLICY=${REGISTRATION_POLICY:-closed}
+      # AI Advisor (optional — point to external Ollama or leave default)
+      - OLLAMA_HOST=${OLLAMA_HOST:-http://ollama:11434}
+    volumes:
+      - ./config:/config
+    ports:
+      - 4010:4010
+    restart: unless-stopped
+
+  # Optional: Ollama AI Service (comment out if running separately)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: montecarlo-retire-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - 11434:11434
+    restart: unless-stopped
+    # Uncomment for GPU support:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  ollama_data:
+    driver: local
+
+# ============================================================================
+# Quick Start:
+#   1. cp .env.lsio.example .env
+#   2. Edit .env — set ADMIN_PASSWORD and BETTER_AUTH_SECRET
+#   3. docker compose -f docker-compose.lsio.yml up -d
+#   4. Open http://localhost:4010
+#   5. Log in with your ADMIN_EMAIL / ADMIN_PASSWORD
+#
+# Configuration:
+#   All data stored in ./config/ — back up this directory
+#   Logs:     ./config/logs/
+#   Database: ./config/db/
+#   Backups:  ./config/backups/
+#
+# Port: 4010 (401k — easy to remember!)
+# ============================================================================
