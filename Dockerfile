@@ -5,7 +5,7 @@
 # ============================================================================
 # BUILD STAGE (Common)
 # ============================================================================
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 
 WORKDIR /build
 
@@ -16,7 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Pin uv version for reproducible builds and layer caching (DEV-003)
-COPY --from=ghcr.io/astral-sh/uv:0.5.18 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.11.3 /uv /usr/local/bin/uv
 
 # Copy project files (README.md required by hatchling build system)
 COPY pyproject.toml README.md ./
@@ -46,7 +46,7 @@ RUN uv pip install -e ".[ai]"
 # DEVELOPMENT STAGE
 # Full development environment with dev tools
 # ============================================================================
-FROM python:3.12-slim AS development
+FROM python:3.13-slim AS development
 
 WORKDIR /app
 
@@ -87,7 +87,7 @@ CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000", "--rel
 # PRODUCTION STAGE
 # Minimal production image
 # ============================================================================
-FROM python:3.12-slim AS production
+FROM python:3.13-slim AS production
 
 WORKDIR /app
 

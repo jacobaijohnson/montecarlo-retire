@@ -6,7 +6,7 @@
 # ============================================================================
 
 # ---- Stage 1: Build Next.js frontend ----
-FROM node:22-alpine AS frontend-builder
+FROM node:24-alpine AS frontend-builder
 WORKDIR /app
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
@@ -16,7 +16,7 @@ ENV NODE_ENV=production
 RUN pnpm build
 
 # ---- Stage 2: Build Python backend ----
-FROM python:3.12-slim AS backend-builder
+FROM python:3.13-slim AS backend-builder
 WORKDIR /build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.5.18 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.11.3 /uv /usr/local/bin/uv
 
 COPY pyproject.toml .
 COPY README.md .
@@ -36,7 +36,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 RUN uv pip install ".[ai]" python-dateutil aiosqlite scipy "python-jose[cryptography]"
 
 # ---- Stage 3: Production runtime ----
-FROM alpine:3.20
+FROM alpine:3.21
 
 # set version label
 ARG BUILD_DATE
@@ -54,7 +54,7 @@ ENV S6_CMD_WAIT_FOR_SERVICES_MAXTIME="60000"
 ENV S6_VERBOSITY=1
 
 # ---- Install s6-overlay ----
-ARG S6_OVERLAY_VERSION="3.2.0.2"
+ARG S6_OVERLAY_VERSION="3.2.2.0"
 ADD https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz /tmp
 ADD https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-x86_64.tar.xz /tmp
 RUN tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz && \
@@ -81,11 +81,11 @@ RUN apk add --no-cache \
 
 # ---- Copy Python backend ----
 COPY --from=backend-builder /opt/venv /opt/venv
-# Fix venv symlinks: builder used python:3.12-slim (/usr/local/bin/python3)
+# Fix venv symlinks: builder used python:3.13-slim (/usr/local/bin/python3)
 # but runtime uses Alpine's python3 (/usr/bin/python3)
 RUN ln -sf /usr/bin/python3 /opt/venv/bin/python && \
     ln -sf /usr/bin/python3 /opt/venv/bin/python3 && \
-    ln -sf /usr/bin/python3 /opt/venv/bin/python3.12
+    ln -sf /usr/bin/python3 /opt/venv/bin/python3.13
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 ENV PYTHONUNBUFFERED=1
