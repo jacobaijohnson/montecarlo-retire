@@ -29,6 +29,16 @@ services:
       - REGISTRATION_POLICY=${REGISTRATION_POLICY:-closed}
       # AI Advisor (optional — point to external Ollama or leave default)
       - OLLAMA_HOST=${OLLAMA_HOST:-http://ollama:11434}
+      # ── Cloudflare Tunnel (optional) ──────────────────────────────
+      # Option A: Plain environment variable
+      #   - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+      # Option B: Docker secret (recommended — see secrets: section below)
+      #   - TUNNEL_TOKEN_FILE=/run/secrets/tunnel_token
+      # When active, RETIRE_AUTH_MODE is automatically enforced to "required".
+      # ──────────────────────────────────────────────────────────────
+    # Uncomment to use Docker secrets for the tunnel token:
+    # secrets:
+    #   - tunnel_token
     volumes:
       - ./config:/config
     ports:
@@ -57,17 +67,33 @@ volumes:
   ollama_data:
     driver: local
 
+# Uncomment to define the Docker secret for Cloudflare Tunnel:
+# secrets:
+#   tunnel_token:
+#     file: ./tunnel_token.txt   # One-line file containing your tunnel token
+
 # ============================================================================
-# Quick Start:
+# Quick Start (local only):
 #   1. cp .env.lsio.example .env
 #   2. Edit .env — set ADMIN_PASSWORD and BETTER_AUTH_SECRET
 #   3. docker compose -f docker-compose.lsio.yml up -d
 #   4. Open http://localhost:4010
 #   5. Log in with your ADMIN_EMAIL / ADMIN_PASSWORD
 #
+# Quick Start (Cloudflare Tunnel — expose to internet):
+#   1. Create a tunnel at https://one.dash.cloudflare.com → Networks → Tunnels
+#   2. Copy the tunnel token
+#   3. Either:
+#      a) Add TUNNEL_TOKEN=<token> to your .env file, OR
+#      b) echo "<token>" > tunnel_token.txt and uncomment the secrets sections
+#   4. Set BETTER_AUTH_URL to your public domain (e.g. https://retire.example.com)
+#   5. Set RETIRE_CORS_ORIGINS to your public domain
+#   6. docker compose -f docker-compose.lsio.yml up -d
+#   7. Access via your Cloudflare domain — no port forwarding needed!
+#
 # Configuration:
 #   All data stored in ./config/ — back up this directory
-#   Logs:     ./config/logs/
+#   Logs:     ./config/logs/         (includes cloudflared.log when tunnel active)
 #   Database: ./config/db/
 #   Backups:  ./config/backups/
 #

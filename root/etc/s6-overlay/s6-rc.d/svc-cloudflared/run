@@ -1,0 +1,63 @@
+#!/bin/bash
+# ============================================================================
+# Cloudflare Tunnel Service (Optional)
+# Managed by s6-overlay — activates only when TUNNEL_TOKEN is provided.
+#
+# Supports two methods of passing the token:
+#   1. TUNNEL_TOKEN environment variable (plain text)
+#   2. TUNNEL_TOKEN_FILE environment variable pointing to a Docker secret
+#      (e.g. /run/secrets/tunnel_token)
+#
+# Security: When the tunnel is active, RETIRE_AUTH_MODE is automatically
+# enforced to "required" to prevent unauthenticated access over the internet.
+# ============================================================================
+
+# ---- Resolve token from env var or Docker secret file ----
+TOKEN="${TUNNEL_TOKEN:-}"
+
+if [ -z "${TOKEN}" ] && [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then
+    if [ -f "${TUNNEL_TOKEN_FILE}" ]; then
+        TOKEN="$(cat "${TUNNEL_TOKEN_FILE}")"
+        echo "[svc-cloudflared] Token loaded from ${TUNNEL_TOKEN_FILE}"
+    else
+        echo "[svc-cloudflared] WARNING: TUNNEL_TOKEN_FILE is set but file does not exist: ${TUNNEL_TOKEN_FILE}"
+    fi
+fi
+
+# ---- No token = no tunnel — exit cleanly ----
+if [ -z "${TOKEN}" ]; then
+    echo "[svc-cloudflared] No TUNNEL_TOKEN configured — tunnel disabled."
+    # Sleep forever so s6 doesn't restart this service in a loop
+    exec sleep infinity
+fi
+
+# ---- Enforce authentication when exposed to the internet ----
+if [ "${RETIRE_AUTH_MODE}" != "required" ]; then
+    echo "[svc-cloudflared] WARNING: Tunnel is active but RETIRE_AUTH_MODE is '${RETIRE_AUTH_MODE}'."
+    echo "[svc-cloudflared] Overriding to 'required' — unauthenticated internet access is not safe."
+    export RETIRE_AUTH_MODE=required
+fi
+
+echo "[svc-cloudflared] Starting Cloudflare Tunnel..."
+echo "[svc-cloudflared] Tunnel will route traffic to http://127.0.0.1:4010"
+
+# ---- Wait for frontend to be ready before establishing tunnel ----
+echo "[svc-cloudflared] Waiting for frontend..."
+for i in $(seq 1 60); do
+    if curl -sf http://127.0.0.1:4010/ >/dev/null 2>&1; then
+        echo "[svc-cloudflared] Frontend is ready."
+        break
+    fi
+    sleep 2
+done
+
+# ---- Run cloudflared ----
+# --no-autoupdate: we pin the version in the Dockerfile
+# --protocol auto: uses QUIC with HTTP/2 fallback
+exec cloudflared tunnel \
+    --no-autoupdate \
+    --protocol auto \
+    --loglevel info \
+    --logfile /config/logs/cloudflared.log \
+    run --token "${TOKEN}" \
+    2>&1 | tee -a /config/logs/cloudflared.log

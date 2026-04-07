@@ -61,6 +61,21 @@ RUN tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz && \
     tar -C / -Jxpf /tmp/s6-overlay-x86_64.tar.xz && \
     rm -f /tmp/s6-overlay-*.tar.xz
 
+# ---- Install cloudflared (Cloudflare Tunnel — optional, ~30 MB) ----
+ARG CLOUDFLARED_VERSION="2026.3.0"
+RUN set -eux; \
+    ARCH="$(uname -m)"; \
+    case "${ARCH}" in \
+        x86_64)  CF_ARCH="amd64" ;; \
+        aarch64) CF_ARCH="arm64" ;; \
+        armv7l)  CF_ARCH="arm"   ;; \
+        *)       echo "Unsupported arch: ${ARCH}"; exit 1 ;; \
+    esac; \
+    wget -q -O /usr/local/bin/cloudflared \
+        "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${CF_ARCH}"; \
+    chmod +x /usr/local/bin/cloudflared; \
+    cloudflared --version
+
 # ---- Install runtime dependencies ----
 RUN apk add --no-cache \
     # Python runtime
@@ -141,6 +156,10 @@ ENV REGISTRATION_POLICY=closed
 
 # AI Advisor (optional)
 ENV OLLAMA_HOST=http://localhost:11434
+
+# Cloudflare Tunnel (optional — set TUNNEL_TOKEN to activate)
+# ENV TUNNEL_TOKEN — set in docker-compose or via Docker secret
+# ENV TUNNEL_TOKEN_FILE — path to Docker secret file (e.g. /run/secrets/tunnel_token)
 
 # ---- Ports ----
 # 4010 = Web UI (externally mapped from internal 3000)
