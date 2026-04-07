@@ -13,53 +13,61 @@ Run millions of simulations, model complex tax scenarios, stress-test against hi
 
 ## App Preview
 
-### Login
-
-Clean, secure authentication with support for email/password, invite codes, and admin-managed registration.
+<details>
+<summary><strong>Login</strong> — Secure authentication with email/password, invite codes, and admin-managed registration</summary>
 
 ![Login](docs/screenshots/login.png)
 
-### Scenario Dashboard
+</details>
 
-Manage all your retirement scenarios at a glance — see success rates, balances, and quick actions for each plan.
+<details>
+<summary><strong>Scenario Dashboard</strong> — Manage all your retirement scenarios at a glance with success rates, balances, and quick actions</summary>
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
-### Stress Testing
+</details>
 
-Test your retirement plan against 7 historical market crises, from the Great Depression to the 2022 Bear Market, with guardrails simulation.
+<details>
+<summary><strong>Stress Testing</strong> — Test against 7 historical market crises, from the Great Depression to the 2022 Bear Market</summary>
 
 ![Stress Testing](docs/screenshots/stress-test.png)
 
-### AI Retirement Advisor
+</details>
 
-Get personalized retirement advice powered by a local Ollama LLM — no data leaves your server.
+<details>
+<summary><strong>AI Retirement Advisor</strong> — Personalized retirement advice powered by a local Ollama LLM, no data leaves your server</summary>
 
 ![AI Advisor](docs/screenshots/advisor.png)
 
-### Scenario Creation Wizard
+</details>
 
-Build detailed retirement scenarios through a guided 6-step wizard covering income, expenses, assets, Social Security, and tax strategy.
+<details>
+<summary><strong>Scenario Creation Wizard</strong> — Guided 6-step wizard covering income, expenses, assets, Social Security, and tax strategy</summary>
 
 ![New Scenario](docs/screenshots/new-scenario.png)
 
-### Advanced Analytics
+</details>
 
-Dive deep with sensitivity analysis, tax optimization insights, and what-if scenario modeling.
+<details>
+<summary><strong>Advanced Analytics</strong> — Sensitivity analysis, tax optimization insights, and what-if scenario modeling</summary>
 
 ![Analytics](docs/screenshots/analytics.png)
 
-### Admin: User Management
+</details>
 
-Full role-based access control with Admin, Trusted, and User tiers. Approve registrations, manage roles, and ban accounts.
+<details>
+<summary><strong>Admin: User Management</strong> — Role-based access control with Admin, Trusted, and User tiers</summary>
 
 ![Admin Users](docs/screenshots/admin-users.png)
 
-### Settings
+</details>
 
-Configure your profile, invite codes, simulation engine parameters, AI advisor, and compliance/branding options.
+<details>
+<summary><strong>Settings</strong> — Profile, invite codes, simulation engine, AI advisor, and compliance/branding options</summary>
 
 ![Settings](docs/screenshots/settings.png)
+
+</details>
 
 ---
 
