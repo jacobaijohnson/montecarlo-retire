@@ -1,0 +1,48 @@
+# Data files with PII
+data/
+retire.db
+*.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+.hypothesis/
+.pytest_cache/
+
+# Node.js / Frontend
+node_modules/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.*
+!.env.example
+!.env.lsio.example
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Visualizations (local)
+visualize/
+
+# Docker
+*.bak
+
+# Streamlit
+.streamlit/

@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monte Carlo Retire - Quick Start Guide</title>
+    <style>
+        :root {
+            --primary: #0866FF;
+            --primary-hover: #0756d6;
+            --success: #31A24C;
+            --warning: #F7B928;
+            --error: #FA383E;
+            --bg-primary: #FFFFFF;
+            --bg-secondary: #F0F2F5;
+            --bg-tertiary: #E4E6EB;
+            --text-primary: #050505;
+            --text-secondary: #65676B;
+            --border: #CED0D4;
+            --terminal-bg: #1e1e1e;
+            --terminal-text: #4EC9B0;
+        }
+
+        .dark-mode {
+            --bg-primary: #18191A;
+            --bg-secondary: #242526;
+            --bg-tertiary: #3A3B3C;
+            --text-primary: #E4E6EB;
+            --text-secondary: #B0B3B8;
+            --border: #3E4042;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            line-height: 1.6;
+        }
+
+        .container { max-width: 1000px; margin: 0 auto; padding: 2rem; }
+
+        /* Header */
+        .hero {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 3rem 2rem;
+            text-align: center;
+            border-radius: 16px;
+            margin-bottom: 2rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 60%);
+            animation: pulse 4s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.5; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+
+        .hero h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .hero p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+            position: relative;
+            z-index: 1;
+        }
+
+        .hero .badge {
+            display: inline-block;
+            background: rgba(255,255,255,0.2);
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            margin-top: 1rem;
+            font-size: 0.9rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Progress Bar */
+        .progress-container {
+            background: var(--bg-primary);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .progress-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .progress-bar {
+            height: 8px;
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--success));
+            border-radius: 4px;
+            transition: width 0.5s ease;
+            width: 0%;
+        }
+
+        .progress-steps {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 1rem;
+        }
+
+        .progress-step {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+            opacity: 0.5;
+            transition: opacity 0.3s;
+        }
+
+        .progress-step.active { opacity: 1; }
+        .progress-step.completed { opacity: 1; }
+
+        .progress-step .step-num {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--bg-tertiary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.875rem;
+            margin-bottom: 0.5rem;
+            transition: all 0.3s;
+        }
+
+        .progress-step.active .step-num {
+            background: var(--primary);
+            color: white;
+            transform: scale(1.1);
+        }
+
+        .progress-step.completed .step-num {
+            background: var(--success);
+            color: white;
+        }
+
+        .progress-step .step-label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-align: center;
+        }
+
+        /* Step Content */
+        .step-content {
+            background: var(--bg-primary);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+            margin-bottom: 2rem;
+        }
+
+        .step-slide {
+            display: none;
+            animation: fadeIn 0.5s ease;
+        }
+
+        .step-slide.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .step-header {
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .step-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--primary), #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        .step-title h2 {
+            font-size: 1.5rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .step-title p {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        .step-body {
+            padding: 2rem;
+        }
+
+        /* Terminal Simulation */
+        .terminal {
+            background: var(--terminal-bg);
+            border-radius: 12px;
+            overflow: hidden;
+            margin: 1rem 0;
+        }
+
+        .terminal-header {
+            background: #323232;
+            padding: 0.75rem 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .terminal-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .terminal-dot.red { background: #ff5f56; }
+        .terminal-dot.yellow { background: #ffbd2e; }
+        .terminal-dot.green { background: #27c93f; }
+
+        .terminal-title {
+            color: #888;
+            font-size: 0.875rem;
+            margin-left: auto;
+            font-family: monospace;
+        }
+
+        .terminal-body {
+            padding: 1rem;
+            font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+            font-size: 0.875rem;
+            color: #e0e0e0;
+            min-height: 200px;
+        }
+
+        .terminal-line {
+            margin: 0.25rem 0;
+            opacity: 0;
+            animation: typeLine 0.3s ease forwards;
+        }
+
+        .terminal-line.prompt { color: var(--terminal-text); }
+        .terminal-line.output { color: #ddd; }
+        .terminal-line.success { color: #4EC9B0; }
+        .terminal-line.info { color: #9CDCFE; }
+        .terminal-line.warning { color: #DCDCAA; }
+        .terminal-line.error { color: #F44747; }
+
+        @keyframes typeLine {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* App Mockup */
+        .app-mockup {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+
+        .app-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 1rem 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .app-header h3 {
+            font-size: 1rem;
+        }
+
+        .app-nav {
+            display: flex;
+            gap: 1rem;
+            font-size: 0.875rem;
+        }
+
+        .app-nav span {
+            opacity: 0.7;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .app-nav span.active { opacity: 1; font-weight: 600; }
+
+        .app-body {
+            padding: 1.5rem;
+            min-height: 300px;
+        }
+
+        .app-sidebar {
+            display: flex;
+            gap: 1.5rem;
+        }
+
+        .sidebar-menu {
+            width: 200px;
+            background: var(--bg-primary);
+            border-radius: 8px;
+            padding: 1rem;
+        }
+
+        .sidebar-item {
+            padding: 0.75rem;
+            border-radius: 6px;
+            margin-bottom: 0.5rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.875rem;
+            transition: background 0.2s;
+        }
+
+        .sidebar-item:hover { background: var(--bg-secondary); }
+        .sidebar-item.active { background: var(--primary); color: white; }
+
+        .main-content {
+            flex: 1;
+            background: var(--bg-primary);
+            border-radius: 8px;
+            padding: 1.5rem;
+        }
+
+        /* Metrics */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+
+        .metric-card {
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: center;
+            animation: popIn 0.5s ease backwards;
+        }
+
+        .metric-card:nth-child(1) { animation-delay: 0.1s; }
+        .metric-card:nth-child(2) { animation-delay: 0.2s; }
+        .metric-card:nth-child(3) { animation-delay: 0.3s; }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.8); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .metric-label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        /* Form Elements */
+        .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 0.875rem;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+
+        /* Navigation */
+        .nav-buttons {
+            display: flex;
+            justify-content: space-between;
+            padding: 1.5rem 2rem;
+            border-top: 1px solid var(--border);
+            background: var(--bg-secondary);
+        }
+
+        /* Chart Placeholder */
+        .chart-placeholder {
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
+            border-radius: 8px;
+            height: 200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 1rem 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chart-bars {
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            height: 150px;
+        }
+
+        .chart-bar {
+            width: 30px;
+            background: linear-gradient(180deg, var(--primary), var(--success));
+            border-radius: 4px 4px 0 0;
+            animation: growBar 1s ease forwards;
+        }
+
+        @keyframes growBar {
+            from { height: 0; }
+        }
+
+        /* Simulation Animation */
+        .simulation-progress {
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 1.5rem;
+            text-align: center;
+        }
+
+        .sim-spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid var(--bg-primary);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            margin: 0 auto 1rem;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .sim-progress-bar {
+            height: 8px;
+            background: var(--bg-primary);
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 1rem 0;
+        }
+
+        .sim-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--success));
+            animation: simProgress 3s ease-in-out forwards;
+        }
+
+        @keyframes simProgress {
+            from { width: 0%; }
+            to { width: 100%; }
+        }
+
+        /* Results */
+        .results-card {
+            background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+            margin: 1rem 0;
+        }
+
+        .dark-mode .results-card {
+            background: linear-gradient(135deg, #1b3d1b 0%, #2d4d2d 100%);
+        }
+
+        .success-icon {
+            width: 80px;
+            height: 80px;
+            background: var(--success);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 1rem;
+            font-size: 2rem;
+            color: white;
+            animation: bounceIn 0.5s ease;
+        }
+
+        @keyframes bounceIn {
+            0% { transform: scale(0); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+
+        .results-value {
+            font-size: 3rem;
+            font-weight: 700;
+            color: var(--success);
+        }
+
+        .results-label {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+        }
+
+        /* Auto-play controls */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .control-btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 25px;
+            border: 2px solid var(--primary);
+            background: transparent;
+            color: var(--primary);
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .control-btn:hover {
+            background: var(--primary);
+            color: white;
+        }
+
+        .control-btn.active {
+            background: var(--primary);
+            color: white;
+        }
+
+        /* Footer */
+        .footer {
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+            padding: 2rem;
+        }
+
+        .footer a {
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .progress-steps { display: none; }
+            .app-sidebar { flex-direction: column; }
+            .sidebar-menu { width: 100%; }
+            .metrics-grid { grid-template-columns: 1fr; }
+            .form-row { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Hero -->
+        <div class="hero">
+            <h1>🎯 Monte Carlo Retire</h1>
+            <p>Quick Start Guide - Interactive Walkthrough</p>
+            <div class="badge">⏱️ ~3 minutes to get started</div>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <button class="control-btn active" onclick="toggleAutoPlay()" id="autoPlayBtn">
+                ▶️ Auto-Play
+            </button>
+            <button class="control-btn" onclick="resetDemo()">
+                🔄 Restart
+            </button>
+            <button class="control-btn" onclick="toggleDarkMode()">
+                🌙 Dark Mode
+            </button>
+        </div>
+
+        <!-- Progress -->
+        <div class="progress-container">
+            <div class="progress-header">
+                <span id="progressText">Step 1 of 6</span>
+                <span id="progressPercent">0%</span>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-steps">
+                <div class="progress-step active" onclick="goToStep(0)">
+                    <div class="step-num">1</div>
+                    <div class="step-label">Install</div>
+                </div>
+                <div class="progress-step" onclick="goToStep(1)">
+                    <div class="step-num">2</div>
+                    <div class="step-label">Start</div>
+                </div>
+                <div class="progress-step" onclick="goToStep(2)">
+                    <div class="step-num">3</div>
+                    <div class="step-label">UI</div>
+                </div>
+                <div class="progress-step" onclick="goToStep(3)">
+                    <div class="step-num">4</div>
+                    <div class="step-label">Scenario</div>
+                </div>
+                <div class="progress-step" onclick="goToStep(4)">
+                    <div class="step-num">5</div>
+                    <div class="step-label">Simulate</div>
+                </div>
+                <div class="progress-step" onclick="goToStep(5)">
+                    <div class="step-num">6</div>
+                    <div class="step-label">Results</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step Content -->
+        <div class="step-content">
+            <!-- Step 1: Install -->
+            <div class="step-slide active" id="step-0">
+                <div class="step-header">
+                    <div class="step-icon">📦</div>
+                    <div class="step-title">
+                        <h2>Step 1: Install Dependencies</h2>
+                        <p>One command sets up everything automatically</p>
+                    </div>
+                </div>
+                <div class="step-body">
+                    <div class="terminal">
+                        <div class="terminal-header">
+                            <div class="terminal-dot red"></div>
+                            <div class="terminal-dot yellow"></div>
+                            <div class="terminal-dot green"></div>
+                            <span class="terminal-title">Terminal — zsh</span>
+                        </div>
+                        <div class="terminal-body" id="terminal-1">
+                            <div class="terminal-line prompt" style="animation-delay: 0.1s">$ cd retire</div>
+                            <div class="terminal-line prompt" style="animation-delay: 0.5s">$ python run.py --setup</div>
+                            <div class="terminal-line output" style="animation-delay: 1s">📦 Creating virtual environment...</div>
+                            <div class="terminal-line success" style="animation-delay: 1.5s">✅ Created venv at .venv</div>
+                            <div class="terminal-line output" style="animation-delay: 2s">📦 Installing dependencies...</div>
+                            <div class="terminal-line info" style="animation-delay: 2.5s">   Installing fastapi, streamlit, numpy...</div>
+                            <div class="terminal-line success" style="animation-delay: 3s">✅ Setup complete!</div>
+                            <div class="terminal-line info" style="animation-delay: 3.5s">💡 Virtual environment: .venv</div>
+                        </div>
+                    </div>
+                    <div style="background: #e7f3ff; padding: 1rem; border-radius: 8px; margin-top: 1rem; border-left: 4px solid var(--primary);">
+                        <strong>💡 Tip:</strong> This creates an isolated Python environment with all required packages.
+                    </div>
+                </div>
+                <div class="nav-buttons">
+                    <span></span>
+                    <button class="btn btn-primary" onclick="nextStep()">
+                        Next: Start App →
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 2: Start -->
+            <div class="step-slide" id="step-1">
+                <div class="step-header">
+                    <div class="step-icon">🚀</div>
+                    <div class="step-title">
+                        <h2>Step 2: Start the Application</h2>
+                        <p>Smart start auto-detects your environment</p>
+                    </div>
+                </div>
+                <div class="step-body">
+                    <div class="terminal">
+                        <div class="terminal-header">
+                            <div class="terminal-dot red"></div>
+                            <div class="terminal-dot yellow"></div>
+                            <div class="terminal-dot green"></div>
+                            <span class="terminal-title">Terminal — zsh</span>
+                        </div>
+                        <div class="terminal-body" id="terminal-2">
+                            <div class="terminal-line prompt" style="animation-delay: 0.1s">$ python run.py</div>
+                            <div class="terminal-line info" style="animation-delay: 0.5s">🔍 Checking environment...</div>
+                            <div class="terminal-line success" style="animation-delay: 1s">✅ Database: PostgreSQL running (credentials verified)</div>
+                            <div class="terminal-line output" style="animation-delay: 1.5s">🚀 Starting full stack (API + UI)...</div>
+                            <div class="terminal-line output" style="animation-delay: 2s">🚀 Starting Monte Carlo Retire</div>
+                            <div class="terminal-line info" style="animation-delay: 2.5s">   API:  http://127.0.0.1:8000</div>
+                            <div class="terminal-line info" style="animation-delay: 3s">   UI:   http://127.0.0.1:8501</div>
+                            <div class="terminal-line info" style="animation-delay: 3.5s">   Docs: http://127.0.0.1:8000/docs</div>
+                            <div class="terminal-line success" style="animation-delay: 4s">✨ Application startup complete!</div>
+                        </div>
+                    </div>
+                    <div class="metrics-grid" style="margin-top: 1.5rem;">
+                        <div class="metric-card">
+                            <div class="metric-value">:8000</div>
+                            <div class="metric-label">API Server</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value">:8501</div>
+                            <div class="metric-label">Streamlit UI</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value">/docs</div>
+                            <div class="metric-label">API Docs</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="nav-buttons">
+                    <button class="btn btn-secondary" onclick="prevStep()">
+                        ← Back
+                    </button>
+                    <button class="btn btn-primary" onclick="nextStep()">
+                        Next: Explore UI →
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 3: UI Overview -->
+            <div class="step-slide" id="step-2">
+                <div class="step-header">
+                    <div class="step-icon">🎨</div>
+                    <div class="step-title">
+                        <h2>Step 3: Explore the UI</h2>
+                        <p>Navigate through the intuitive interface</p>
+                    </div>
+                </div>
+                <div class="step-body">
+                    <div class="app-mockup">
+                        <div class="app-header">
+                            <h3>🎯 Monte Carlo Retire</h3>
+                            <div class="app-nav">
+                                <span class="active">Overview</span>
+                                <span>Scenarios</span>
+                                <span>Simulate</span>
+                                <span>Compare</span>
+                            </div>
+                        </div>
+                        <div class="app-body">
+                            <div class="app-sidebar">
+                                <div class="sidebar-menu">
+                                    <div class="sidebar-item active">📊 Overview</div>
+                                    <div class="sidebar-item">📝 My Scenarios</div>
+                                    <div class="sidebar-item">🎲 Run Simulation</div>
+                                    <div class="sidebar-item">⚖️ Compare</div>
+                                    <div class="sidebar-item">🤖 AI Advisor</div>
+                                    <div class="sidebar-item">⚙️ Settings</div>
+                                </div>
+                                <div class="main-content">
+                                    <h3 style="margin-bottom: 1rem;">Welcome to Monte Carlo Retire!</h3>
+                                    <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+                                        Plan your retirement with Monte Carlo simulations, tax optimization, and AI insights.
+                                    </p>
+                                    <div class="metrics-grid">
+                                        <div class="metric-card">
+                                            <div class="metric-value">3</div>
+                                            <div class="metric-label">Scenarios</div>
+                                        </div>
+                                        <div class="metric-card">
+                                            <div class="metric-value">10K</div>
+                                            <div class="metric-label">Simulations</div>
+                                        </div>
+                                        <div class="metric-card">
+                                            <div class="metric-value">87%</div>
+                                            <div class="metric-label">Success Rate</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="nav-buttons">
+                    <button class="btn btn-secondary" onclick="prevStep()">
+                        ← Back
+                    </button>
+                    <button class="btn btn-primary" onclick="nextStep()">
+                        Next: Create Scenario →
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 4: Create Scenario -->
+            <div class="step-slide" id="step-3">
+                <div class="step-header">
+                    <div class="step-icon">📝</div>
+                    <div class="step-title">
+                        <h2>Step 4: Create a Scenario</h2>
+                        <p>Enter your retirement details</p>
+                    </div>
+                </div>
+                <div class="step-body">
+                    <div class="app-mockup">
+                        <div class="app-header">
+                            <h3>🎯 Monte Carlo Retire</h3>
+                            <div class="app-nav">
+                                <span>Overview</span>
+                                <span class="active">Scenarios</span>
+                                <span>Simulate</span>
+                                <span>Compare</span>
+                            </div>
+                        </div>
+                        <div class="app-body">
+                            <div class="main-content" style="max-width: 600px; margin: 0 auto;">
+                                <h3 style="margin-bottom: 1.5rem;">Create New Scenario</h3>
+                                <div class="form-group">
+                                    <label class="form-label">Scenario Name</label>
+                                    <input type="text" class="form-input" value="Retire at 60 - Aggressive" readonly>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Current Age</label>
+                                        <input type="text" class="form-input" value="45" readonly>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Retirement Age</label>
+                                        <input type="text" class="form-input" value="60" readonly>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Current Savings</label>
+                                        <input type="text" class="form-input" value="$750,000" readonly>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Monthly Contribution</label>
+                                        <input type="text" class="form-input" value="$3,000" readonly>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Expected Return</label>
+                                        <input type="text" class="form-input" value="7%" readonly>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Withdrawal Rate</label>
+                                        <input type="text" class="form-input" value="4%" readonly>
+                                    </div>
+                                </div>
+                                <button class="btn btn-primary" style="width: 100%; margin-top: 1rem; justify-content: center;">
+                                    💾 Save Scenario
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="nav-buttons">
+                    <button class="btn btn-secondary" onclick="prevStep()">
+                        ← Back
+                    </button>
+                    <button class="btn btn-primary" onclick="nextStep()">
+                        Next: Run Simulation →
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 5: Run Simulation -->
+            <div class="step-slide" id="step-4">
+                <div class="step-header">
+                    <div class="step-icon">🎲</div>
+                    <div class="step-title">
+                        <h2>Step 5: Run Monte Carlo Simulation</h2>
+                        <p>10,000 market scenarios analyzed in seconds</p>
+                    </div>
+                </div>
+                <div class="step-body">
+                    <div class="app-mockup">
+                        <div class="app-header">
+                            <h3>🎯 Monte Carlo Retire</h3>
+                            <div class="app-nav">
+                                <span>Overview</span>
+                                <span>Scenarios</span>
+                                <span class="active">Simulate</span>
+                                <span>Compare</span>
+                            </div>
+                        </div>
+                        <div class="app-body">
+                            <div class="simulation-progress">
+                                <div class="sim-spinner"></div>
+                                <h3>Running Simulation...</h3>
+                                <p style="color: var(--text-secondary); margin: 0.5rem 0;">
+                                    Analyzing 10,000 possible market scenarios
+                                </p>
+                                <div class="sim-progress-bar">
+                                    <div class="sim-progress-fill"></div>
+                                </div>
+                                <div style="display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--text-secondary);">
+                                    <span>Simulations: <strong id="simCount">0</strong> / 10,000</span>
+                                    <span>Time: <strong id="simTime">0.0s</strong></span>
+                                </div>
+                            </div>
+                            <div class="metrics-grid" style="margin-top: 1.5rem;">
+                                <div class="metric-card">
+                                    <div class="metric-value">📈</div>
+                                    <div class="metric-label">Stock Returns</div>
+                                </div>
+                                <div class="metric-card">
+                                    <div class="metric-value">📉</div>
+                                    <div class="metric-label">Bond Yields</div>
+                                </div>
+                                <div class="metric-card">
+                                    <div class="metric-value">💰</div>
+                                    <div class="metric-label">Inflation</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="nav-buttons">
+                    <button class="btn btn-secondary" onclick="prevStep()">
+                        ← Back
+                    </button>
+                    <button class="btn btn-primary" onclick="nextStep()">
+                        Next: View Results →
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 6: Results -->
+            <div class="step-slide" id="step-5">
+                <div class="step-header">
+                    <div class="step-icon">📊</div>
+                    <div class="step-title">
+                        <h2>Step 6: Analyze Results</h2>
+                        <p>Your retirement success probability</p>
+                    </div>
+                </div>
+                <div class="step-body">
+                    <div class="results-card">
+                        <div class="success-icon">✓</div>
+                        <div class="results-value">87%</div>
+                        <div class="results-label">Probability of Success</div>
+                        <p style="margin-top: 1rem; color: var(--text-secondary);">
+                            Based on 10,000 Monte Carlo simulations
+                        </p>
+                    </div>
+                    <div class="metrics-grid">
+                        <div class="metric-card">
+                            <div class="metric-value">$2.1M</div>
+                            <div class="metric-label">Median Ending Balance</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value">$65K</div>
+                            <div class="metric-label">Annual Withdrawal</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value">35 yrs</div>
+                            <div class="metric-label">Retirement Duration</div>
+                        </div>
+                    </div>
+                    <div class="chart-placeholder">
+                        <div class="chart-bars">
+                            <div class="chart-bar" style="height: 40px;"></div>
+                            <div class="chart-bar" style="height: 70px;"></div>
+                            <div class="chart-bar" style="height: 100px;"></div>
+                            <div class="chart-bar" style="height: 130px;"></div>
+                            <div class="chart-bar" style="height: 150px;"></div>
+                            <div class="chart-bar" style="height: 140px;"></div>
+                            <div class="chart-bar" style="height: 120px;"></div>
+                            <div class="chart-bar" style="height: 90px;"></div>
+                            <div class="chart-bar" style="height: 60px;"></div>
+                            <div class="chart-bar" style="height: 30px;"></div>
+                        </div>
+                    </div>
+                    <div style="text-align: center; margin-top: 1.5rem;">
+                        <button class="btn btn-primary" style="margin-right: 1rem;">
+                            📥 Export Report
+                        </button>
+                        <button class="btn btn-secondary">
+                            🔄 Try Different Scenario
+                        </button>
+                    </div>
+                </div>
+                <div class="nav-buttons">
+                    <button class="btn btn-secondary" onclick="prevStep()">
+                        ← Back
+                    </button>
+                    <button class="btn btn-primary" onclick="resetDemo()">
+                        🔄 Start Over
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Commands Reference -->
+        <div style="background: var(--bg-primary); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem;">
+            <h3 style="margin-bottom: 1rem;">📋 Quick Commands</h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;">
+                <div style="background: var(--bg-secondary); padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.875rem;">
+                    <strong>python run.py</strong><br>
+                    <span style="color: var(--text-secondary);">Smart start (auto-detect)</span>
+                </div>
+                <div style="background: var(--bg-secondary); padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.875rem;">
+                    <strong>python run.py ui</strong><br>
+                    <span style="color: var(--text-secondary);">UI only (no database)</span>
+                </div>
+                <div style="background: var(--bg-secondary); padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.875rem;">
+                    <strong>python run.py --db-setup</strong><br>
+                    <span style="color: var(--text-secondary);">Setup PostgreSQL</span>
+                </div>
+                <div style="background: var(--bg-secondary); padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.875rem;">
+                    <strong>python run.py --docker</strong><br>
+                    <span style="color: var(--text-secondary);">Full Docker stack</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <p>Generated by /visualize • <a href="../../../retire/README.md">View README</a> • <a href="../../../retire/docs/DEPLOYMENT_GUIDE.md">Deployment Guide</a></p>
+        </div>
+    </div>
+
+    <script>
+        let currentStep = 0;
+        const totalSteps = 6;
+        let autoPlayInterval = null;
+        let isAutoPlaying = false;
+
+        function updateProgress() {
+            const percent = Math.round((currentStep / (totalSteps - 1)) * 100);
+            document.getElementById('progressFill').style.width = percent + '%';
+            document.getElementById('progressText').textContent = `Step ${currentStep + 1} of ${totalSteps}`;
+            document.getElementById('progressPercent').textContent = percent + '%';
+
+            // Update step indicators
+            document.querySelectorAll('.progress-step').forEach((step, i) => {
+                step.classList.remove('active', 'completed');
+                if (i < currentStep) step.classList.add('completed');
+                if (i === currentStep) step.classList.add('active');
+            });
+
+            // Update slides
+            document.querySelectorAll('.step-slide').forEach((slide, i) => {
+                slide.classList.remove('active');
+                if (i === currentStep) slide.classList.add('active');
+            });
+
+            // Run step-specific animations
+            if (currentStep === 4) {
+                animateSimulation();
+            }
+        }
+
+        function nextStep() {
+            if (currentStep < totalSteps - 1) {
+                currentStep++;
+                updateProgress();
+            }
+        }
+
+        function prevStep() {
+            if (currentStep > 0) {
+                currentStep--;
+                updateProgress();
+            }
+        }
+
+        function goToStep(step) {
+            currentStep = step;
+            updateProgress();
+        }
+
+        function resetDemo() {
+            currentStep = 0;
+            updateProgress();
+            stopAutoPlay();
+        }
+
+        function toggleAutoPlay() {
+            if (isAutoPlaying) {
+                stopAutoPlay();
+            } else {
+                startAutoPlay();
+            }
+        }
+
+        function startAutoPlay() {
+            isAutoPlaying = true;
+            document.getElementById('autoPlayBtn').classList.add('active');
+            document.getElementById('autoPlayBtn').textContent = '⏸️ Pause';
+
+            autoPlayInterval = setInterval(() => {
+                if (currentStep < totalSteps - 1) {
+                    nextStep();
+                } else {
+                    stopAutoPlay();
+                }
+            }, 5000);
+        }
+
+        function stopAutoPlay() {
+            isAutoPlaying = false;
+            document.getElementById('autoPlayBtn').classList.remove('active');
+            document.getElementById('autoPlayBtn').textContent = '▶️ Auto-Play';
+
+            if (autoPlayInterval) {
+                clearInterval(autoPlayInterval);
+                autoPlayInterval = null;
+            }
+        }
+
+        function animateSimulation() {
+            let count = 0;
+            const target = 10000;
+            const duration = 3000;
+            const startTime = Date.now();
+
+            const countInterval = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                count = Math.floor(target * progress);
+
+                document.getElementById('simCount').textContent = count.toLocaleString();
+                document.getElementById('simTime').textContent = (elapsed / 1000).toFixed(1) + 's';
+
+                if (progress >= 1) {
+                    clearInterval(countInterval);
+                }
+            }, 50);
+        }
+
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark-mode');
+            localStorage.setItem('visualize-dark-mode', document.body.classList.contains('dark-mode'));
+        }
+
+        // Initialize
+        if (localStorage.getItem('visualize-dark-mode') === 'true') {
+            document.body.classList.add('dark-mode');
+        }
+
+        // Auto-start after 2 seconds
+        setTimeout(() => {
+            startAutoPlay();
+        }, 2000);
+    </script>
+</body>
+</html>
