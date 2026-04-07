@@ -11,6 +11,58 @@ Run millions of simulations, model complex tax scenarios, stress-test against hi
 
 ---
 
+## App Preview
+
+### Login
+
+Clean, secure authentication with support for email/password, invite codes, and admin-managed registration.
+
+![Login](docs/screenshots/login.png)
+
+### Scenario Dashboard
+
+Manage all your retirement scenarios at a glance — see success rates, balances, and quick actions for each plan.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Stress Testing
+
+Test your retirement plan against 7 historical market crises, from the Great Depression to the 2022 Bear Market, with guardrails simulation.
+
+![Stress Testing](docs/screenshots/stress-test.png)
+
+### AI Retirement Advisor
+
+Get personalized retirement advice powered by a local Ollama LLM — no data leaves your server.
+
+![AI Advisor](docs/screenshots/advisor.png)
+
+### Scenario Creation Wizard
+
+Build detailed retirement scenarios through a guided 6-step wizard covering income, expenses, assets, Social Security, and tax strategy.
+
+![New Scenario](docs/screenshots/new-scenario.png)
+
+### Advanced Analytics
+
+Dive deep with sensitivity analysis, tax optimization insights, and what-if scenario modeling.
+
+![Analytics](docs/screenshots/analytics.png)
+
+### Admin: User Management
+
+Full role-based access control with Admin, Trusted, and User tiers. Approve registrations, manage roles, and ban accounts.
+
+![Admin Users](docs/screenshots/admin-users.png)
+
+### Settings
+
+Configure your profile, invite codes, simulation engine parameters, AI advisor, and compliance/branding options.
+
+![Settings](docs/screenshots/settings.png)
+
+---
+
 ## Quick Start (Docker)
 
 Monte Carlo Retire is distributed as a single-container Docker image (LSIO-style) that includes the frontend, backend, and SQLite database. Everything is configured through a `.env` file and a `docker-compose.lsio.yml`.
