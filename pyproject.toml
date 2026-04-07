@@ -40,7 +40,7 @@ dev = [
 ]
 ai = [
     "httpx>=0.26,<1",              # Pre-1.0; bound to 0.x
-    "pypdf>=4.0,<5",               # Bound to pypdf 4.x
+    "pypdf>=4.0,<7",               # Bound to pypdf 4.x
 ]
 audit = [
     "pre-commit>=3.6,<4",
