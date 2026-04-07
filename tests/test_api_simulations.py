@@ -166,6 +166,10 @@ def mock_pydantic_scenario():
     """Create a mock Pydantic scenario model."""
     mock = MagicMock()
     mock.name = "Test Retirement Scenario"
+    # Numeric attributes required by memory_guardrails.check_memory_budget
+    mock.primary.life_expectancy = 95
+    mock.primary.current_age = 45
+    mock.primary.retirement_age = 65
     return mock
 
 
