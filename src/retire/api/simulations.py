@@ -13,8 +13,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-import plotly.graph_objects as go
-from plotly.utils import PlotlyJSONEncoder
 
 from retire.auth.dependencies import require_auth
 from retire.auth.models import User
@@ -62,7 +60,6 @@ class SimulationResponse(BaseModel):
     percentile_95_balance: float
     average_withdrawal: float
     average_tax_rate: float
-    charts: dict
 
 
 @router.post("/{scenario_id}/run", response_model=SimulationResponse)
@@ -105,13 +102,6 @@ async def run_simulation(
     result_repo = SimulationResultRepository(db)
     await result_repo.save(scenario_id, result)
 
-    # Generate charts
-    charts = {
-        "balance_projection": create_balance_chart(result),
-        "success_gauge": create_success_gauge(result),
-        "withdrawal_chart": create_withdrawal_chart(result),
-    }
-
     return SimulationResponse(
         scenario_id=scenario_id,
         scenario_name=scenario.name,
@@ -122,7 +112,6 @@ async def run_simulation(
         percentile_95_balance=result.percentile_95_balance,
         average_withdrawal=result.average_withdrawal,
         average_tax_rate=result.average_effective_tax_rate,
-        charts=charts,
     )
 
 
@@ -257,13 +246,6 @@ async def run_simulation_stream(
             except Exception as e:
                 print(f"Warning: Failed to save simulation result: {e}")
 
-            # Generate charts
-            charts = {
-                "balance_projection": create_balance_chart(result),
-                "success_gauge": create_success_gauge(result),
-                "withdrawal_chart": create_withdrawal_chart(result),
-            }
-
             final_data = {
                 "scenario_id": scenario_id,
                 "scenario_name": scenario.name,
@@ -274,7 +256,6 @@ async def run_simulation_stream(
                 "percentile_95_balance": result.percentile_95_balance,
                 "average_withdrawal": result.average_withdrawal,
                 "average_tax_rate": result.average_effective_tax_rate,
-                "charts": charts,
             }
             yield f"event: result\ndata: {json.dumps(final_data)}\n\n"
 
@@ -288,159 +269,6 @@ async def run_simulation_stream(
         }
     )
 
-
-def create_balance_chart(result: SimulationResult) -> dict:
-    """Create Plotly balance projection chart with confidence bands."""
-    fig = go.Figure()
-
-    # 5th-95th percentile band
-    years_forward = result.years + result.years[::-1]
-    band_95 = result.balance_p95 + result.balance_p5[::-1]
-
-    fig.add_trace(go.Scatter(
-        x=years_forward,
-        y=band_95,
-        fill="toself",
-        fillcolor="rgba(59, 130, 246, 0.1)",
-        line=dict(color="rgba(255,255,255,0)"),
-        name="5th-95th Percentile",
-        showlegend=True,
-        hoverinfo="skip",
-    ))
-
-    # 25th-75th percentile band
-    band_75 = result.balance_p75 + result.balance_p25[::-1]
-
-    fig.add_trace(go.Scatter(
-        x=years_forward,
-        y=band_75,
-        fill="toself",
-        fillcolor="rgba(59, 130, 246, 0.2)",
-        line=dict(color="rgba(255,255,255,0)"),
-        name="25th-75th Percentile",
-        showlegend=True,
-        hoverinfo="skip",
-    ))
-
-    # Median line
-    fig.add_trace(go.Scatter(
-        x=result.years,
-        y=result.balance_p50,
-        mode="lines",
-        line=dict(color="rgb(59, 130, 246)", width=3),
-        name="Median",
-    ))
-
-    # Add sample runs (faded)
-    for i, run in enumerate(result.sample_runs[:5]):
-        balances = [s.total_balance for s in run.yearly_snapshots]
-        fig.add_trace(go.Scatter(
-            x=result.years[:len(balances)],
-            y=balances,
-            mode="lines",
-            line=dict(color="gray", width=1),
-            opacity=0.3,
-            name=f"Sample {i+1}",
-            showlegend=False,
-        ))
-
-    fig.update_layout(
-        title="Portfolio Balance Projection",
-        xaxis_title="Years from Now",
-        yaxis_title="Balance ($)",
-        yaxis_tickformat="$,.0f",
-        template="plotly_white",
-        hovermode="x unified",
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1,
-        ),
-    )
-
-    return json.loads(json.dumps(fig.to_dict(), cls=PlotlyJSONEncoder))
-
-
-def create_success_gauge(result: SimulationResult) -> dict:
-    """Create success probability gauge chart."""
-    success_pct = result.success_rate * 100
-
-    # Determine color based on success rate
-    if success_pct >= 90:
-        bar_color = "rgb(34, 197, 94)"  # Green
-    elif success_pct >= 75:
-        bar_color = "rgb(234, 179, 8)"  # Yellow
-    else:
-        bar_color = "rgb(239, 68, 68)"  # Red
-
-    fig = go.Figure(go.Indicator(
-        mode="gauge+number",
-        value=success_pct,
-        title={"text": "Success Probability"},
-        number={"suffix": "%", "font": {"size": 40}},
-        gauge={
-            "axis": {"range": [0, 100], "tickwidth": 1},
-            "bar": {"color": bar_color},
-            "steps": [
-                {"range": [0, 75], "color": "rgba(239, 68, 68, 0.2)"},
-                {"range": [75, 90], "color": "rgba(234, 179, 8, 0.2)"},
-                {"range": [90, 100], "color": "rgba(34, 197, 94, 0.2)"},
-            ],
-            "threshold": {
-                "line": {"color": "black", "width": 4},
-                "thickness": 0.75,
-                "value": 90,
-            },
-        },
-    ))
-
-    fig.update_layout(
-        height=250,
-        margin=dict(l=20, r=20, t=50, b=20),
-    )
-
-    return json.loads(json.dumps(fig.to_dict(), cls=PlotlyJSONEncoder))
-
-
-def create_withdrawal_chart(result: SimulationResult) -> dict:
-    """Create withdrawal over time chart."""
-    fig = go.Figure()
-
-    # Withdrawal band
-    years_forward = result.years + result.years[::-1]
-    band = result.withdrawal_p75 + result.withdrawal_p25[::-1]
-
-    fig.add_trace(go.Scatter(
-        x=years_forward,
-        y=band,
-        fill="toself",
-        fillcolor="rgba(16, 185, 129, 0.2)",
-        line=dict(color="rgba(255,255,255,0)"),
-        name="25th-75th Percentile",
-        hoverinfo="skip",
-    ))
-
-    # Median withdrawal
-    fig.add_trace(go.Scatter(
-        x=result.years,
-        y=result.withdrawal_p50,
-        mode="lines",
-        line=dict(color="rgb(16, 185, 129)", width=2),
-        name="Median Withdrawal",
-    ))
-
-    fig.update_layout(
-        title="Annual Withdrawals",
-        xaxis_title="Years from Now",
-        yaxis_title="Withdrawal ($)",
-        yaxis_tickformat="$,.0f",
-        template="plotly_white",
-        hovermode="x unified",
-    )
-
-    return json.loads(json.dumps(fig.to_dict(), cls=PlotlyJSONEncoder))
 
 
 @router.get("/{scenario_id}/tax-optimization")

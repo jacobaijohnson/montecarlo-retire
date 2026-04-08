@@ -38,7 +38,7 @@ RUN uv pip install ".[ai]" python-dateutil aiosqlite scipy "python-jose[cryptogr
 
 # ---- Venv optimization pipeline ----
 # Each tier is verified safe via runtime testing.
-# Total savings: ~95 MB across all tiers.
+# Total savings: ~125 MB across all tiers (including plotly removal).
 
 # Clean: Remove __pycache__, .pyc, test dirs, dist-info extras (~10+ MB)
 RUN find /opt/venv -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null; \
@@ -57,26 +57,7 @@ RUN cd /opt/venv/lib/python3.13/site-packages && \
     rm -rf scipy/cluster scipy/odr scipy/io scipy/signal && \
     echo "Tier 1a: Removed 4 verified-unused scipy submodules (cluster, odr, io, signal)"
 
-# Tier 1b: Remove unused plotly subpackages (~5 MB)
-# App uses: plotly.graph_objects, plotly.utils, plotly.io
-# plotly.basedatatypes.Figure() imports plotly.offline.offline._get_jconfig at runtime
-# MUST keep: graph_objs, graph_objects, package_data, utils, io, offline, validators, callbacks, _subplots
-# Safe to remove: labextension, figure_factory, express, matplotlylib, data
-RUN cd /opt/venv/lib/python3.13/site-packages && \
-    rm -rf plotly/labextension plotly/figure_factory plotly/express \
-           plotly/matplotlylib plotly/data && \
-    echo "Tier 1b: Removed unused plotly subpackages (kept offline — needed by Figure)"
-
-# Tier 1c: Remove plotly JS bundles (~9.4 MB)
-# Server only uses plotly for JSON serialization (PlotlyJSONEncoder).
-# plotly.min.js and widgetbundle.js are for client-side HTML rendering / Jupyter widgets.
-# plotly.offline module-level imports don't reference these files.
-# The frontend renders charts client-side with its own plotly.js bundle.
-RUN rm -f /opt/venv/lib/python3.13/site-packages/plotly/package_data/plotly.min.js \
-          /opt/venv/lib/python3.13/site-packages/plotly/package_data/widgetbundle.js && \
-    echo "Tier 1c: Removed plotly JS bundles (server uses JSON only)"
-
-# Tier 1d: Deduplicate OpenBLAS shared libs between numpy.libs and scipy.libs (~7.5 MB)
+# Tier 1b: Deduplicate OpenBLAS shared libs between numpy.libs and scipy.libs (~7.5 MB)
 # These are exact MD5 duplicates — safe to symlink
 RUN cd /opt/venv/lib/python3.13/site-packages && \
     for lib in libgcc_s-0cd532bd-c8f934f9.so.1 \
@@ -89,16 +70,16 @@ RUN cd /opt/venv/lib/python3.13/site-packages && \
             ln -s "../../numpy.libs/${lib}" "scipy.libs/${lib}"; \
         fi; \
     done && \
-    echo "Tier 1d: Deduplicated OpenBLAS shared libs"
+    echo "Tier 1b: Deduplicated OpenBLAS shared libs"
 
-# Tier 1e: Strip debug symbols from all .so files (~36 MB)
+# Tier 1c: Strip debug symbols from all .so files (~36 MB)
 # binutils strip --strip-unneeded removes debug sections without affecting functionality.
 # Verified: scipy.stats, scipy.optimize, numpy matmul all work after stripping.
 RUN find /opt/venv -name "*.so" -not -type l -exec strip --strip-unneeded {} \; 2>/dev/null; \
     find /opt/venv -name "*.so.*" -not -type l -exec strip --strip-unneeded {} \; 2>/dev/null; \
-    echo "Tier 1e: Stripped debug symbols from .so files"
+    echo "Tier 1c: Stripped debug symbols from .so files"
 
-# Tier 1f: Remove numpy test .so files and production-unused packages (~2.5 MB)
+# Tier 1d: Remove numpy test .so files, plotly, narwhals, and production-unused packages (~35 MB)
 # numpy test .so files are only used by numpy's own test suite.
 # watchfiles is uvicorn dev-reload only (production uses gunicorn, no --reload).
 # websockets is for WebSocket protocol support (app has no WS endpoints).
@@ -110,7 +91,8 @@ RUN cd /opt/venv/lib/python3.13/site-packages && \
           numpy/_core/_umath_tests*.so && \
     rm -rf watchfiles watchfiles.libs websockets \
            watchfiles-*.dist-info websockets-*.dist-info && \
-    echo "Tier 1f: Removed numpy test .so files, watchfiles, websockets"
+    rm -rf plotly plotly-*.dist-info narwhals narwhals-*.dist-info && \
+    echo "Tier 1d: Removed numpy test .so, watchfiles, websockets, plotly, narwhals"
 
 # ---- Stage 3: Production runtime ----
 FROM python:3.13-alpine

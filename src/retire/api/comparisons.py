@@ -1,14 +1,11 @@
 """Scenario comparison API endpoints."""
 
 import asyncio
-import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-import plotly.graph_objects as go
-from plotly.utils import PlotlyJSONEncoder
 
 from retire.auth.dependencies import require_auth
 from retire.auth.models import User
@@ -23,7 +20,6 @@ router = APIRouter()
 class ComparisonResponse(BaseModel):
     """Comparison of multiple scenarios."""
     scenarios: list[dict]
-    comparison_chart: dict
 
 
 class BatchRunRequest(BaseModel):
@@ -36,7 +32,6 @@ class BatchRunRequest(BaseModel):
 class BatchRunResponse(BaseModel):
     """Response from batch run."""
     scenarios: list[dict]
-    comparison_chart: dict
 
 
 @router.get("/", response_model=ComparisonResponse)
@@ -88,82 +83,9 @@ async def compare_scenarios(
             "detailed_results": result.detailed_results,
         })
 
-    # Create comparison chart
-    comparison_chart = create_comparison_chart(scenarios_data)
-
     return ComparisonResponse(
         scenarios=scenarios_data,
-        comparison_chart=comparison_chart,
     )
-
-
-def create_comparison_chart(scenarios: list[dict]) -> dict:
-    """Create overlaid balance projections for multiple scenarios."""
-    fig = go.Figure()
-
-    colors = [
-        "rgb(59, 130, 246)",   # Blue
-        "rgb(239, 68, 68)",    # Red
-        "rgb(16, 185, 129)",   # Green
-        "rgb(139, 92, 246)",   # Purple
-        "rgb(245, 158, 11)",   # Orange
-    ]
-
-    for i, scenario in enumerate(scenarios):
-        color = colors[i % len(colors)]
-        details = scenario["detailed_results"]
-        years = details.get("years", [])
-        median = details.get("balance_p50", [])
-        p25 = details.get("balance_p25", [])
-        p75 = details.get("balance_p75", [])
-
-        if not years or not median:
-            continue
-
-        # Confidence band
-        years_forward = years + years[::-1]
-        band = p75 + p25[::-1]
-
-        # Extract RGB values for transparency
-        rgb_values = color.replace("rgb(", "").replace(")", "")
-
-        fig.add_trace(go.Scatter(
-            x=years_forward,
-            y=band,
-            fill="toself",
-            fillcolor=f"rgba({rgb_values}, 0.15)",
-            line=dict(color="rgba(255,255,255,0)"),
-            name=f"{scenario['name']} (25-75%)",
-            showlegend=False,
-            hoverinfo="skip",
-        ))
-
-        # Median line
-        fig.add_trace(go.Scatter(
-            x=years,
-            y=median,
-            mode="lines",
-            line=dict(color=color, width=2),
-            name=f"{scenario['name']} ({scenario['success_rate']*100:.0f}%)",
-        ))
-
-    fig.update_layout(
-        title="Scenario Comparison: Portfolio Projections",
-        xaxis_title="Years from Now",
-        yaxis_title="Balance ($)",
-        yaxis_tickformat="$,.0f",
-        template="plotly_white",
-        hovermode="x unified",
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1,
-        ),
-    )
-
-    return json.loads(json.dumps(fig.to_dict(), cls=PlotlyJSONEncoder))
 
 
 @router.get("/metrics")
@@ -283,10 +205,6 @@ async def batch_run_scenarios(
             },
         })
 
-    # Create comparison chart
-    comparison_chart = create_comparison_chart(scenarios_data)
-
     return BatchRunResponse(
         scenarios=scenarios_data,
-        comparison_chart=comparison_chart,
     )
