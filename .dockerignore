@@ -26,3 +26,34 @@ REMEDIATION_REPORT.md
 AUTH_IMPLEMENTATION_REPORT.md
 ACCESS_CONTROL_DESIGN.md
 SETTINGS_DESIGN.md
+
+# Build artifacts & IDE
+*.egg-info/
+dist/
+build/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+coverage.xml
+.coverage
+
+# Screenshots and media (README assets)
+docs/screenshots/
+*.png
+*.jpg
+*.gif
+
+# Docker files (not needed inside build context)
+Dockerfile*
+docker-compose*.yml
+
+# CI/CD
+.github/
+
+# Misc
+*.md
+!README.md
+LICENSE
+Makefile
+scripts/

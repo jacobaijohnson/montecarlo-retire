@@ -24,6 +24,23 @@ if [ ! -f /config/db/auth.db ]; then
     sqlite3 /config/db/auth.db "SELECT 1;" 2>/dev/null
 fi
 
+# ---- Log rotation ----
+# Rotate logs if they exceed 10 MB to prevent disk fill on long-running containers.
+# Keeps 3 rotated copies (backend.log.1, .2, .3) for debugging.
+LOG_MAX_SIZE=$((10 * 1024 * 1024))  # 10 MB
+for logfile in /config/logs/backend.log /config/logs/cloudflared.log; do
+    if [ -f "${logfile}" ]; then
+        logsize=$(stat -c%s "${logfile}" 2>/dev/null || echo 0)
+        if [ "${logsize}" -gt "${LOG_MAX_SIZE}" ]; then
+            echo "[init-config] Rotating ${logfile} (${logsize} bytes > ${LOG_MAX_SIZE})..."
+            [ -f "${logfile}.2" ] && mv "${logfile}.2" "${logfile}.3"
+            [ -f "${logfile}.1" ] && mv "${logfile}.1" "${logfile}.2"
+            mv "${logfile}" "${logfile}.1"
+            touch "${logfile}"
+        fi
+    fi
+done
+
 # Set proper ownership (use numeric IDs which always work)
 chown -R "${PUID}:${PGID}" /config
 

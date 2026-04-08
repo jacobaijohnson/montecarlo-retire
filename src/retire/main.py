@@ -61,6 +61,23 @@ async def lifespan(app: FastAPI):
 
     await init_db()
 
+    # Enable SQLite WAL mode for better concurrent read performance
+    # WAL allows readers and writers to operate simultaneously without blocking.
+    # This is especially important with multiple uvicorn workers.
+    try:
+        db_url = settings.database_url
+        if db_url.startswith("sqlite"):
+            from retire.db.engine import engine as db_engine
+            async with db_engine.connect() as conn:
+                await conn.execute(text("PRAGMA journal_mode=WAL"))
+                await conn.execute(text("PRAGMA synchronous=NORMAL"))
+                await conn.execute(text("PRAGMA busy_timeout=5000"))
+                result = await conn.execute(text("PRAGMA journal_mode"))
+                mode = result.scalar()
+                logger.info(f"SQLite WAL mode enabled (journal_mode={mode})")
+    except Exception as e:
+        logger.warning(f"Failed to enable SQLite WAL mode: {e}")
+
     # Seed admin account from ADMIN_EMAIL / ADMIN_PASSWORD env vars
     # Runs on every startup; idempotent (no-op if admin already exists)
     try:
@@ -109,8 +126,17 @@ async def lifespan(app: FastAPI):
         logger.debug(f"Simulation job recovery skipped: {e}")
 
     yield
-    # Shutdown (cleanup if needed)
+
+    # ---- Graceful Shutdown ----
+    # s6-overlay sends SIGTERM, uvicorn drains in-flight requests (--timeout-graceful-shutdown),
+    # then this cleanup runs. Close the DB engine to release connections cleanly.
     logger.info("Shutting down...")
+    try:
+        from retire.db.engine import engine as db_engine
+        await db_engine.dispose()
+        logger.info("Database connections closed")
+    except Exception as e:
+        logger.warning(f"Error during shutdown: {e}")
 
 
 # OpenAPI Configuration
