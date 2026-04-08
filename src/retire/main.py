@@ -61,6 +61,19 @@ async def lifespan(app: FastAPI):
 
     await init_db()
 
+    # Seed admin account from ADMIN_EMAIL / ADMIN_PASSWORD env vars
+    # Runs on every startup; idempotent (no-op if admin already exists)
+    try:
+        from retire.auth.seed import seed_admin
+        from retire.db.engine import get_async_session_factory
+        factory = get_async_session_factory()
+        async with factory() as session:
+            await seed_admin(session)
+            await session.commit()
+    except Exception as e:
+        logger.error(f"Admin seed failed: {e}")
+        # Non-fatal: app can still start, user can register manually
+
     # Initialize JWKS verifier for Better Auth JWT bridge
     if settings.jwks_enabled:
         try:

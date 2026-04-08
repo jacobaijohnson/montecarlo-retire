@@ -304,4 +304,10 @@ export const auth = betterAuth({
   ],
 });
 
+// --- Eager Admin Bootstrap ---
+// Run immediately on module load so the admin account exists
+// before any user interaction, matching Docker-first best practices.
+// (Runs in background; auth instance is already defined above.)
+void bootstrapAdmin();
+
 export type Auth = typeof auth;

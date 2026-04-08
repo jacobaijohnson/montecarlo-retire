@@ -110,8 +110,9 @@ describe("Dockerfile health checks", () => {
       expect(content).toMatch(/--retries=\d+/);
     });
 
-    it("uses Alpine base image for smaller size", () => {
-      expect(content).toMatch(/FROM\s+alpine:/);
+    it("uses Alpine-based image for smaller size", () => {
+      // Runtime stage uses python:3.13-alpine (Alpine-based)
+      expect(content).toMatch(/FROM\s+\S*alpine/);
     });
   });
 
