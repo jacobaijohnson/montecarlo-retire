@@ -24,6 +24,8 @@ AUTH_EXEMPT_PATHS: Set[str] = {
     "/api/v1/auth/register",
     "/api/v1/auth/logout",
     "/api/v1/auth/refresh",
+    "/api/v1/auth/setup/status",
+    "/api/v1/auth/setup/create-admin",
 }
 
 MUTATING_METHODS: Set[str] = {"POST", "PUT", "DELETE", "PATCH"}
@@ -32,6 +34,7 @@ RATE_LIMITED_PATHS: Set[str] = {
     "/api/v1/auth/login",
     "/api/v1/auth/login/json",
     "/api/v1/auth/register",
+    "/api/v1/auth/setup/create-admin",
 }
 
 PROJECT_ROOT = Path(__file__).parent.parent
