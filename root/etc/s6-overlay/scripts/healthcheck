@@ -24,8 +24,10 @@ else
     HEALTHY=false
 fi
 
-# ---- Cloudflare Tunnel (port 2000 — only checked when TUNNEL_TOKEN is set) ----
-if [ -n "${TUNNEL_TOKEN:-}" ] || [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then
+# ---- Cloudflare Tunnel (port 2000 — only checked when cloudflared is installed AND TUNNEL_TOKEN is set) ----
+if ! command -v cloudflared >/dev/null 2>&1; then
+    echo "[health] tunnel:   not installed"
+elif [ -n "${TUNNEL_TOKEN:-}" ] || [ -n "${TUNNEL_TOKEN_FILE:-}" ]; then
     if curl -sf http://127.0.0.1:2000/ready >/dev/null 2>&1; then
         echo "[health] tunnel:   ok"
     else

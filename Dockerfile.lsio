@@ -45,6 +45,37 @@ RUN find /opt/venv -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null; \
     find /opt/venv -type d -name "*.dist-info" -exec sh -c 'for d; do find "$d" -not -name METADATA -not -name RECORD -not -name entry_points.txt -not -name top_level.txt -type f -delete; done' _ {} + 2>/dev/null; \
     true
 
+# Tier 1a: Remove unused scipy submodules (~36 MB)
+# App uses: scipy.stats, scipy.stats.qmc, scipy.optimize
+# These internally load: sparse, linalg, spatial, interpolate, integrate, fft, ndimage, special, constants
+# Only these 4 are truly unused (verified via runtime import trace):
+RUN cd /opt/venv/lib/python3.13/site-packages && \
+    rm -rf scipy/cluster scipy/odr scipy/io scipy/signal && \
+    echo "Tier 1a: Removed 4 verified-unused scipy submodules (cluster, odr, io, signal)"
+
+# Tier 1b: Remove unused plotly subpackages (~5 MB safe, ~9 MB aggressive)
+# App only uses: plotly.graph_objects, plotly.utils
+# Keep: graph_objs, package_data, utils, io (graph_objs dependency)
+RUN cd /opt/venv/lib/python3.13/site-packages && \
+    rm -rf plotly/labextension plotly/figure_factory plotly/express \
+           plotly/matplotlylib plotly/offline plotly/data && \
+    echo "Tier 1b: Removed unused plotly subpackages"
+
+# Tier 1c: Deduplicate OpenBLAS shared libs between numpy.libs and scipy.libs (~7.5 MB)
+# These are exact MD5 duplicates — safe to symlink
+RUN cd /opt/venv/lib/python3.13/site-packages && \
+    for lib in libgcc_s-0cd532bd-c8f934f9.so.1 \
+              libgcc_s-0cd532bd.so.1 \
+              libgfortran-2c33b284-17a27ac2.so.5.0.0 \
+              libquadmath-bb76a5fc-feb0f212.so.0.0.0 \
+              libstdc++-5d72f927.so.6.0.33; do \
+        if [ -f "numpy.libs/${lib}" ] && [ -f "scipy.libs/${lib}" ]; then \
+            rm "scipy.libs/${lib}" && \
+            ln -s "../../numpy.libs/${lib}" "scipy.libs/${lib}"; \
+        fi; \
+    done && \
+    echo "Tier 1c: Deduplicated OpenBLAS shared libs"
+
 # ---- Stage 3: Production runtime ----
 FROM python:3.13-alpine
 
@@ -71,20 +102,27 @@ RUN tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz && \
     tar -C / -Jxpf /tmp/s6-overlay-x86_64.tar.xz && \
     rm -f /tmp/s6-overlay-*.tar.xz
 
-# ---- Install cloudflared (Cloudflare Tunnel — optional, ~30 MB) ----
+# ---- Install cloudflared (Cloudflare Tunnel — included by default, ~40 MB) ----
+# To build WITHOUT cloudflared (saves ~40 MB):
+#   docker build --build-arg INCLUDE_CLOUDFLARED=false -f Dockerfile.lsio .
+ARG INCLUDE_CLOUDFLARED=true
 ARG CLOUDFLARED_VERSION="2026.3.0"
-RUN set -eux; \
-    ARCH="$(uname -m)"; \
-    case "${ARCH}" in \
-        x86_64)  CF_ARCH="amd64" ;; \
-        aarch64) CF_ARCH="arm64" ;; \
-        armv7l)  CF_ARCH="arm"   ;; \
-        *)       echo "Unsupported arch: ${ARCH}"; exit 1 ;; \
-    esac; \
-    wget -q -O /usr/local/bin/cloudflared \
-        "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${CF_ARCH}"; \
-    chmod +x /usr/local/bin/cloudflared; \
-    cloudflared --version
+RUN if [ "${INCLUDE_CLOUDFLARED}" = "true" ]; then \
+        set -eux; \
+        ARCH="$(uname -m)"; \
+        case "${ARCH}" in \
+            x86_64)  CF_ARCH="amd64" ;; \
+            aarch64) CF_ARCH="arm64" ;; \
+            armv7l)  CF_ARCH="arm"   ;; \
+            *)       echo "Unsupported arch: ${ARCH}"; exit 1 ;; \
+        esac; \
+        wget -q -O /usr/local/bin/cloudflared \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${CF_ARCH}"; \
+        chmod +x /usr/local/bin/cloudflared; \
+        cloudflared --version; \
+    else \
+        echo "Skipping cloudflared (INCLUDE_CLOUDFLARED=false)"; \
+    fi
 
 # ---- Install runtime dependencies ----
 RUN apk add --no-cache \
@@ -116,6 +154,16 @@ COPY src/ ./src/
 COPY --from=frontend-builder /app/.next/standalone /app/frontend/
 COPY --from=frontend-builder /app/.next/static /app/frontend/.next/static
 COPY --from=frontend-builder /app/public /app/frontend/public
+
+# Tier 2: Trim Next.js standalone node_modules
+# SAFE: TypeScript (8.9 MB) — dev-only compiler, never invoked by standalone server
+# UNSAFE (all reverted): Next.js compiled/* packages are runtime deps:
+#   - babel/code-frame: used by server for error formatting
+#   - build/output/log: used by server/next.js for logging
+#   - postcss-preset-env: may be used for CSS processing
+#   - amphtml-validator, devtools: tightly coupled to server internals
+RUN rm -rf /app/frontend/node_modules/typescript && \
+    echo "Tier 2: Removed TypeScript (8.9 MB) — only safe Node.js trimming"
 
 # ---- Create config directory structure ----
 RUN mkdir -p \

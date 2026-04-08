@@ -12,6 +12,13 @@
 # enforced to "required" to prevent unauthenticated access over the internet.
 # ============================================================================
 
+# ---- Guard: skip if cloudflared binary is not installed ----
+# (built with --build-arg INCLUDE_CLOUDFLARED=false)
+if ! command -v cloudflared >/dev/null 2>&1; then
+    echo "[svc-cloudflared] cloudflared not installed (built without it) — tunnel disabled."
+    exec sleep infinity
+fi
+
 # ---- Resolve token from env var or Docker secret file ----
 TOKEN="${TUNNEL_TOKEN:-}"
 
