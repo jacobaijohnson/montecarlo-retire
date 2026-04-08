@@ -1,70 +1,95 @@
 #!/command/with-contenv bash
 
 # ============================================================================
-# FastAPI Backend Service
+# FastAPI Backend Service (Gunicorn + UvicornWorker)
 # Managed by s6-overlay — will be restarted automatically on crash
 #
-# Dynamic Worker Scaling:
-#   Workers auto-scale based on available CPU cores and memory.
-#   Override with RETIRE_WORKERS env var for manual control.
+# Dynamic Worker Autoscaling:
+#   Starts with 1 worker for minimal resource usage at idle.
+#   The companion svc-autoscaler service monitors load and dynamically
+#   scales workers up/down within the resource cap using SIGUSR2/SIGTTOU.
 #
-#   CPU cores  |  RAM     |  Workers
-#   1          |  any     |  1
-#   2          |  < 1 GB  |  1
-#   2          |  >= 1 GB |  2
-#   4+         |  >= 2 GB |  min(cores, 4)
+#   Resource Cap (max workers):
+#     CPU cores  |  RAM     |  Max Workers
+#     1          |  any     |  1
+#     2          |  < 1 GB  |  1
+#     2          |  >= 1 GB |  2
+#     4+         |  >= 2 GB |  min(cores, 4)
 #
-# Note: --preload is a gunicorn feature, not available in uvicorn.
-# For preload-style memory savings, switch to gunicorn with uvicorn workers.
+#   Override max workers: RETIRE_MAX_WORKERS env var
+#   Disable autoscaling: RETIRE_AUTOSCALE=false (starts at max workers)
+#
+# Gunicorn advantages over raw uvicorn:
+#   - SIGTTIN/SIGTTOU for dynamic worker add/remove
+#   - --preload for shared memory via copy-on-write fork
+#   - Mature process manager with graceful restarts
 # ============================================================================
 
-echo "[svc-backend] Starting FastAPI backend on port 8000..."
+echo "[svc-backend] Starting FastAPI backend (Gunicorn + UvicornWorker) on port 8000..."
 
 cd /app
 
-# ---- Dynamic worker calculation ----
-if [ -n "${RETIRE_WORKERS:-}" ]; then
-    WORKERS="${RETIRE_WORKERS}"
-    echo "[svc-backend] Using manual worker count: ${WORKERS}"
+# ---- Calculate resource cap (max workers) ----
+if [ -n "${RETIRE_MAX_WORKERS:-}" ]; then
+    MAX_WORKERS="${RETIRE_MAX_WORKERS}"
+    echo "[svc-backend] Using manual max worker cap: ${MAX_WORKERS}"
 else
-    # Get available CPU cores
     CPU_CORES=$(nproc 2>/dev/null || echo 1)
-
-    # Get available memory in MB
     MEM_TOTAL_KB=$(grep MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
     MEM_TOTAL_MB=$((MEM_TOTAL_KB / 1024))
 
-    # Calculate workers based on resources
     if [ "${CPU_CORES}" -le 1 ]; then
-        WORKERS=1
+        MAX_WORKERS=1
     elif [ "${MEM_TOTAL_MB}" -lt 1024 ]; then
-        # Less than 1 GB RAM — single worker to avoid OOM
-        WORKERS=1
+        MAX_WORKERS=1
     elif [ "${MEM_TOTAL_MB}" -lt 2048 ]; then
-        # 1-2 GB RAM — 2 workers max
-        WORKERS=2
-        [ "${CPU_CORES}" -lt 2 ] && WORKERS=1
+        MAX_WORKERS=2
+        [ "${CPU_CORES}" -lt 2 ] && MAX_WORKERS=1
     else
-        # 2+ GB RAM — scale with cores, cap at 4
-        WORKERS="${CPU_CORES}"
-        [ "${WORKERS}" -gt 4 ] && WORKERS=4
+        MAX_WORKERS="${CPU_CORES}"
+        [ "${MAX_WORKERS}" -gt 4 ] && MAX_WORKERS=4
     fi
 
-    echo "[svc-backend] Auto-scaled workers: ${WORKERS} (${CPU_CORES} cores, ${MEM_TOTAL_MB} MB RAM)"
+    echo "[svc-backend] Resource cap: max ${MAX_WORKERS} workers (${CPU_CORES} cores, ${MEM_TOTAL_MB} MB RAM)"
+fi
+
+# Export for the autoscaler to read
+export RETIRE_MAX_WORKERS="${MAX_WORKERS}"
+
+# ---- Determine initial workers ----
+AUTOSCALE="${RETIRE_AUTOSCALE:-true}"
+if [ "${AUTOSCALE}" = "false" ]; then
+    INITIAL_WORKERS="${MAX_WORKERS}"
+    echo "[svc-backend] Autoscaling disabled — starting at max: ${INITIAL_WORKERS} workers"
+else
+    INITIAL_WORKERS=1
+    echo "[svc-backend] Autoscaling enabled — starting with 1 worker (max: ${MAX_WORKERS})"
 fi
 
 # ---- Graceful shutdown ----
-# s6-overlay sends SIGTERM on container stop. Uvicorn handles it natively
-# with --timeout-graceful-shutdown to drain in-flight requests.
 GRACEFUL_TIMEOUT="${RETIRE_GRACEFUL_TIMEOUT:-10}"
 
-# ---- Start uvicorn ----
+# ---- Preload flag ----
+# --preload loads the app in the master process before forking workers.
+# Workers share read-only memory pages (copy-on-write), saving ~50 MB/worker.
+PRELOAD_FLAG=""
+if [ "${MAX_WORKERS}" -gt 1 ]; then
+    PRELOAD_FLAG="--preload"
+    echo "[svc-backend] Using --preload for shared memory across workers"
+fi
+
+# ---- Start Gunicorn with UvicornWorker ----
 exec s6-setuidgid retire \
-    /opt/venv/bin/uvicorn retire.main:app \
-        --host 127.0.0.1 \
-        --port 8000 \
-        --workers "${WORKERS}" \
-        --timeout-graceful-shutdown "${GRACEFUL_TIMEOUT}" \
+    /opt/venv/bin/gunicorn retire.main:app \
+        --bind 127.0.0.1:8000 \
+        --worker-class uvicorn.workers.UvicornWorker \
+        --workers "${INITIAL_WORKERS}" \
+        ${PRELOAD_FLAG} \
+        --graceful-timeout "${GRACEFUL_TIMEOUT}" \
+        --timeout 120 \
+        --keep-alive 5 \
         --log-level info \
-        --access-log \
+        --access-logfile - \
+        --error-logfile - \
+        --pid /tmp/gunicorn.pid \
         2>&1 | tee /config/logs/backend.log

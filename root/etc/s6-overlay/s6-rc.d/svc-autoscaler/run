@@ -1,0 +1,25 @@
+#!/command/with-contenv bash
+
+# ============================================================================
+# Dynamic Worker Autoscaler Service
+# Managed by s6-overlay — depends on svc-backend
+#
+# Monitors CPU load and dynamically scales Gunicorn workers up/down.
+# Disable with RETIRE_AUTOSCALE=false (backend starts at max workers instead).
+# ============================================================================
+
+AUTOSCALE="${RETIRE_AUTOSCALE:-true}"
+
+if [ "${AUTOSCALE}" = "false" ]; then
+    echo "[svc-autoscaler] Autoscaling disabled — sleeping."
+    exec sleep infinity
+fi
+
+echo "[svc-autoscaler] Starting dynamic worker autoscaler..."
+
+# Wait a moment for Gunicorn to fully start and write PID
+sleep 5
+
+exec s6-setuidgid retire \
+    /opt/venv/bin/python3 /etc/s6-overlay/scripts/autoscaler.py \
+    2>&1 | tee /config/logs/autoscaler.log
