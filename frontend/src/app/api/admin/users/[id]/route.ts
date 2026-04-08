@@ -5,7 +5,7 @@ import { getPool, requireAdmin } from "@/lib/db";
  * Admin User Actions
  *
  * PATCH /api/admin/users/[id]
- *   Body: { action: "approve" | "reject" | "ban" | "unban" | "set_role", role?: string }
+ *   Body: { action: "approve" | "reject" | "ban" | "unban" | "set_role" | "reset_password", ... }
  *
  * DELETE /api/admin/users/[id]
  *   Remove a user entirely
@@ -80,6 +80,43 @@ export async function PATCH(
       }
       await pool.query('UPDATE "user" SET role = $1 WHERE id = $2', [role, id]);
       return NextResponse.json({ success: true, action: "role_updated", role });
+    }
+    case "reset_password": {
+      const newPassword = body.password as string;
+      if (!newPassword || newPassword.length < 8) {
+        return NextResponse.json(
+          { error: "Password must be at least 8 characters." },
+          { status: 400 }
+        );
+      }
+
+      try {
+        // Use Better Auth's admin API to set the user's password.
+        // This properly hashes with scrypt and updates the account table.
+        const { auth } = await import("@/lib/auth");
+        const { headers } = await import("next/headers");
+        const result = await auth.api.setUserPassword({
+          headers: await headers(),
+          body: { userId: id, newPassword },
+        });
+
+        if (!result?.status) {
+          return NextResponse.json(
+            { error: "Failed to reset password via auth provider." },
+            { status: 500 }
+          );
+        }
+
+        return NextResponse.json({
+          success: true,
+          action: "password_reset",
+        });
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "Unknown error resetting password.";
+        console.error("[Admin] Password reset failed:", message);
+        return NextResponse.json({ error: message }, { status: 500 });
+      }
     }
     default:
       return NextResponse.json(

@@ -24,6 +24,8 @@ AUTH_EXEMPT_PATHS: Set[str] = {
     "/api/v1/auth/login/json",
     "/api/v1/auth/register",
     "/api/v1/auth/status",
+    "/api/v1/auth/setup/status",
+    "/api/v1/auth/setup/create-admin",
     "/api/v1/auth/callback/google",
     "/api/v1/auth/oauth/google",
     "/api/v1/auth/refresh",
@@ -36,6 +38,7 @@ RATE_LIMITED_PATHS: Set[str] = {
     "/api/v1/auth/login",
     "/api/v1/auth/login/json",
     "/api/v1/auth/register",
+    "/api/v1/auth/setup/create-admin",
 }
 
 

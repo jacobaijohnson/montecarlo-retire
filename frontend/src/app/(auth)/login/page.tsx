@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/store/auth-store";
@@ -21,6 +21,25 @@ export default function LoginPage() {
   const { login, isLoading, error, clearError } = useAuthStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [checkingSetup, setCheckingSetup] = useState(true);
+
+  // On mount, check if first-boot setup is needed
+  useEffect(() => {
+    async function checkSetup() {
+      try {
+        const res = await fetch("/api/setup/status");
+        const data = await res.json();
+        if (data.setupRequired) {
+          router.replace("/setup");
+          return;
+        }
+      } catch {
+        // If check fails, proceed to login normally
+      }
+      setCheckingSetup(false);
+    }
+    checkSetup();
+  }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,6 +50,15 @@ export default function LoginPage() {
       // Error is handled by the store
     }
   };
+
+  // Show nothing while checking setup status (prevents flash)
+  if (checkingSetup) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="animate-pulse text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">

@@ -20,6 +20,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings, AuthMode
@@ -33,11 +35,12 @@ from retire.auth.models import (
     UserRole,
     AuthProvider,
 )
+from retire.db.models import UserORM
 from retire.auth.dependencies import (
     get_current_active_user,
     require_role,
 )
-from retire.api.rate_limit import rate_limit_login, rate_limit_register
+from retire.api.rate_limit import rate_limit_login, rate_limit_register, rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -232,6 +235,87 @@ async def get_auth_status() -> dict:
     return {
         "auth_mode": settings.auth_mode.value,
         "registration_enabled": settings.auth_mode != AuthMode.LOCAL,
+    }
+
+
+# Setup Routes (first-boot wizard)
+
+@router.get("/setup/status")
+async def setup_status(
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """
+    Check if first-time setup is needed.
+
+    Returns setupRequired=true if no admin/owner user exists.
+    Used by the frontend setup wizard to decide whether to show
+    the admin creation form or redirect to login.
+    """
+    result = await db.execute(
+        select(UserORM).where(UserORM.role.in_(["admin", "owner"]))
+    )
+    has_admin = result.scalar_one_or_none() is not None
+    return {
+        "setupRequired": not has_admin,
+        "hasAdmin": has_admin,
+    }
+
+
+class SetupCreateAdmin(BaseModel):
+    """Request body for first-boot admin creation."""
+    email: EmailStr
+    password: str = Field(..., min_length=8)
+    name: Optional[str] = None
+
+
+@router.post("/setup/create-admin")
+async def setup_create_admin(
+    body: SetupCreateAdmin,
+    db: AsyncSession = Depends(get_db),
+    auth_service: AuthService = Depends(get_auth_service),
+    _: None = Depends(rate_limit(limit=3, window_seconds=60, error_message="Too many setup attempts. Please wait.")),
+) -> dict:
+    """
+    Create the initial admin account during first-boot setup.
+
+    SECURITY: This endpoint only works when NO admin/owner user exists.
+    Once an admin is created, this endpoint returns 403.
+
+    This is the interactive alternative to setting ADMIN_EMAIL and
+    ADMIN_PASSWORD environment variables for automated deployments.
+    """
+    # Guard: only allow if no admin exists
+    result = await db.execute(
+        select(UserORM).where(UserORM.role.in_(["admin", "owner"]))
+    )
+    if result.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Setup already completed. An admin account exists.",
+        )
+
+    # Create the admin user directly (bypass registration restrictions)
+    user_orm = UserORM(
+        email=body.email.lower(),
+        display_name=body.name or body.email.split("@")[0],
+        hashed_password=auth_service.hash_password(body.password),
+        role="owner",  # First admin is always the owner
+        provider="local",
+        is_active=True,
+        is_verified=True,  # Admin is pre-verified
+    )
+
+    db.add(user_orm)
+    await db.flush()
+    await db.refresh(user_orm)
+    await db.commit()
+
+    logger.info(f"[setup] Created admin account via setup wizard: {user_orm.email} (id={user_orm.id})")
+
+    return {
+        "success": True,
+        "message": "Admin account created successfully.",
+        "userId": user_orm.id,
     }
 
 

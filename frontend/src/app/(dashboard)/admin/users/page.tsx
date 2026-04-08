@@ -18,6 +18,10 @@ import {
   UserCheck,
   ChevronUp,
   ChevronDown,
+  KeyRound,
+  X,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 interface UserRecord {
@@ -34,11 +38,155 @@ interface UserRecord {
 const ROLE_ORDER = ["user", "trusted", "admin"] as const;
 type Role = (typeof ROLE_ORDER)[number];
 
+// ─── Reset Password Modal ────────────────────────────────────────────────────
+function ResetPasswordModal({
+  user,
+  onClose,
+}: {
+  user: UserRecord;
+  onClose: () => void;
+}) {
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  const handleReset = async () => {
+    setError("");
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset_password", password: newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to reset password.");
+      } else {
+        setSuccess(true);
+        setTimeout(() => onClose(), 1500);
+      }
+    } catch {
+      setError("Error resetting password.");
+    }
+    setSaving(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+      <div className="w-full max-w-md rounded-lg border bg-card p-6 shadow-lg">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold flex items-center gap-2">
+            <KeyRound className="h-5 w-5" />
+            Reset Password
+          </h3>
+          <button
+            onClick={onClose}
+            className="rounded-md p-1 hover:bg-accent"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <p className="text-sm text-muted-foreground mb-4">
+          Set a new password for <strong>{user.name || user.email}</strong>.
+          The user will need to use this new password to log in.
+        </p>
+
+        {success ? (
+          <div className="rounded-md bg-green-500/10 p-3 text-sm text-green-500">
+            Password reset successfully.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {error && (
+              <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+                {error}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-sm font-medium mb-1">
+                New Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm pr-10"
+                  placeholder="Minimum 8 characters"
+                  autoComplete="new-password"
+                  minLength={8}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1">
+                Confirm Password
+              </label>
+              <input
+                type={showPassword ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                placeholder="Re-enter new password"
+                autoComplete="new-password"
+              />
+            </div>
+
+            <div className="flex gap-3 justify-end">
+              <Button variant="outline" size="sm" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleReset}
+                disabled={saving}
+              >
+                {saving ? "Resetting..." : "Reset Password"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Component ──────────────────────────────────────────────────────────
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [filter, setFilter] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [resetPasswordUser, setResetPasswordUser] = useState<UserRecord | null>(
+    null
+  );
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -163,6 +311,14 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-6 p-6">
+      {/* Reset Password Modal */}
+      {resetPasswordUser && (
+        <ResetPasswordModal
+          user={resetPasswordUser}
+          onClose={() => setResetPasswordUser(null)}
+        />
+      )}
+
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">
@@ -292,7 +448,7 @@ export default function AdminUsersPage() {
                       </>
                     )}
 
-                    {/* Active: Role promotion/demotion + Ban */}
+                    {/* Active: Role promotion/demotion + Ban + Reset Password */}
                     {user.status === "active" && user.role !== "admin" && (
                       <>
                         {/* Promote button */}
@@ -330,6 +486,18 @@ export default function AdminUsersPage() {
                             Demote
                           </Button>
                         )}
+
+                        {/* Reset Password button */}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setResetPasswordUser(user)}
+                          disabled={isDisabled}
+                          title="Reset user password"
+                        >
+                          <KeyRound className="mr-1 h-3 w-3" />
+                          Reset PW
+                        </Button>
 
                         <Button
                           size="sm"

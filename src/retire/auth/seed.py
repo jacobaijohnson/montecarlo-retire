@@ -8,6 +8,16 @@ This follows the same pattern as Gitea, Portainer, and Nextcloud:
 the container reads env vars and seeds the admin so users can log in
 immediately without a manual signup step.
 
+Two paths to first admin:
+  1. ENV VARS (headless/automated): Set ADMIN_EMAIL + ADMIN_PASSWORD
+     in docker-compose.yml or .env. The admin is created here on startup.
+  2. SETUP WIZARD (interactive): If no env vars are set, the frontend
+     detects "no admin exists" and shows /setup — a guided wizard
+     where the operator creates the admin account interactively.
+
+Both paths are safe — the setup wizard checks for existing admins,
+and this seed checks for existing users. They cannot conflict.
+
 Idempotent: safe to call on every startup. If the admin already exists,
 this is a no-op.
 """
@@ -31,6 +41,7 @@ async def seed_admin(session: AsyncSession) -> None:
 
     Behavior:
     - If ADMIN_EMAIL or ADMIN_PASSWORD are not set, skip silently.
+      (The frontend setup wizard will handle first-admin creation instead.)
     - If a user with ADMIN_EMAIL already exists, ensure they have
       owner/admin role (in case they were downgraded).
     - If no users exist at all, create the admin as "owner".
@@ -42,7 +53,10 @@ async def seed_admin(session: AsyncSession) -> None:
     admin_password = os.environ.get("ADMIN_PASSWORD", "").strip()
 
     if not admin_email or not admin_password:
-        logger.debug("[seed-admin] ADMIN_EMAIL or ADMIN_PASSWORD not set, skipping seed")
+        logger.debug(
+            "[seed-admin] ADMIN_EMAIL or ADMIN_PASSWORD not set, skipping seed. "
+            "The setup wizard at /setup will handle first-admin creation."
+        )
         return
 
     admin_email = admin_email.lower()

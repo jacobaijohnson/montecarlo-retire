@@ -140,15 +140,39 @@ async def init_db() -> None:
 
     Creates all tables defined in the ORM models.
     Safe to call multiple times (uses CREATE TABLE IF NOT EXISTS).
+
+    Handles the race condition when multiple uvicorn workers start
+    simultaneously and both try to create tables on the same SQLite
+    file. SQLAlchemy's create_all uses checkfirst=True, but with
+    concurrent connections the check-then-create is not atomic,
+    so we catch and retry on "already exists" errors.
     """
+    import asyncio
+    from sqlalchemy.exc import OperationalError
     from retire.db.models import Base, SimulationJobORM
     from retire.db.audit import AuditLogORM
     from retire.db.jobs import JobORM
     # Force model registration
     _ = AuditLogORM, JobORM, SimulationJobORM
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    max_retries = 3
+    for attempt in range(max_retries):
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            logger.info("Database tables initialized")
+            return
+        except OperationalError as e:
+            if "already exists" in str(e) and attempt < max_retries - 1:
+                # Race condition with another worker — wait briefly and retry.
+                # On retry, checkfirst=True will see the table exists and skip it.
+                logger.warning(
+                    f"Table creation race detected (attempt {attempt + 1}/{max_retries}), "
+                    f"retrying in {0.5 * (attempt + 1)}s..."
+                )
+                await asyncio.sleep(0.5 * (attempt + 1))
+            else:
+                raise
 
     logger.info("Database tables initialized")
 
