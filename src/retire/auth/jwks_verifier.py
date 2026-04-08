@@ -24,8 +24,7 @@ import time
 from typing import Optional
 
 import httpx
-from jose import jwt, JWTError, jwk
-from jose.utils import base64url_decode
+from jose import jwt, JWTError
 
 logger = logging.getLogger(__name__)
 

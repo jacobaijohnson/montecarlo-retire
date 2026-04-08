@@ -114,7 +114,6 @@ from retire.engine.social_security import SocialSecurityCalculator
 from retire.engine.asset_allocation import (
     CorrelatedReturnGenerator,
     glide_path,
-    ALLOCATION_MODERATE,
 )
 from retire.engine.stochastic_inflation import StochasticInflationModel
 from retire.engine.rebalancing import (
@@ -198,7 +197,6 @@ from retire.engine.modern_techniques import (
     calculate_mwps,
     calculate_expected_shortfall,
     calculate_sequence_risk_score,
-    calculate_legacy_metrics,
     calculate_spending_flexibility_score,
     generate_antithetic_returns,
 )

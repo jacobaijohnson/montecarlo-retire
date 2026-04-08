@@ -15,10 +15,10 @@ import random
 from contextlib import asynccontextmanager
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
-from typing import AsyncGenerator, Optional, TypeVar, Callable, Any
+from typing import AsyncGenerator, Optional, Callable, Any
 
 from sqlalchemy import event, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, AsyncConnection
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.exc import OperationalError
 
 logger = logging.getLogger(__name__)
