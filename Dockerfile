@@ -5,7 +5,7 @@
 # ============================================================================
 # BUILD STAGE (Common)
 # ============================================================================
-FROM python:3.13-slim AS builder
+FROM python:3.14-slim AS builder
 
 WORKDIR /build
 
@@ -46,7 +46,7 @@ RUN uv pip install -e ".[ai]"
 # DEVELOPMENT STAGE
 # Full development environment with dev tools
 # ============================================================================
-FROM python:3.13-slim AS development
+FROM python:3.14-slim AS development
 
 WORKDIR /app
 
@@ -87,7 +87,7 @@ CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000", "--rel
 # PRODUCTION STAGE
 # Minimal production image
 # ============================================================================
-FROM python:3.13-slim AS production
+FROM python:3.14-slim AS production
 
 WORKDIR /app
 
