@@ -28,7 +28,7 @@ dependencies = [
     "pyjwt>=2.8,<3",              # Bound to PyJWT 2.x
     "python-dateutil>=2.8,<3",    # Bound to dateutil 2.x
     "scipy>=1.11,<2",              # Bound to scipy 1.x
-    "python-jose[cryptography]>=3.3,<4",  # JOSE/JWT for JWKS verification
+    "python-jose[cryptography]>=3.5.0,<4",  # JOSE/JWT for JWKS verification
 ]
 
 [project.optional-dependencies]
