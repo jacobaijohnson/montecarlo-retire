@@ -18,8 +18,10 @@ describe("API Client - Better Auth Integration", () => {
     expect(apiClient.defaults.headers["Content-Type"]).toBe("application/json");
   });
 
-  test("apiClient has 30s timeout", () => {
-    expect(apiClient.defaults.timeout).toBe(30000);
+  test("apiClient has no global timeout (per-endpoint overrides used instead)", () => {
+    // Global timeout is 0 (disabled); individual endpoints set their own via
+    // the timeout option (15 s for CRUD, 0 for long-running LLM/simulation).
+    expect(apiClient.defaults.timeout).toBe(0);
   });
 
   test("request interceptor is registered", () => {
