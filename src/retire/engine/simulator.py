@@ -623,7 +623,7 @@ class Simulator:
         """
         import gc
 
-        chunk_size = 500_000
+        chunk_size = self.config.chunk_size
         num_chunks = (n_sims + chunk_size - 1) // chunk_size
 
         # Pre-allocate full arrays — no vstack needed
