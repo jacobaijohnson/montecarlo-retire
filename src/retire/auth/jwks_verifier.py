@@ -24,9 +24,15 @@ import time
 from typing import Optional
 
 import httpx
-from jose import jwt, JWTError
+import jwt
+from jwt import InvalidAlgorithmError
+from jwt.exceptions import PyJWTError
 
 logger = logging.getLogger(__name__)
+
+# Hard-pinned algorithm allowlist — never trust the `alg` field from the JWKS itself.
+# Algorithm confusion (e.g. RS256→HS256) is a class of critical JWT vulnerabilities.
+ALLOWED_JWKS_ALGORITHMS = ("RS256", "ES256")
 
 
 class JWKSVerifier:
@@ -36,7 +42,7 @@ class JWKSVerifier:
     Features:
     - Caches JWKS keys to avoid fetching on every request
     - Automatically refreshes cache when keys expire or are not found
-    - Supports RSA (RS256) key types used by Better Auth
+    - Supports RSA (RS256) and EC (ES256) key types used by Better Auth
     - Falls back gracefully if JWKS endpoint is unreachable
     """
 
@@ -102,7 +108,7 @@ class JWKSVerifier:
         - exp: Expiration timestamp
         """
         try:
-            # Decode the header without verification to get the key ID
+            # Decode the header without verification to get the key ID and alg.
             unverified_header = jwt.get_unverified_header(token)
             kid = unverified_header.get("kid")
 
@@ -110,11 +116,31 @@ class JWKSVerifier:
                 logger.warning("JWT missing 'kid' in header")
                 return None
 
+            # ----------------------------------------------------------------
+            # Algorithm confusion guard — reject before key lookup.
+            # Never trust the `alg` from the JWKS key or token header;
+            # always use our hard-pinned allowlist.
+            # ----------------------------------------------------------------
+            token_alg = unverified_header.get("alg", "")
+            if token_alg not in ALLOWED_JWKS_ALGORITHMS:
+                logger.warning(
+                    f"JWT header alg {token_alg!r} is not in allowlist "
+                    f"{ALLOWED_JWKS_ALGORITHMS}; rejecting."
+                )
+                raise InvalidAlgorithmError(
+                    f"Algorithm {token_alg!r} is not allowed; "
+                    f"expected one of {ALLOWED_JWKS_ALGORITHMS}"
+                )
+
             # Get the signing key
             signing_key = await self._get_signing_key(kid)
             if signing_key is None:
                 logger.warning(f"No signing key found for kid: {kid}")
                 return None
+
+            # Build a PyJWT-compatible public key object.
+            from jwt import PyJWK
+            jwk_obj = PyJWK(signing_key)
 
             # Build verification options
             options = {
@@ -134,14 +160,11 @@ class JWKSVerifier:
             else:
                 options["verify_iss"] = False
 
-            # Determine the algorithm from the key
-            algorithm = signing_key.get("alg", "RS256")
-
-            # Verify and decode the token
+            # Verify and decode the token using the hard-pinned allowlist.
             claims = jwt.decode(
                 token,
-                signing_key,
-                algorithms=[algorithm],
+                jwk_obj.key,
+                algorithms=list(ALLOWED_JWKS_ALGORITHMS),
                 audience=self.audience if self.audience else None,
                 issuer=self.issuer if self.issuer else None,
                 options=options,
@@ -149,7 +172,9 @@ class JWKSVerifier:
 
             return claims
 
-        except JWTError as e:
+        except InvalidAlgorithmError:
+            raise  # Propagate so callers can distinguish algorithm confusion
+        except PyJWTError as e:
             logger.warning(f"JWT verification failed: {e}")
             return None
         except Exception as e:
