@@ -208,6 +208,19 @@ RECOMMENDED_MODELS = {
     },
 }
 
+# Allow-list of models that can be pulled (Fix H)
+# Derives from RECOMMENDED_MODELS so adding a model there auto-allows it.
+import os as _os
+_RECOMMENDED_MODEL_KEYS = frozenset(RECOMMENDED_MODELS.keys())
+_extra_models = _os.environ.get("RETIRE_ALLOWED_MODELS", "")
+ALLOWED_MODELS: frozenset[str] = _RECOMMENDED_MODEL_KEYS | frozenset(
+    m.strip() for m in _extra_models.split(",") if m.strip()
+)
+del _os, _extra_models, _RECOMMENDED_MODEL_KEYS
+
+# Audit-protected fields that must never appear in a MergeRequest (Fix I)
+_AUDIT_FIELDS = frozenset({"id", "owner_id", "user_id", "created_at", "updated_at"})
+
 # Task to capability mapping
 TASK_CAPABILITIES = {
     "analyze": "text",
@@ -348,6 +361,19 @@ class MergeRequest(BaseModel):
 
     # Expense information
     annual_expenses: Optional[float] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_audit_fields(cls, values: Any) -> Any:
+        """Reject audit/ownership fields to prevent privilege escalation (Fix I)."""
+        if isinstance(values, dict):
+            forbidden = _AUDIT_FIELDS & set(values.keys())
+            if forbidden:
+                raise ValueError(
+                    f"Forbidden fields in merge request: {sorted(forbidden)}. "
+                    "These fields cannot be set via document merge."
+                )
+        return values
 
 
 # OllamaAdvisor Class
@@ -1045,7 +1071,16 @@ async def pull_model(
     Download/pull a model from Ollama.
 
     Returns a streaming response with progress updates.
+    Only models in ALLOWED_MODELS can be pulled (Fix H).
     """
+    # Fix H: enforce model allow-list to prevent SSRF-via-model-name
+    if model_name not in ALLOWED_MODELS:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Model {model_name!r} is not in the allow-list. "
+                   f"Permitted models: {sorted(ALLOWED_MODELS)}",
+        )
+
     # Verify Ollama is available
     if not await advisor.is_available():
         raise HTTPException(
@@ -1176,6 +1211,17 @@ async def merge_extracted_data(
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
+
+    # Fix I: verify the authenticated user owns this scenario
+    scenario_owner = (
+        getattr(scenario, "owner_id", None)
+        or getattr(scenario, "user_id", None)
+    )
+    if scenario_owner is not None and str(scenario_owner) != str(user.id):
+        raise HTTPException(
+            status_code=403,
+            detail="Not authorized to modify this scenario",
+        )
 
     # Build update data
     updates = {}
