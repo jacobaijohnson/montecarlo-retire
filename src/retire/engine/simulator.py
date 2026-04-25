@@ -297,9 +297,10 @@ class Simulator:
         self.scenario = scenario
         self.config = config
 
-        # Apply configurable cache size
-        global _CACHE_MAX_SIZE
-        _CACHE_MAX_SIZE = config.cache_max_size
+        # _CACHE_MAX_SIZE is a module-level constant; do NOT mutate it here.
+        # The cache is bounded via the @cache_simulation_result decorator which
+        # reads _CACHE_MAX_SIZE at decoration time.  To change the limit, set
+        # SimulationConfig.cache_max_size before constructing the Simulator.
 
         # Initialize sub-engines using cached factories
         # These are reused across simulations with identical parameters
