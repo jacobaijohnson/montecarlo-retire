@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -187,6 +188,7 @@ export default function AdminUsersPage() {
   const [resetPasswordUser, setResetPasswordUser] = useState<UserRecord | null>(
     null
   );
+  const [deleteTarget, setDeleteTarget] = useState<UserRecord | null>(null);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -230,8 +232,6 @@ export default function AdminUsersPage() {
   };
 
   const deleteUser = async (userId: string) => {
-    if (!confirm("Are you sure you want to permanently delete this user?"))
-      return;
     setActionLoading(userId);
     try {
       await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
@@ -239,6 +239,7 @@ export default function AdminUsersPage() {
     } catch {
       console.error("Delete failed");
     } finally {
+      setDeleteTarget(null);
       setActionLoading(null);
     }
   };
@@ -318,6 +319,39 @@ export default function AdminUsersPage() {
           onClose={() => setResetPasswordUser(null)}
         />
       )}
+
+      {/* Delete User Confirmation Dialog */}
+      <AlertDialog.Root
+        open={!!deleteTarget}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
+          <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-card p-6 shadow-lg">
+            <AlertDialog.Title className="text-lg font-semibold">
+              Permanently delete user?
+            </AlertDialog.Title>
+            <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
+              <strong>{deleteTarget?.name || deleteTarget?.email}</strong> and
+              all associated data will be permanently removed. This action
+              cannot be undone.
+            </AlertDialog.Description>
+            <div className="mt-6 flex justify-end gap-3">
+              <AlertDialog.Cancel asChild>
+                <Button variant="outline">Cancel</Button>
+              </AlertDialog.Cancel>
+              <AlertDialog.Action asChild>
+                <Button
+                  variant="destructive"
+                  onClick={() => deleteTarget && deleteUser(deleteTarget.id)}
+                >
+                  Delete user
+                </Button>
+              </AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
 
       <div className="flex items-center justify-between">
         <div>
@@ -533,7 +567,7 @@ export default function AdminUsersPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => deleteUser(user.id)}
+                        onClick={() => setDeleteTarget(user)}
                         disabled={isDisabled}
                         className="text-destructive hover:text-destructive"
                       >
