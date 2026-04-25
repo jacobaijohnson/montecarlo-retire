@@ -69,8 +69,18 @@ async def lifespan(app: FastAPI):
                 "Auto-generated keys invalidate all JWTs on restart. "
                 'Generate a key with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
             )
-        # NOTE: substring match left here intentionally; replaced in commit F.
-        if "localhost" in settings.cors_origins:
+        # Exact set membership — substring match is too broad and can produce
+        # false positives (e.g. "notlocalhost.example.com" would match).
+        cors_origins_set = set(settings.cors_origins_list)
+        localhost_origins = {
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:8000",
+            "http://127.0.0.1:8000",
+            "http://localhost",
+            "http://127.0.0.1",
+        }
+        if cors_origins_set & localhost_origins:
             logger.warning(
                 "CORS origins contain localhost in production - security risk!"
             )
