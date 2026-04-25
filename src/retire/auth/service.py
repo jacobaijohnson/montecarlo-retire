@@ -12,6 +12,7 @@ This service supports the FastAPI backend's own auth layer for direct API access
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import uuid
@@ -36,9 +37,12 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
-# NOTE(P2.3-D): this hash is intentionally left in its original broken state
-# for this commit; fix_DUMMY_HASH will replace it in the next commit.
-_DUMMY_HASH = b"$2b$12$K4x5U8l6h8J2m3n4o5p6q7r8s9t0u1v2w3x4y5z6a7b8c9d0e1f2g3h4"
+# Initialise at module load so bcrypt actually runs the cost factor once
+# (prevents timing-oracle on missing users from using a broken constant).
+# Refs: Backend review §High "bcrypt sync in async"
+_DUMMY_HASH: str = bcrypt.hashpw(
+    b"never_a_real_password_just_for_timing", bcrypt.gensalt()
+).decode()
 
 
 class AuthService:
@@ -62,15 +66,27 @@ class AuthService:
         salt = bcrypt.gensalt()
         return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
 
-    def verify_password(self, plain_password: str, hashed_password: str) -> bool:
-        """Verify a password against its hash (synchronous; see commit D for async fix)."""
+    async def verify_password(self, plain_password: str, hashed_password: str) -> bool:
+        """
+        Verify a password against its hash.
+
+        Runs bcrypt in a thread pool to avoid blocking the event loop.
+        Uses constant-time dummy comparison to prevent timing attacks when
+        hashed_password is invalid or user is missing.
+        """
         try:
-            return bcrypt.checkpw(
+            return await asyncio.to_thread(
+                bcrypt.checkpw,
                 plain_password.encode("utf-8"),
                 hashed_password.encode("utf-8"),
             )
         except Exception:
-            bcrypt.checkpw(b"dummy_password", _DUMMY_HASH)
+            # Dummy comparison maintains constant timing even on invalid hashes.
+            await asyncio.to_thread(
+                bcrypt.checkpw,
+                b"dummy_password",
+                _DUMMY_HASH.encode("utf-8"),
+            )
             return False
 
     # JWT Token Handling
@@ -340,8 +356,12 @@ class AuthService:
         user = await self.get_user_by_email(db, email)
 
         if user is None:
-            # Constant-time dummy compare to avoid user-enumeration via timing.
-            bcrypt.checkpw(b"dummy_password", _DUMMY_HASH)
+            # Constant-time dummy compare to avoid user-enumeration via timing
+            await asyncio.to_thread(
+                bcrypt.checkpw,
+                b"dummy_password",
+                _DUMMY_HASH.encode("utf-8"),
+            )
             return None
 
         # Check if account is locked
@@ -353,7 +373,7 @@ class AuthService:
             logger.warning(f"User {email} has no password set")
             return None
 
-        if not self.verify_password(password, user.hashed_password):
+        if not await self.verify_password(password, user.hashed_password):
             # Increment failed attempts
             user.login_attempts += 1
 
