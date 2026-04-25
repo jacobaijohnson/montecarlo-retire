@@ -29,6 +29,7 @@ dependencies = [
     "python-dateutil>=2.8,<3",    # Bound to dateutil 2.x
     "scipy>=1.11,<2",              # Bound to scipy 1.x
     "python-jose[cryptography]>=3.3,<4",  # JOSE/JWT for JWKS verification
+    "cachetools>=5.3,<7",              # TTLCache for bounded in-memory rate limiting
 ]
 
 [project.optional-dependencies]

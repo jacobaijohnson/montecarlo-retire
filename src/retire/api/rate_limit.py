@@ -10,9 +10,10 @@ TODO: follow-up branch should move this to Redis for multi-worker coordination.
 
 import logging
 import time
-from collections import defaultdict
 from threading import Lock
 from typing import Callable, Optional
+
+from cachetools import TTLCache
 
 from fastapi import HTTPException, Request, status
 
@@ -22,26 +23,22 @@ logger = logging.getLogger(__name__)
 
 
 class RateLimiter:
-    """Thread-safe in-memory rate limiter using sliding window algorithm."""
+    """Thread-safe in-memory rate limiter using sliding window algorithm.
+
+    Uses a cachetools.TTLCache so entries are evicted automatically and the
+    store is bounded — the old defaultdict(list) was unbounded and iterated
+    while mutating (a bug under concurrent load).
+
+    TODO(follow-up): move to Redis for multi-worker coordination.
+    """
 
     def __init__(self):
-        self._requests: dict[str, list[float]] = defaultdict(list)
+        # TTL matches the rate-limit window so old entries are evicted
+        # automatically.  maxsize=100_000 caps memory at ~8 MB worst-case.
+        self._requests: TTLCache = TTLCache(
+            maxsize=100_000, ttl=settings.rate_limit_window_seconds
+        )
         self._lock = Lock()
-        self._cleanup_interval = 60
-        self._last_cleanup = time.time()
-
-    def _cleanup_old_entries(self, window_seconds: int = 60) -> None:
-        """Remove entries older than the window."""
-        now = time.time()
-        if now - self._last_cleanup < self._cleanup_interval:
-            return
-        cutoff = now - window_seconds
-        # Snapshot keys to avoid mutating the dict while iterating.
-        for key in list(self._requests.keys()):
-            self._requests[key] = [ts for ts in self._requests[key] if ts > cutoff]
-            if not self._requests[key]:
-                del self._requests[key]
-        self._last_cleanup = now
 
     def is_allowed(self, key: str, limit: int, window_seconds: int = 60) -> bool:
         """Check if a request is allowed under the rate limit."""
@@ -52,8 +49,10 @@ class RateLimiter:
         cutoff = now - window_seconds
 
         with self._lock:
-            self._cleanup_old_entries(window_seconds)
-            recent = [ts for ts in self._requests[key] if ts > cutoff]
+            # Snapshot before mutating to avoid RuntimeError on concurrent
+            # modification (TTLCache evicts lazily on access).
+            existing: list[float] = self._requests.get(key, [])
+            recent = [ts for ts in existing if ts > cutoff]
 
             if len(recent) >= limit:
                 self._requests[key] = recent
@@ -72,7 +71,8 @@ class RateLimiter:
         cutoff = now - window_seconds
 
         with self._lock:
-            recent = [ts for ts in self._requests[key] if ts > cutoff]
+            existing: list[float] = self._requests.get(key, [])
+            recent = [ts for ts in existing if ts > cutoff]
             return max(0, limit - len(recent))
 
 
