@@ -1,9 +1,10 @@
 """Account types and tax treatment models."""
 
+from decimal import Decimal
 from enum import Enum
-from typing import Optional
+from typing import Optional, Union
 
-from pydantic import BaseModel, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 
 class AccountType(str, Enum):
@@ -63,9 +64,21 @@ EXPENSE_RATIO_ACTIVE_LOW = 0.005  # 0.50% - Low-cost active funds
 EXPENSE_RATIO_ACTIVE_HIGH = 0.01  # 1.00% - Typical active mutual funds
 EXPENSE_RATIO_MAX = 0.05  # 5.00% - Maximum allowed (anything higher is a scam)
 
+# Sentinel used for _to_decimal coercion
+_DECIMAL_ZERO = Decimal("0")
+
+
+def _coerce_decimal(v: Union[Decimal, float, int, str]) -> Decimal:
+    """Coerce any numeric input to Decimal via str() to avoid float artifacts."""
+    if isinstance(v, Decimal):
+        return v
+    return Decimal(str(v))
+
 
 class Account(BaseModel):
     """A single investment account."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     id: Optional[str] = None
     name: str
@@ -75,38 +88,89 @@ class Account(BaseModel):
     # Provider information (for provider-specific guidance)
     provider: Optional[str] = Field(
         default=None,
-        description="Financial service provider (e.g., 'fidelity_netbenefits', 'vanguard'). Used for provider-specific guidance."
+        description="Financial service provider (e.g., 'fidelity_netbenefits', 'vanguard'). Used for provider-specific guidance.",
     )
     provider_account_id: Optional[str] = Field(
         default=None,
-        description="Optional account identifier for user reference (not sent anywhere)"
+        description="Optional account identifier for user reference (not sent anywhere)",
     )
 
-    # Balances
-    balance: float
-    cost_basis: float = Field(default=0)
+    # Balances — Decimal at the Pydantic boundary; engine converts to float64.
+    # Accepts float/int/str at input; coerced to Decimal via field_validator.
+    balance: Decimal
+    cost_basis: Decimal = Field(default=_DECIMAL_ZERO)
 
-    # Contributions (accumulation phase)
-    annual_contribution: float = Field(default=0)
+    # Contributions (accumulation phase) — same Decimal policy
+    annual_contribution: Decimal = Field(default=_DECIMAL_ZERO)
     contribution_start_age: Optional[int] = Field(
         default=None,
-        description="Age at which contributions start. If None, contributions start immediately."
+        description="Age at which contributions start. If None, contributions start immediately.",
     )
     contribution_end_age: Optional[int] = Field(
         default=None,
-        description="Age at which contributions stop. If None, contributions continue until retirement."
+        description="Age at which contributions stop. If None, contributions continue until retirement.",
     )
     employer_match_percent: float = Field(default=0, ge=0, le=1)
-    employer_match_limit: float = Field(default=0, ge=0)  # Max employer contribution
+    employer_match_limit: Decimal = Field(default=_DECIMAL_ZERO)  # Max employer contribution
 
-    # Fund fees
+    # Fund fees — rate, stays float (not a dollar amount)
     expense_ratio: float = Field(
         default=0.0,
         ge=0.0,
         le=0.05,
-        description="Annual fund expense ratio as decimal (e.g., 0.002 = 0.20%, 0.01 = 1%). Common values: Index funds 0.03-0.20%, Active funds 0.50-1.50%"
+        description="Annual fund expense ratio as decimal (e.g., 0.002 = 0.20%, 0.01 = 1%). Common values: Index funds 0.03-0.20%, Active funds 0.50-1.50%",
     )
 
+    # ── Decimal coercion validators ────────────────────────────────────────
+    @field_validator("balance", "cost_basis", "annual_contribution", "employer_match_limit", mode="before")
+    @classmethod
+    def _coerce_to_decimal(cls, v: object) -> Decimal:
+        """Accept float/int/str at input; coerce to Decimal via str() conversion."""
+        return _coerce_decimal(v)  # type: ignore[arg-type]
+
+    # ── Domain validators ──────────────────────────────────────────────────
+    @field_validator("balance")
+    @classmethod
+    def validate_balance(cls, v: Decimal) -> Decimal:
+        """Validate balance is non-negative."""
+        if v < _DECIMAL_ZERO:
+            raise ValueError(f"Account balance must be non-negative (>= 0). Received: ${v:,.2f}")
+        return v
+
+    @field_validator("name")
+    @classmethod
+    def validate_name_not_empty(cls, v: str) -> str:
+        """Validate name is not empty."""
+        if not v.strip():
+            raise ValueError("Account name must not be empty.")
+        return v
+
+    @field_validator("annual_contribution")
+    @classmethod
+    def validate_annual_contribution(cls, v: Decimal, info) -> Decimal:
+        """Validate annual contribution is non-negative."""
+        if v < _DECIMAL_ZERO:
+            raise ValueError(f"Annual contribution must be non-negative. Received: {v}")
+        # Note: We don't enforce IRS limits here because:
+        # - Backdoor Roth conversions can exceed normal Roth IRA limits
+        # - Mega backdoor Roth (after-tax 401k) can add ~$46k more
+        # - Users may be modeling future contribution strategies
+        # - The simulation will work correctly regardless of amounts
+        return v
+
+    @field_validator("cost_basis")
+    @classmethod
+    def validate_cost_basis(cls, v: Decimal, info) -> Decimal:
+        """Validate cost basis is non-negative and doesn't exceed balance."""
+        if v < _DECIMAL_ZERO:
+            raise ValueError(f"Cost basis must be non-negative (>= 0). Received: ${v:,.2f}")
+
+        balance = info.data.get("balance", _DECIMAL_ZERO)
+        if v > balance:
+            raise ValueError(f"Cost basis (${v:,.2f}) cannot exceed account balance (${balance:,.2f})")
+        return v
+
+    # ── Computed fields ────────────────────────────────────────────────────
     @computed_field
     @property
     def tax_treatment(self) -> TaxTreatment:
@@ -132,70 +196,25 @@ class Account(BaseModel):
 
     @computed_field
     @property
-    def unrealized_gains(self) -> float:
+    def unrealized_gains(self) -> Decimal:
         """Unrealized gains for taxable accounts."""
         if self.account_type == AccountType.TAXABLE_BROKERAGE:
-            return max(0, self.balance - self.cost_basis)
-        return 0
+            return max(_DECIMAL_ZERO, self.balance - self.cost_basis)
+        return _DECIMAL_ZERO
 
     @computed_field
     @property
     def annual_expense_cost(self) -> float:
-        """Calculate annual fee cost based on current balance."""
-        return self.balance * self.expense_ratio
+        """Calculate annual fee cost based on current balance.
 
-    def calculate_employer_match(self) -> float:
+        expense_ratio is a dimensionless rate (float); cast balance to float
+        for this mixed-type multiplication. The result is informational only.
+        """
+        return float(self.balance) * self.expense_ratio
+
+    def calculate_employer_match(self) -> Decimal:
         """Calculate employer match based on contribution."""
         if self.employer_match_percent <= 0:
-            return 0
-        match = self.annual_contribution * self.employer_match_percent
+            return _DECIMAL_ZERO
+        match = self.annual_contribution * Decimal(str(self.employer_match_percent))
         return min(match, self.employer_match_limit)
-
-    @field_validator("balance")
-    @classmethod
-    def validate_balance(cls, v: float) -> float:
-        """Validate balance is non-negative."""
-        if v < 0:
-            raise ValueError(
-                f"Account balance must be non-negative (>= 0). Received: ${v:,.2f}"
-            )
-        return v
-
-    @field_validator("name")
-    @classmethod
-    def validate_name_not_empty(cls, v: str) -> str:
-        """Validate name is not empty."""
-        if not v.strip():
-            raise ValueError("Account name must not be empty.")
-        return v
-
-    @field_validator("annual_contribution")
-    @classmethod
-    def validate_annual_contribution(cls, v: float, info) -> float:
-        """Validate annual contribution is non-negative."""
-        if v < 0:
-            raise ValueError(
-                f"Annual contribution must be non-negative. Received: {v}"
-            )
-        # Note: We don't enforce IRS limits here because:
-        # - Backdoor Roth conversions can exceed normal Roth IRA limits
-        # - Mega backdoor Roth (after-tax 401k) can add ~$46k more
-        # - Users may be modeling future contribution strategies
-        # - The simulation will work correctly regardless of amounts
-        return v
-
-    @field_validator("cost_basis")
-    @classmethod
-    def validate_cost_basis(cls, v: float, info) -> float:
-        """Validate cost basis is non-negative and doesn't exceed balance."""
-        if v < 0:
-            raise ValueError(
-                f"Cost basis must be non-negative (>= 0). Received: ${v:,.2f}"
-            )
-
-        balance = info.data.get("balance", 0)
-        if v > balance:
-            raise ValueError(
-                f"Cost basis (${v:,.2f}) cannot exceed account balance (${balance:,.2f})"
-            )
-        return v

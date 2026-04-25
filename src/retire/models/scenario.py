@@ -1,10 +1,21 @@
 """Scenario model - the main configuration for a retirement simulation."""
 
 from datetime import datetime
+from decimal import Decimal
 from enum import Enum
-from typing import Optional
+from typing import Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+_DECIMAL_ZERO = Decimal("0")
+_D = Decimal  # shorthand for inline literals
+
+
+def _coerce_decimal(v: object) -> Decimal:
+    """Coerce float/int/str to Decimal via str() to avoid float artefacts."""
+    if isinstance(v, Decimal):
+        return v
+    return Decimal(str(v))  # type: ignore[arg-type]
 
 from retire.models.person import Person
 from retire.models.account import Account
@@ -103,7 +114,7 @@ class Scenario(BaseModel):
     # Accounts
     accounts: list[Account] = Field(default_factory=list)
 
-    # Return assumptions
+    # Return assumptions — rates stay float (used directly in NumPy vectorised math)
     return_model: ReturnModel = ReturnModel.MONTE_CARLO
     expected_return: float = Field(default=0.07)
     return_std_dev: float = Field(default=0.15, ge=0, le=0.5)
@@ -112,16 +123,17 @@ class Scenario(BaseModel):
     # Withdrawal configuration
     withdrawal_strategy: WithdrawalStrategy = WithdrawalStrategy.FIXED_PERCENTAGE
     withdrawal_rate: float = Field(default=0.04)
-    annual_expenses: float = Field(default=80000, ge=0)  # In today's dollars
+    # Dollar amounts use Decimal; accept float/int/str at input via coercion validator.
+    annual_expenses: Decimal = Field(default=Decimal("80000"))  # In today's dollars
 
     # Target income settings (optional goals)
-    target_monthly_income: Optional[float] = Field(
+    target_monthly_income: Optional[Decimal] = Field(
         default=None,
-        description="Target monthly retirement income in today's dollars"
+        description="Target monthly retirement income in today's dollars",
     )
-    target_annual_income: Optional[float] = Field(
+    target_annual_income: Optional[Decimal] = Field(
         default=None,
-        description="Target annual retirement income in today's dollars"
+        description="Target annual retirement income in today's dollars",
     )
 
     # Tax settings
@@ -130,7 +142,7 @@ class Scenario(BaseModel):
 
     # Roth conversion strategy
     roth_conversion_strategy: bool = False
-    roth_conversion_limit: float = Field(default=50000, ge=0)  # Annual limit
+    roth_conversion_limit: Decimal = Field(default=Decimal("50000"))  # Annual limit
     roth_conversion_start_age: Optional[int] = Field(
         default=None,
         description="Age to start Roth conversions. If None, uses retirement age."
@@ -217,7 +229,33 @@ class Scenario(BaseModel):
     _balance_cache: dict = {}
     _cache_lock: object = None  # Will be initialized in model_post_init
 
-    model_config = ConfigDict(validate_assignment=True)
+    model_config = ConfigDict(validate_assignment=True, arbitrary_types_allowed=True)
+
+    # ── Decimal coercion validators ──────────────────────────────────────
+    @field_validator(
+        "annual_expenses",
+        "roth_conversion_limit",
+        mode="before",
+    )
+    @classmethod
+    def _coerce_dollar_fields(cls, v: object) -> Decimal:
+        """Accept float/int/str; coerce to Decimal."""
+        return _coerce_decimal(v)
+
+    @field_validator("annual_expenses", "roth_conversion_limit")
+    @classmethod
+    def _validate_nonneg_dollar(cls, v: Decimal) -> Decimal:
+        if v < _DECIMAL_ZERO:
+            raise ValueError(f"Value must be non-negative (>= 0). Received: {v}")
+        return v
+
+    @field_validator("target_monthly_income", "target_annual_income", mode="before")
+    @classmethod
+    def _coerce_optional_dollar_fields(cls, v: object) -> Optional[Decimal]:
+        """Accept None or numeric; coerce numeric to Decimal."""
+        if v is None:
+            return None
+        return _coerce_decimal(v)
 
     def model_post_init(self, __context) -> None:
         """Initialize cache and lock after model creation."""
@@ -306,15 +344,19 @@ class Scenario(BaseModel):
 
     @property
     def weighted_expense_ratio(self) -> float:
-        """Portfolio-weighted average expense ratio (cached)."""
+        """Portfolio-weighted average expense ratio (cached).
+
+        expense_ratio is a dimensionless rate (float); cast Decimal balance to
+        float for this mixed-type multiplication so we don't hit TypeError.
+        """
         cache_key = "expense_ratio"
         if cache_key not in self._balance_cache:
-            total = self.total_balance
+            total = float(self.total_balance)
             if total <= 0:
                 self._balance_cache[cache_key] = 0.0
             else:
                 weighted_sum = sum(
-                    a.balance * getattr(a, 'expense_ratio', 0.0)
+                    float(a.balance) * getattr(a, "expense_ratio", 0.0)
                     for a in self.accounts
                 )
                 self._balance_cache[cache_key] = weighted_sum / total
