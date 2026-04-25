@@ -17,7 +17,7 @@ Institutional Enhancements:
 import logging
 from abc import ABC, abstractmethod
 from enum import Enum
-from typing import Protocol, TypedDict, Optional
+from typing import TypedDict, Optional
 
 import numpy as np
 from numpy.typing import NDArray
@@ -889,8 +889,11 @@ class WithdrawalOptimizer:
             return result
 
         # 3. Additional pre-tax (fill low brackets)
-        # Include SS income + RMD in bracket space calculation
-        total_ordinary = result["pretax"] + ss_income
+        # Include only the taxable portion of SS (max 85%) in bracket-space
+        # calculation; adding 100% of SS overstates ordinary income and
+        # incorrectly shrinks the available bracket room.
+        ss_taxable = tax_engine.calculate_ss_taxation(ss_income, result["pretax"], year_offset)
+        total_ordinary = result["pretax"] + ss_taxable
         bracket_space = tax_engine.get_bracket_space(
             total_ordinary,
             year_offset,
