@@ -35,11 +35,15 @@ dependencies = [
 dev = [
     "pytest>=7.4,<9",              # Bound to pytest 7.x/8.x
     "pytest-asyncio>=0.23,<2",     # Pre-1.0; bound to 0.x
-    "httpx>=0.26,<1",              # Pre-1.0; bound to 0.x
+    "pytest-cov>=5.0",             # Coverage reporting
+    "pytest-xdist>=3.5",           # Parallel test execution
+    "pytest-mock>=3.12",           # Mock fixtures
+    "hypothesis>=6.100",           # Property-based testing
+    "httpx>=0.26,<1",              # Pre-1.0; bound to 0.x (also used by ai extra)
     "aiosqlite>=0.19,<1",          # SQLite async driver for tests
 ]
 ai = [
-    "httpx>=0.26,<1",              # Pre-1.0; bound to 0.x
+    # httpx provided by [dev]; install retire[dev,ai] to get it
     "pypdf>=4.0,<7",               # Bound to pypdf 4.x
 ]
 audit = [
