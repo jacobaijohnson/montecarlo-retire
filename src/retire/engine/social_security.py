@@ -10,7 +10,10 @@ This module calculates Social Security retirement benefits including:
 
 import logging
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Optional
+
+from pydantic import BaseModel
 
 import numpy as np
 from numpy.typing import NDArray
@@ -104,6 +107,77 @@ SS_WAGE_BASE_HISTORY: dict[int, float] = {
     2015: 118500, 2016: 118500, 2017: 127200, 2018: 128400, 2019: 132900, 2020: 137700,
     2021: 142800, 2022: 147000, 2023: 160200, 2024: 168600, 2025: 176100,
 }
+
+
+# WEP maximum monthly reduction by year (source: SSA WEP guarantee).
+# Equals roughly 50% of the first PIA bend point for that year.
+# Update this dict each October when SSA announces new bend points.
+WEP_MAX_REDUCTION_BY_YEAR: dict[int, Decimal] = {
+    2023: Decimal("557"),
+    2024: Decimal("574"),
+    2025: Decimal("587"),
+}
+
+
+class WEPParams(BaseModel):
+    """Parameters for the Windfall Elimination Provision."""
+
+    non_covered_pension_monthly: float
+    years_of_substantial_earnings: int = 30
+
+
+# WEP first-bend-point replacement factor by years of substantial earnings.
+# Linear: 0.40 at 20 YoS, +0.05 per additional year, 0.90 at 30+ YoS.
+_WEP_FACTOR_BY_YOS: dict[int, float] = {yos: 0.40 + (yos - 20) * 0.05 for yos in range(20, 30)}
+
+
+def apply_wep(
+    pia: float,
+    params: WEPParams,
+    aime: float = 0.0,
+    bend_1: float = 0.0,
+    year: int = 2025,
+) -> float:
+    """Apply Windfall Elimination Provision reduction to *pia*.
+
+    Args:
+        pia: Primary Insurance Amount before WEP.
+        params: WEPParams with pension amount and years of substantial earnings.
+        aime: AIME used to compute *pia* (provides precise reduction calculation).
+        bend_1: First PIA bend point for *year* (needed for precise reduction).
+        year: Benefit year, used to look up WEP maximum reduction.
+
+    Returns:
+        WEP-adjusted PIA (≥ 0).
+    """
+    yos = params.years_of_substantial_earnings
+    if yos >= 30:
+        return pia
+
+    # Clamp to the defined range
+    yos_clamped = max(20, min(29, yos))
+    wep_factor = _WEP_FACTOR_BY_YOS[yos_clamped]
+
+    # Uncapped WEP reduction = (0.90 - wep_factor) × AIME_below_first_bend
+    if aime > 0 and bend_1 > 0:
+        first_segment = min(aime, bend_1)
+        uncapped_reduction = (0.90 - wep_factor) * first_segment
+    else:
+        # Fallback: estimate from PIA (assumes all earnings below bend_1)
+        uncapped_reduction = (0.90 - wep_factor) / 0.90 * pia
+
+    # Cap 1: 50% of the non-covered pension monthly amount
+    half_pension = float(params.non_covered_pension_monthly) / 2.0
+
+    # Cap 2: statutory WEP maximum from WEP_MAX_REDUCTION_BY_YEAR
+    max_year_in_table = max(WEP_MAX_REDUCTION_BY_YEAR.keys())
+    wep_max_year = min(year, max_year_in_table)
+    wep_statutory_max = float(
+        WEP_MAX_REDUCTION_BY_YEAR.get(wep_max_year, WEP_MAX_REDUCTION_BY_YEAR[max_year_in_table])
+    )
+
+    capped_reduction = min(uncapped_reduction, half_pension, wep_statutory_max)
+    return max(0.0, pia - capped_reduction)
 
 
 def _awi_trailing_growth_rate() -> float:
@@ -344,6 +418,7 @@ class SocialSecurityCalculator:
         self,
         aime: float,
         reference_year: int = 2024,
+        wep_params: Optional["WEPParams"] = None,
     ) -> float:
         """
         Calculate Primary Insurance Amount using bend point formula.
@@ -355,9 +430,10 @@ class SocialSecurityCalculator:
         Args:
             aime: Average Indexed Monthly Earnings
             reference_year: Year for bend point values
+            wep_params: Optional WEP parameters; if provided, applies WEP reduction.
 
         Returns:
-            PIA (monthly benefit at Full Retirement Age)
+            PIA (monthly benefit at Full Retirement Age), WEP-adjusted if applicable
         """
         bend_1, bend_2 = get_bend_points(reference_year, cola=self.bend_point_cola)
 
@@ -375,6 +451,9 @@ class SocialSecurityCalculator:
                 + (bend_2 - bend_1) * REPLACEMENT_RATE_2
                 + (aime - bend_2) * REPLACEMENT_RATE_3
             )
+
+        if wep_params is not None:
+            pia = apply_wep(pia, wep_params, aime=aime, bend_1=bend_1, year=reference_year)
 
         return pia
 
