@@ -1,7 +1,5 @@
 """Unit tests for DB URL credential redaction."""
 
-import pytest
-
 from retire.db.engine import redact_db_url
 
 
