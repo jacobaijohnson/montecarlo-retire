@@ -61,12 +61,27 @@ logger = logging.getLogger(__name__)
 
 
 # Historical AWI values (source: SSA.gov/oact/cola/AWI.html)
+# Extended with full SSA published history from 1951 onwards.
 AWI_HISTORY = {
-    2020: 55628.60,
-    2021: 60575.07,
-    2022: 63795.13,
+    1951: 2799.16, 1952: 2973.32, 1953: 3139.44, 1954: 3155.64,
+    1955: 3301.44, 1956: 3532.36, 1957: 3641.72, 1958: 3673.80,
+    1959: 3855.80, 1960: 4007.12, 1961: 4086.76, 1962: 4291.40,
+    1963: 4396.64, 1964: 4576.32, 1965: 4658.72, 1966: 4938.36,
+    1967: 5213.44, 1968: 5571.76, 1969: 5893.76, 1970: 6186.24,
+    1971: 6497.08, 1972: 7133.80, 1973: 7580.16, 1974: 8030.76,
+    1975: 8630.92, 1976: 9226.48, 1977: 9779.44, 1978: 10556.03,
+    1979: 11479.46, 1980: 12513.46, 1981: 13773.10, 1982: 14531.34,
+    1983: 15239.24, 1984: 16135.07, 1985: 16822.51, 1986: 17321.82,
+    1987: 18426.51, 1988: 19334.04, 1989: 20099.55, 1990: 21027.98,
+    1991: 21811.60, 1992: 22935.42, 1993: 23132.67, 1994: 23753.53,
+    1995: 24705.66, 1996: 25913.90, 1997: 27426.00, 1998: 28861.44,
+    1999: 30469.84, 2000: 32154.82, 2001: 32921.92, 2002: 33252.09,
+    2003: 34064.95, 2004: 35648.55, 2005: 36952.94, 2006: 38651.41,
+    2007: 40405.48, 2008: 41334.97, 2009: 40711.61, 2010: 41673.83,
+    2011: 42979.61, 2012: 44321.67, 2013: 44888.16, 2014: 46481.52,
+    2015: 48098.63, 2016: 48642.15, 2017: 50321.89, 2018: 52145.80,
+    2019: 54099.99, 2020: 55628.60, 2021: 60575.07, 2022: 63795.13,
     2023: 66621.80,
-    # Future years: projected at ~3.5% annual growth
 }
 AWI_2023 = AWI_HISTORY[2023]  # Keep backward compatibility
 
@@ -96,6 +111,18 @@ def _awi_trailing_growth_rate() -> float:
     max_year = max(AWI_HISTORY.keys())
     base_year = max_year - 10
     return (AWI_HISTORY[max_year] / AWI_HISTORY[base_year]) ** (1 / 10) - 1
+
+
+def _get_awi(year: int) -> float:
+    """Return SSA AWI for *year*, projecting if beyond published data."""
+    if year in AWI_HISTORY:
+        return AWI_HISTORY[year]
+    min_year = min(AWI_HISTORY.keys())
+    max_year = max(AWI_HISTORY.keys())
+    rate = _awi_trailing_growth_rate()
+    if year < min_year:
+        return AWI_HISTORY[min_year] / ((1 + rate) ** (min_year - year))
+    return AWI_HISTORY[max_year] * (1 + rate) ** (year - max_year)
 
 
 def _get_ss_wage_base(year: int) -> float:
@@ -289,11 +316,12 @@ class SocialSecurityCalculator:
             # A) Cap at the correct per-year SS taxable wage base.
             capped = min(record.earnings, _get_ss_wage_base(record.year))
 
-            # NOTE: Using general wage_growth_rate as proxy for SSA's Average Wage Index.
-            # AWI can differ from general wage growth by 0.5-1.5% annually.
-            # For more accurate PIA, load historical AWI from SSA data.
-            years_to_index = reference_year - record.year
-            index_factor = (1 + self.wage_growth_rate) ** years_to_index
+            # B) Index using SSA AWI history (AWI[reference_year] / AWI[earnings_year]).
+            # Earnings at or after the reference year are not indexed (factor = 1.0).
+            if record.year >= reference_year:
+                index_factor = 1.0
+            else:
+                index_factor = _get_awi(reference_year) / _get_awi(record.year)
             indexed = capped * index_factor
 
             indexed_earnings.append(indexed)
