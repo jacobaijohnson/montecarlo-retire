@@ -15,9 +15,6 @@ from typing import Optional
 
 from pydantic import BaseModel
 
-import numpy as np
-from numpy.typing import NDArray
-
 # Import constants
 import sys
 from pathlib import Path
