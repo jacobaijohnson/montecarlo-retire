@@ -298,17 +298,11 @@ class LedgerTransaction:
         if not self.entries:
             raise ValueError("Cannot commit empty ledger transaction")
 
-        import uuid
-        transaction_id = str(uuid.uuid4())
-
-        # Note: Actual ledger entry table would be needed in production
-        # This is the structure for the commit
-        logger.info(
-            f"Committing ledger transaction {transaction_id} with {len(self.entries)} entries"
+        raise NotImplementedError(
+            "Ledger persistence not implemented; tracked under #TODO. "
+            "commit() returns the transaction id but does not persist entries "
+            "— use scenario.update_balances() for now."
         )
-
-        self._committed = True
-        return transaction_id
 
 
 # Factory function for creating transaction manager
