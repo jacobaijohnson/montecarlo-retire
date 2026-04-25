@@ -94,7 +94,21 @@ class UserORM(Base):
     """Database model for users."""
 
     __tablename__ = "users"
-    __table_args__ = (Index("ix_users_created_at", "created_at"),)
+    # ix_users_created_at: general pagination index.
+    # uq_users_owner_role (Postgres only): partial unique index so only one row
+    # may have role='owner'. SQLite does not support filtered indexes via
+    # SQLAlchemy's postgresql_where, so for SQLite test mode the application
+    # enforces uniqueness in seed.py / setup_create_admin.
+    # TODO(P2.3+P1.2): promote to an Alembic migration once P1.2 lands.
+    __table_args__ = (
+        Index("ix_users_created_at", "created_at"),
+        Index(
+            "uq_users_owner_role",
+            "role",
+            unique=True,
+            postgresql_where="role = 'owner'",
+        ),
+    )
 
     id: str = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     email: str = Column(String(255), unique=True, nullable=False, index=True)

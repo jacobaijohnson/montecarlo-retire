@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings, AuthMode
@@ -345,9 +346,16 @@ async def setup_create_admin(
     )
 
     db.add(user_orm)
-    await db.flush()
-    await db.refresh(user_orm)
-    await db.commit()
+    try:
+        await db.flush()
+        await db.refresh(user_orm)
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An owner account already exists (concurrent setup race).",
+        )
 
     logger.info(
         "[setup] Created admin account via setup wizard: %s (id=%s)",
