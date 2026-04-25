@@ -253,7 +253,11 @@ class LedgerTransaction:
         Validate that debits equal credits (fundamental accounting equation).
 
         Uses Decimal arithmetic for exact comparison to avoid floating-point errors.
+        An empty transaction (no entries) is never considered balanced.
         """
+        if not self.entries:
+            return False
+
         total_debits = sum(
             (e['amount'] for e in self.entries if e['entry_type'] == 'debit'),
             start=Decimal('0')
