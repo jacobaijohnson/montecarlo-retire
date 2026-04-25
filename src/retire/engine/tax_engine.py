@@ -516,6 +516,7 @@ class TaxEngine:
         ss_income: float,
         other_income: float,
         year_offset: int = 0,
+        tax_exempt_interest: float = 0.0,
     ) -> float:
         """
         Calculate how much Social Security is taxable.
@@ -523,18 +524,27 @@ class TaxEngine:
         Uses provisional income formula:
         Provisional = AGI + tax-exempt interest + 50% of SS
 
+        *other_income* represents AGI excluding SS benefits (e.g. wages,
+        pension, taxable interest, dividends, capital gains, RMDs).
+        *tax_exempt_interest* is typically tax-exempt municipal bond interest,
+        which the IRS requires to be added back for this calculation even
+        though it is excluded from AGI.
+
         Args:
-            ss_income: Total Social Security benefits
-            other_income: Other taxable income (before SS)
-            year_offset: Years from base year
+            ss_income: Total Social Security benefits received.
+            other_income: AGI excluding SS (wages, pensions, RMDs, etc.).
+            year_offset: Years from base year for threshold inflation.
+            tax_exempt_interest: Tax-exempt interest income (muni bonds, etc.)
+                that must be included in the provisional income calculation
+                even though it is excluded from regular AGI. Default 0.
 
         Returns:
             Taxable portion of Social Security
         """
         inflation_factor = (1 + self.inflation_rate) ** year_offset
 
-        # Provisional income
-        provisional = other_income + 0.5 * ss_income
+        # Provisional income per IRC §86(b)(1)
+        provisional = other_income + tax_exempt_interest + 0.5 * ss_income
 
         threshold_1 = self.ss_tax_threshold_1 * inflation_factor
         threshold_2 = self.ss_tax_threshold_2 * inflation_factor
@@ -558,6 +568,7 @@ class TaxEngine:
         ss_income: NDArray[np.float64],
         other_income: NDArray[np.float64],
         year_offset: int = 0,
+        tax_exempt_interest: NDArray[np.float64] | float = 0.0,
     ) -> NDArray[np.float64]:
         """
         Vectorized Social Security taxation calculation.
@@ -566,16 +577,18 @@ class TaxEngine:
 
         Args:
             ss_income: Array of SS benefits (n_simulations,)
-            other_income: Array of other taxable income (n_simulations,)
+            other_income: Array of other taxable income / AGI excl. SS (n_simulations,)
             year_offset: Years from base year for inflation
+            tax_exempt_interest: Tax-exempt interest income to include in
+                provisional income (scalar or array). Default 0.
 
         Returns:
             Array of taxable SS portions (n_simulations,)
         """
         inflation_factor = (1 + self.inflation_rate) ** year_offset
 
-        # Provisional income = other income + 50% of SS
-        provisional = other_income + 0.5 * ss_income
+        # Provisional income per IRC §86(b)(1)
+        provisional = other_income + tax_exempt_interest + 0.5 * ss_income
 
         threshold_1 = self.ss_tax_threshold_1 * inflation_factor
         threshold_2 = self.ss_tax_threshold_2 * inflation_factor
