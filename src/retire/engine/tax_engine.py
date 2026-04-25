@@ -8,14 +8,8 @@ from numpy.typing import NDArray
 from retire.exceptions import InvalidFilingStatusError, InvalidStateError
 from retire.models.tax import TaxBracket
 
-# Import constants for default inflation rate
-try:
-    from retire.utils.constants_bridge import DEFAULT_INFLATION_RATE
-except ImportError:
-    try:
-        from utils.constants import DEFAULT_INFLATION_RATE
-    except ImportError:
-        DEFAULT_INFLATION_RATE = 0.03
+# utils.constants and utils.constants_bridge don't exist; inline the fallback.
+DEFAULT_INFLATION_RATE = 0.03
 
 
 # IMPORTANT: Tax brackets are year-specific. When adding new years, update

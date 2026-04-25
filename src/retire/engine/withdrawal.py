@@ -22,13 +22,8 @@ from typing import Protocol, TypedDict, Optional
 import numpy as np
 from numpy.typing import NDArray
 
-try:
-    from retire.utils.constants_bridge import DEFAULT_INFLATION_RATE
-except ImportError:
-    try:
-        from utils.constants import DEFAULT_INFLATION_RATE
-    except ImportError:
-        DEFAULT_INFLATION_RATE = 0.03
+# utils.constants and utils.constants_bridge don't exist; inline the fallback.
+DEFAULT_INFLATION_RATE = 0.03
 
 
 # CAPE-based withdrawal rate adjustment (Kitces research)
