@@ -180,6 +180,31 @@ def apply_wep(
     return max(0.0, pia - capped_reduction)
 
 
+class GPOParams(BaseModel):
+    """Parameters for the Government Pension Offset."""
+
+    government_pension_monthly: float
+
+
+def apply_gpo(
+    spousal_or_survivor_benefit: float,
+    params: GPOParams,
+) -> float:
+    """Apply Government Pension Offset to a spousal or survivor benefit.
+
+    Reduction = 2/3 of the government pension monthly amount.
+
+    Args:
+        spousal_or_survivor_benefit: Gross spousal/survivor benefit before GPO.
+        params: GPOParams with government_pension_monthly.
+
+    Returns:
+        GPO-adjusted benefit (≥ 0).
+    """
+    reduction = (2 / 3) * float(params.government_pension_monthly)
+    return max(0.0, spousal_or_survivor_benefit - reduction)
+
+
 def _awi_trailing_growth_rate() -> float:
     """Return the trailing 10-year geometric mean AWI growth rate."""
     max_year = max(AWI_HISTORY.keys())
@@ -594,6 +619,7 @@ class SocialSecurityCalculator:
         higher_earner_pia: float,
         lower_earner_pia: float,
         claiming_age: int,
+        gpo_params: Optional["GPOParams"] = None,
     ) -> float:
         """
         Calculate spousal benefit.
@@ -604,6 +630,7 @@ class SocialSecurityCalculator:
             higher_earner_pia: PIA of higher-earning spouse
             lower_earner_pia: PIA of lower-earning spouse
             claiming_age: Age when claiming
+            gpo_params: Optional GPO parameters; if provided, applies GPO reduction.
 
         Returns:
             Monthly spousal benefit
@@ -631,7 +658,12 @@ class SocialSecurityCalculator:
         else:
             spousal_benefit = spousal_max
 
-        return max(own_benefit, spousal_benefit)
+        result = max(own_benefit, spousal_benefit)
+
+        if gpo_params is not None:
+            result = apply_gpo(result, gpo_params)
+
+        return result
 
     def calculate_survivor_benefit(
         self,
