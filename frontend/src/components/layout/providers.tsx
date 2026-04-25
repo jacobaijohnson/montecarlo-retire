@@ -1,15 +1,13 @@
 "use client";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Toaster } from "sonner";
+import { queryClient } from "@/lib/query-client";
 import { useAuthStore } from "@/lib/store/auth-store";
 
 /**
  * AuthInitializer checks for an existing Better Auth session on mount.
- *
- * Better Auth uses secure httpOnly cookies for session management,
- * so we call fetchUser() which internally calls authClient.getSession()
- * to check if the user has an active session. No localStorage needed.
  */
 function AuthInitializer({ children }: { children: React.ReactNode }) {
   const fetchUser = useAuthStore((s) => s.fetchUser);
@@ -35,22 +33,10 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 60 * 1000,
-            retry: 1,
-            refetchOnWindowFocus: false,
-          },
-        },
-      })
-  );
-
   return (
     <QueryClientProvider client={queryClient}>
       <AuthInitializer>{children}</AuthInitializer>
+      <Toaster richColors position="bottom-right" />
     </QueryClientProvider>
   );
 }

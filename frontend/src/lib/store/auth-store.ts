@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { queryClient } from "@/lib/query-client";
 
 /**
  * Auth store with Demo Mode support.
@@ -144,6 +145,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     } catch {
       // Ignore logout errors
     }
+    // Purge all per-user React Query cache so stale data is never shown
+    // to the next user who logs in on the same browser session.
+    queryClient.clear();
     set({ user: null, isAuthenticated: false });
   },
 
