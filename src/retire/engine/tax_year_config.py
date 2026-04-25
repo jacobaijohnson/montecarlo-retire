@@ -725,10 +725,65 @@ TAX_YEAR_CONFIGS: dict[int, TaxYearConfig] = {
     2026: TAX_YEAR_2026,
 }
 
-SS_WAGE_BASE = {2024: 168_600, 2025: 176_100}
+# Historical SS OASDI wage bases (SSA-published).
+# If P3.2 lands first and adds its own SS_WAGE_BASE_HISTORY, deduplicate at merge.
+# TODO(merge): Consolidate with any P3.2 SS wage base history into a single source.
+SS_WAGE_BASE = {
+    2020: 137_700,
+    2021: 142_800,
+    2022: 147_000,
+    2023: 160_200,
+    2024: 168_600,
+    2025: 176_100,
+}
+
+# SSA adjusts the OASDI wage base by the Average Wage Index (AWI), not CPI.
+# Historical AWI growth has averaged ~3.5%/yr vs CPI ~2.5%/yr.
+AWI_GROWTH_RATE = 0.0350
 
 # Default to current year (2026) for new calculations
 DEFAULT_TAX_YEAR = 2026
+
+
+def get_ss_wage_base(year: int) -> float:
+    """Get the Social Security OASDI wage base for a given year.
+
+    Returns the SSA-published value for known years.  For future years beyond
+    the table, projects from the latest known entry using the Average Wage
+    Index (AWI) growth rate (~3.5%/yr) rather than CPI, matching SSA practice.
+
+    Args:
+        year: Calendar year
+
+    Returns:
+        OASDI wage base for that year.
+    """
+    if year in SS_WAGE_BASE:
+        return SS_WAGE_BASE[year]
+    min_year = min(SS_WAGE_BASE.keys())
+    if year < min_year:
+        return SS_WAGE_BASE[min_year]
+    latest_year = max(SS_WAGE_BASE.keys())
+    years_ahead = year - latest_year
+    return SS_WAGE_BASE[latest_year] * (1 + AWI_GROWTH_RATE) ** years_ahead
+
+
+def get_standard_deduction(filing_status: str, year: int | None = None) -> float:
+    """Get the standard deduction for a given filing status and tax year.
+
+    Args:
+        filing_status: "single", "married_filing_jointly", or "head_of_household"
+        year: Tax year.  If None, uses DEFAULT_TAX_YEAR.
+
+    Returns:
+        Standard deduction amount for the specified year.
+    """
+    config = get_tax_year_config(year)
+    if filing_status == "married_filing_jointly":
+        return config.standard_deduction_mfj
+    elif filing_status == "head_of_household":
+        return config.standard_deduction_hoh
+    return config.standard_deduction_single
 
 
 def get_tax_year_config(year: int | None = None) -> TaxYearConfig:
