@@ -194,6 +194,13 @@ async def refresh_token(
     payload: RefreshTokenRequest,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
+    _: None = Depends(
+        rate_limit(
+            limit=10,
+            window_seconds=60,
+            error_message="Too many refresh attempts. Please wait before trying again.",
+        )
+    ),
 ) -> Token:
     """
     Rotate refresh tokens
@@ -305,15 +312,9 @@ async def setup_create_admin(
     body: SetupCreateAdmin,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-    _: None = Depends(
-        rate_limit(
-            limit=3,
-            window_seconds=60,
-            error_message="Too many setup attempts. Please wait.",
-        )
-    ),
-) -> dict:
+) -> Token:
     """
+    Rotate refresh tokens
     Create the initial admin account during first-boot setup.
 
     SECURITY: This endpoint only works when NO admin/owner user exists.
