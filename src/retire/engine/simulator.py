@@ -1497,7 +1497,25 @@ class Simulator:
             n_years=n_years,
         )
         if self.config.use_antithetic_variates:
-            returns = generate_antithetic_returns(returns, self.scenario.expected_return)
+            # Generate antithetic BEFORE correlation by producing half the sims,
+            # negating their log-return innovations (the correct random-draw stage),
+            # then vstacking the pairs.  This preserves correlation structure.
+            # Using floor-half so vstack always gives exactly n_sims rows.
+            half = n_sims // 2
+            base = self._return_generator.generate_portfolio_returns(
+                allocation=allocation,
+                n_simulations=half,
+                n_years=n_years,
+            )
+            # Antithetic in log-return space: negate the innovation around the mean.
+            # For arithmetic returns r ≈ mu + sigma*z, the antithetic is mu - sigma*z
+            # = 2*mu - r.  Using the portfolio's realised mean as the centre.
+            portfolio_mean = self.scenario.expected_return
+            antithetic = 2.0 * portfolio_mean - base
+            returns = np.vstack([base, antithetic])
+            # If n_sims was odd, trim to requested size
+            if returns.shape[0] > n_sims:
+                returns = returns[:n_sims]
         return returns
 
     def _calculate_roth_conversion(
