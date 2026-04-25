@@ -51,6 +51,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push Backend image
+        id: build-backend
         uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f  # v7.1.0
         with:
           context: .
@@ -64,6 +65,13 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Trivy scan Backend image
+        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
+        with:
+          image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend@${{ steps.build-backend.outputs.digest }}"
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
       - name: Extract metadata (tags, labels) for Frontend
         id: meta-frontend
         uses: docker/metadata-action@030e881283bb7a6894de51c315a6bfe6a94e05cf  # v6.0.0
@@ -75,6 +83,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push Frontend image
+        id: build-frontend
         uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f  # v7.1.0
         with:
           context: ./frontend
@@ -88,6 +97,13 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Trivy scan Frontend image
+        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
+        with:
+          image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend@${{ steps.build-frontend.outputs.digest }}"
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
       - name: Extract metadata (tags, labels) for LSIO (All-in-one)
         id: meta-lsio
         uses: docker/metadata-action@030e881283bb7a6894de51c315a6bfe6a94e05cf  # v6.0.0
@@ -99,6 +115,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push LSIO image
+        id: build-lsio
         uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f  # v7.1.0
         with:
           context: .
@@ -111,6 +128,13 @@ jobs:
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Trivy scan LSIO image
+        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
+        with:
+          image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build-lsio.outputs.digest }}"
+          severity: CRITICAL,HIGH
+          exit-code: '1'
 
   create-release:
     name: Create GitHub Release
