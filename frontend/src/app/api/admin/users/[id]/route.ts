@@ -10,7 +10,7 @@ import { getPool, requireAdmin } from "@/lib/db";
  * DELETE /api/admin/users/[id]
  *   Remove a user entirely
  *
- * Supports demo mode.
+ * Refs: Frontend review §Critical 1
  */
 
 export async function PATCH(
@@ -18,27 +18,16 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const body = await req.json();
-  const action = body.action as string;
 
-  // Demo mode — acknowledge all actions
-  if (process.env.DEMO_MODE === "true") {
-    return NextResponse.json({
-      success: true,
-      action,
-      userId: id,
-      role: body.role || undefined,
-      demo: true,
-    });
-  }
-
-  // Production — verify admin
+  // Verify admin on every request — no demo short-circuit
   try {
     await requireAdmin();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
+  const body = await req.json();
+  const action = body.action as string;
   const pool = getPool();
 
   switch (action) {
@@ -91,8 +80,6 @@ export async function PATCH(
       }
 
       try {
-        // Use Better Auth's admin API to set the user's password.
-        // This properly hashes with scrypt and updates the account table.
         const { auth } = await import("@/lib/auth");
         const { headers } = await import("next/headers");
         const result = await auth.api.setUserPassword({
@@ -107,10 +94,7 @@ export async function PATCH(
           );
         }
 
-        return NextResponse.json({
-          success: true,
-          action: "password_reset",
-        });
+        return NextResponse.json({ success: true, action: "password_reset" });
       } catch (err: unknown) {
         const message =
           err instanceof Error ? err.message : "Unknown error resetting password.";
@@ -119,10 +103,7 @@ export async function PATCH(
       }
     }
     default:
-      return NextResponse.json(
-        { error: "Unknown action" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   }
 }
 
@@ -132,11 +113,7 @@ export async function DELETE(
 ) {
   const { id } = await params;
 
-  if (process.env.DEMO_MODE === "true") {
-    return NextResponse.json({ deleted: true, userId: id, demo: true });
-  }
-
-  // Production — verify admin
+  // Verify admin on every request — no demo short-circuit
   try {
     await requireAdmin();
   } catch {

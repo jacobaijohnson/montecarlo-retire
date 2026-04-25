@@ -1,33 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 /**
- * GET /api/auth/demo-session
+ * /api/auth/demo-session has been removed.
  *
- * Returns the current demo session from the cookie.
- * Only active when DEMO_MODE=true.
+ * Demo authentication has been moved to the isolated /demo route subtree.
+ * See /api/demo/auth/session instead.
+ *
+ * Refs: Frontend review §Critical 1
  */
-export async function GET(req: NextRequest) {
-  if (process.env.DEMO_MODE !== "true") {
-    return NextResponse.json({ user: null }, { status: 404 });
-  }
-
-  const cookie = req.cookies.get("demo-session");
-  if (!cookie?.value) {
-    return NextResponse.json({ user: null });
-  }
-
-  try {
-    const user = JSON.parse(cookie.value);
-    return NextResponse.json({
-      user,
-      session: {
-        id: "demo-session-001",
-        userId: user.id,
-        token: "demo-token",
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-    });
-  } catch {
-    return NextResponse.json({ user: null });
-  }
+export async function GET() {
+  return NextResponse.json({ user: null }, { status: 410 });
 }
