@@ -332,6 +332,14 @@ class DocumentProcessor:
             if not safe_path.is_file():
                 raise FileNotFoundError(f"File not found: {file_path}")
 
+            # Fix G/F: verify PDF magic bytes before any further processing
+            with safe_path.open("rb") as _hdr:
+                header = _hdr.read(5)
+            if header != b"%PDF-":
+                raise ValueError(
+                    f"File does not appear to be a valid PDF (magic bytes check failed): {file_path}"
+                )
+
             # Fix E: use Path.is_relative_to() (Python 3.9+) instead of str.startswith
             allowed_dir = Path(tempfile.gettempdir()).resolve()
             if not safe_path.is_relative_to(allowed_dir):

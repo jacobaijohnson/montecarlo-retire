@@ -738,6 +738,13 @@ Parse numbers carefully, handling currency formatting and different formats."""
 
     async def extract_from_pdf(self, pdf_data: bytes, filename: str) -> ExtractedData:
         """Extract data from a PDF document."""
+        # Fix F/G: verify PDF magic bytes before processing
+        if pdf_data[:5] != b"%PDF-":
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded file does not appear to be a valid PDF (magic bytes check failed).",
+            )
+
         # For PDFs, we'll try to extract text first
         # In a real implementation, you'd use a PDF library like PyPDF2 or pdfplumber
         # For now, we'll use the vision model on the raw bytes if text extraction fails
