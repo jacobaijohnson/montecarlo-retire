@@ -4,9 +4,10 @@ import ipaddress
 import logging
 import time
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from retire.exceptions import OllamaError
 from retire.models.scenario import Scenario, WithdrawalStrategy
@@ -31,6 +32,39 @@ logger = logging.getLogger(__name__)
 
 # Configuration
 
+# --- SSRF protection: Ollama host validator (Fix B) ---
+
+_METADATA_HOSTNAMES = frozenset({
+    "metadata.google.internal",
+    "metadata",
+    "instance-data.ec2.internal",
+})
+_METADATA_IPS = frozenset({
+    "169.254.169.254",
+    "169.254.170.2",
+    "100.100.100.200",
+})
+
+
+def _validate_ollama_host(host: str) -> str:
+    """Validate an Ollama host URL — reject metadata/IMDS endpoints."""
+    parsed = urlparse(host if "://" in host else f"http://{host}")
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Ollama host must use http/https scheme: {host!r}")
+    hostname = parsed.hostname
+    if hostname is None:
+        raise ValueError(f"Ollama host missing hostname: {host!r}")
+    if hostname in _METADATA_HOSTNAMES:
+        raise ValueError(f"Ollama host {hostname!r} is reserved for cloud metadata")
+    try:
+        ip = ipaddress.ip_address(hostname)
+        if str(ip) in _METADATA_IPS:
+            raise ValueError(f"Ollama host {hostname!r} is a cloud metadata IP")
+    except ValueError as exc:
+        if "cloud metadata" in str(exc) or "reserved for cloud metadata" in str(exc):
+            raise
+    return host
+
 
 class OllamaConfig(BaseModel):
     """Configuration for Ollama AI integration."""
@@ -44,6 +78,11 @@ class OllamaConfig(BaseModel):
     temperature: float = Field(
         default=0.7, ge=0.0, le=2.0, description="Model temperature (creativity)"
     )
+
+    @field_validator("host")
+    @classmethod
+    def _check_host(cls, v: str) -> str:
+        return _validate_ollama_host(v)
 
 
 RECOMMENDED_MODELS: dict[str, str] = {

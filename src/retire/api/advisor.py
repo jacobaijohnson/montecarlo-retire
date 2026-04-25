@@ -5,16 +5,18 @@ import base64
 import logging
 import httpx
 import io
+import ipaddress
 import json
 import re
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.auth.dependencies import require_auth
@@ -28,6 +30,40 @@ from retire.models.scenario import Scenario
 router = APIRouter()
 
 
+# --- SSRF protection: Ollama host validator (Fix B) ---
+
+_METADATA_HOSTNAMES = frozenset({
+    "metadata.google.internal",
+    "metadata",
+    "instance-data.ec2.internal",
+})
+_METADATA_IPS = frozenset({
+    "169.254.169.254",
+    "169.254.170.2",
+    "100.100.100.200",
+})
+
+
+def _validate_ollama_host(host: str) -> str:
+    """Validate an Ollama host URL — reject metadata/IMDS endpoints."""
+    parsed = urlparse(host if "://" in host else f"http://{host}")
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Ollama host must use http/https scheme: {host!r}")
+    hostname = parsed.hostname
+    if hostname is None:
+        raise ValueError(f"Ollama host missing hostname: {host!r}")
+    if hostname in _METADATA_HOSTNAMES:
+        raise ValueError(f"Ollama host {hostname!r} is reserved for cloud metadata")
+    try:
+        ip = ipaddress.ip_address(hostname)
+        if str(ip) in _METADATA_IPS:
+            raise ValueError(f"Ollama host {hostname!r} is a cloud metadata IP")
+    except ValueError as exc:
+        if "cloud metadata" in str(exc) or "reserved for cloud metadata" in str(exc):
+            raise
+    return host
+
+
 # Configuration
 
 class AdvisorConfig(BaseModel):
@@ -38,6 +74,12 @@ class AdvisorConfig(BaseModel):
     vision_model: str = "llama3.2-vision"
     timeout: float = 120.0
     max_tokens: int = 4096
+
+    @model_validator(mode="after")
+    def _validate_host(self) -> "AdvisorConfig":
+        """Reject cloud-metadata SSRF targets (Fix B)."""
+        _validate_ollama_host(self.ollama_base_url)
+        return self
 
 
 # Default configuration (can be overridden via environment or settings)
