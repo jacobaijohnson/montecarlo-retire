@@ -82,6 +82,9 @@ class UserORM(Base):
     # Add indexes for frequently queried columns
     __table_args__ = (
         Index('ix_users_created_at', 'created_at'),
+        # UNIQUE on provider_id supports atomic upsert keyed by JWT sub claim.
+        # NOTE: A follow-up Alembic revision is needed to apply this constraint
+        # to existing databases (see TODO(P2.1) in dependencies.py).
     )
 
     id: str = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -92,7 +95,7 @@ class UserORM(Base):
     # Role and status
     role: str = Column(String(20), default="user", nullable=False)  # user, admin, owner
     provider: str = Column(String(20), default="local", nullable=False)  # local, better_auth
-    provider_id: Optional[str] = Column(String(255), nullable=True)  # External provider user ID
+    provider_id: Optional[str] = Column(String(255), unique=True, nullable=True, index=True)  # External provider user ID (UNIQUE for upsert keyed by JWT sub)
 
     is_active: bool = Column(Boolean, default=True, nullable=False)
     is_verified: bool = Column(Boolean, default=False, nullable=False)
