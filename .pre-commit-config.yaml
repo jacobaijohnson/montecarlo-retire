@@ -13,17 +13,26 @@ repos:
       - id: check-merge-conflict
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.3.0
+    rev: v0.9.0
     hooks:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]
       - id: ruff-format
 
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.13.0
+    hooks:
+      - id: mypy
+        args: [--ignore-missing-imports, --no-strict-optional]
+        additional_dependencies:
+          - pydantic>=2.0
+        exclude: ^(alembic/|tests/)
+
   - repo: https://github.com/PyCQA/bandit
     rev: 1.7.7
     hooks:
       - id: bandit
-        args: ["-c", "pyproject.toml", "-r", "src/"]
+        args: ["-c", "pyproject.toml", "-r", "src/", "root/etc/s6-overlay/scripts/", "scripts/"]
         additional_dependencies: ["bandit[toml]"]
 
   - repo: https://github.com/jendrikseipp/vulture
@@ -59,3 +68,11 @@ repos:
         entry: bash -c 'grep -rn --include="test_*.py" -E "^\s*assert\s+(True|False)\s*$" tests/ && exit 1 || exit 0' --
         language: system
         pass_filenames: false
+
+# NOTE: semgrep is intentionally omitted from pre-commit due to execution time.
+# Run it in CI only:
+#   - repo: https://github.com/returntocorp/semgrep
+#     rev: v1.50.0
+#     hooks:
+#       - id: semgrep
+#         args: ["--config", "auto"]
