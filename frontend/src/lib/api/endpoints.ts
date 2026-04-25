@@ -13,6 +13,11 @@ import type {
   HealthStatus,
 } from "@/types";
 
+// Short CRUD timeout — fail fast on network hiccups.
+const CRUD_TIMEOUT = 15000;
+// Long-running inference/simulation calls — no timeout limit.
+const LONG_TIMEOUT = 0;
+
 // ============================================================================
 // Auth — Now handled by Better Auth (see /api/auth/[...all]/route.ts)
 //
@@ -34,41 +39,61 @@ export const scenarios = {
   list: (sort?: string, order?: string) =>
     apiClient.get<ScenarioSummary[]>("/scenarios", {
       params: { sort, order },
+      timeout: CRUD_TIMEOUT,
     }),
 
   get: (id: string) =>
-    apiClient.get<ScenarioDetail>(`/scenarios/${id}`),
+    apiClient.get<ScenarioDetail>(`/scenarios/${id}`, {
+      timeout: CRUD_TIMEOUT,
+    }),
 
   create: (data: ScenarioCreate) =>
-    apiClient.post<ScenarioSummary>("/scenarios", data),
+    apiClient.post<ScenarioSummary>("/scenarios", data, {
+      timeout: CRUD_TIMEOUT,
+    }),
 
   update: (id: string, data: Partial<ScenarioCreate>) =>
-    apiClient.put<ScenarioSummary>(`/scenarios/${id}`, data),
+    apiClient.put<ScenarioSummary>(`/scenarios/${id}`, data, {
+      timeout: CRUD_TIMEOUT,
+    }),
 
   delete: (id: string) =>
-    apiClient.delete(`/scenarios/${id}`),
+    apiClient.delete(`/scenarios/${id}`, { timeout: CRUD_TIMEOUT }),
 
   clone: (id: string, name?: string) =>
-    apiClient.post<ScenarioSummary>(`/scenarios/${id}/clone`, { name }),
+    apiClient.post<ScenarioSummary>(
+      `/scenarios/${id}/clone`,
+      { name },
+      { timeout: CRUD_TIMEOUT }
+    ),
 
   quickUpdate: (id: string, data: Record<string, unknown>) =>
-    apiClient.patch(`/scenarios/${id}/quick-update`, data),
+    apiClient.patch(`/scenarios/${id}/quick-update`, data, {
+      timeout: CRUD_TIMEOUT,
+    }),
 };
 
 // ============================================================================
 // Simulations
 // ============================================================================
 export const simulations = {
+  /** Long-running simulation — no timeout. */
   run: (scenarioId: string, data?: SimulationRequest) =>
     apiClient.post<SimulationResult>(
       `/simulations/${scenarioId}/run`,
-      data || {}
+      data || {},
+      { timeout: LONG_TIMEOUT }
     ),
 
   latest: (scenarioId: string) =>
-    apiClient.get<SimulationResult>(`/simulations/${scenarioId}/latest`),
+    apiClient.get<SimulationResult>(`/simulations/${scenarioId}/latest`, {
+      timeout: CRUD_TIMEOUT,
+    }),
 
-  /** Server-Sent Events stream for real-time progress */
+  /**
+   * Server-Sent Events stream for real-time progress.
+   * EventSource has no axios timeout — stream completes when the server closes.
+   */
   runStream: (scenarioId: string): EventSource => {
     const baseUrl =
       process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -78,27 +103,43 @@ export const simulations = {
   },
 
   taxOptimization: (scenarioId: string) =>
-    apiClient.get(`/simulations/${scenarioId}/tax-optimization`),
-
-  sensitivityAnalysis: (scenarioId: string) =>
-    apiClient.get(`/simulations/${scenarioId}/sensitivity-analysis`),
-
-  simulationOptions: (scenarioId: string) =>
-    apiClient.get(`/simulations/${scenarioId}/simulation-options`),
-
-  whatIfScenarios: (scenarioId: string) =>
-    apiClient.get(`/simulations/${scenarioId}/what-if-scenarios`),
-
-  whatIfCompare: (scenarioId: string, names: string[]) =>
-    apiClient.post(`/simulations/${scenarioId}/what-if-scenarios/compare`, {
-      scenario_names: names,
+    apiClient.get(`/simulations/${scenarioId}/tax-optimization`, {
+      timeout: CRUD_TIMEOUT,
     }),
 
+  sensitivityAnalysis: (scenarioId: string) =>
+    apiClient.get(`/simulations/${scenarioId}/sensitivity-analysis`, {
+      timeout: CRUD_TIMEOUT,
+    }),
+
+  simulationOptions: (scenarioId: string) =>
+    apiClient.get(`/simulations/${scenarioId}/simulation-options`, {
+      timeout: CRUD_TIMEOUT,
+    }),
+
+  whatIfScenarios: (scenarioId: string) =>
+    apiClient.get(`/simulations/${scenarioId}/what-if-scenarios`, {
+      timeout: CRUD_TIMEOUT,
+    }),
+
+  whatIfCompare: (scenarioId: string, names: string[]) =>
+    apiClient.post(
+      `/simulations/${scenarioId}/what-if-scenarios/compare`,
+      { scenario_names: names },
+      { timeout: CRUD_TIMEOUT }
+    ),
+
   guardrailsConfig: (scenarioId: string) =>
-    apiClient.get(`/simulations/${scenarioId}/guardrails-config`),
+    apiClient.get(`/simulations/${scenarioId}/guardrails-config`, {
+      timeout: CRUD_TIMEOUT,
+    }),
 
   guardrailsSimulate: (scenarioId: string, config?: Record<string, unknown>) =>
-    apiClient.post(`/simulations/${scenarioId}/guardrails-simulate`, config),
+    apiClient.post(
+      `/simulations/${scenarioId}/guardrails-simulate`,
+      config,
+      { timeout: LONG_TIMEOUT }
+    ),
 };
 
 // ============================================================================
@@ -108,35 +149,51 @@ export const comparisons = {
   compare: (scenarioIds: string[]) =>
     apiClient.get<ComparisonResult>("/compare", {
       params: { scenario_ids: scenarioIds.join(",") },
+      timeout: CRUD_TIMEOUT,
     }),
 
-  metrics: () => apiClient.get("/compare/metrics"),
+  metrics: () => apiClient.get("/compare/metrics", { timeout: CRUD_TIMEOUT }),
 
   batchRun: (data: BatchRunRequest) =>
-    apiClient.post("/compare/batch-run", data),
+    apiClient.post("/compare/batch-run", data, { timeout: LONG_TIMEOUT }),
 };
 
 // ============================================================================
 // Advisor
 // ============================================================================
 export const advisor = {
-  status: () => apiClient.get<AdvisorStatus>("/advisor/status"),
+  status: () =>
+    apiClient.get<AdvisorStatus>("/advisor/status", { timeout: CRUD_TIMEOUT }),
 
-  models: () => apiClient.get("/advisor/models"),
+  models: () =>
+    apiClient.get("/advisor/models", { timeout: CRUD_TIMEOUT }),
 
+  /** Long-running LLM inference — no timeout. */
   analyze: (scenarioId: string) =>
-    apiClient.post<AnalysisResponse>(`/advisor/analyze/${scenarioId}`),
+    apiClient.post<AnalysisResponse>(
+      `/advisor/analyze/${scenarioId}`,
+      {},
+      { timeout: LONG_TIMEOUT }
+    ),
 
   question: (scenarioId: string, question: string) =>
-    apiClient.post<QuestionResponse>(`/advisor/question/${scenarioId}`, {
-      question,
-    }),
+    apiClient.post<QuestionResponse>(
+      `/advisor/question/${scenarioId}`,
+      { question },
+      { timeout: LONG_TIMEOUT }
+    ),
 
   explain: (scenarioId: string, topic: string) =>
-    apiClient.post(`/advisor/explain/${scenarioId}`, { topic }),
+    apiClient.post(
+      `/advisor/explain/${scenarioId}`,
+      { topic },
+      { timeout: LONG_TIMEOUT }
+    ),
 
   pullModel: (modelName: string) =>
-    apiClient.post(`/advisor/models/${modelName}/pull`),
+    apiClient.post(`/advisor/models/${modelName}/pull`, {}, {
+      timeout: LONG_TIMEOUT,
+    }),
 };
 
 // ============================================================================
@@ -146,5 +203,6 @@ export const health = {
   check: () =>
     apiClient.get<HealthStatus>("/health", {
       baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",
+      timeout: CRUD_TIMEOUT,
     }),
 };
