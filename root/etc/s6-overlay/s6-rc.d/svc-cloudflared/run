@@ -39,14 +39,23 @@ if [ -z "${TOKEN}" ]; then
 fi
 
 # ---- Enforce authentication when exposed to the internet ----
-if [ "${RETIRE_AUTH_MODE}" != "required" ]; then
-    echo "[svc-cloudflared] WARNING: Tunnel is active but RETIRE_AUTH_MODE is '${RETIRE_AUTH_MODE}'."
-    echo "[svc-cloudflared] Overriding to 'required' — unauthenticated internet access is not safe."
-    export RETIRE_AUTH_MODE=required
+# NOTE: RETIRE_AUTH_MODE enforcement is handled in init-config (runs before
+# any service starts) so it propagates correctly to svc-backend via s6's
+# container-environment directory.  The check here is retained only as a
+# belt-and-suspenders warning in case init-config was skipped somehow.
+if [ "${RETIRE_AUTH_MODE:-}" != "required" ]; then
+    echo "[svc-cloudflared] WARNING: Tunnel is active but RETIRE_AUTH_MODE is '${RETIRE_AUTH_MODE:-unset}'."
+    echo "[svc-cloudflared] Expected 'required' — set by init-config.  Check your s6 dependency graph."
 fi
 
 echo "[svc-cloudflared] Starting Cloudflare Tunnel..."
 echo "[svc-cloudflared] Tunnel will route traffic to http://127.0.0.1:4010"
+
+# ---- Export token via environment variable (not command-line flag) ----
+# Passing --token on the command line exposes it in 'ps aux'.
+# cloudflared reads TUNNEL_TOKEN from the environment automatically when
+# the --token flag is omitted from 'tunnel run'.
+export TUNNEL_TOKEN="${TOKEN}"
 
 # ---- Wait for frontend to be ready before establishing tunnel ----
 echo "[svc-cloudflared] Waiting for frontend..."
@@ -66,11 +75,12 @@ echo "[svc-cloudflared] Health metrics available at http://127.0.0.1:${METRICS_P
 # --no-autoupdate: we pin the version in the Dockerfile
 # --protocol auto: uses QUIC with HTTP/2 fallback
 # --metrics: exposes /ready and /metrics endpoints for tunnel health
+# Token is read from TUNNEL_TOKEN env var (exported above); no --token flag.
 exec cloudflared tunnel \
     --no-autoupdate \
     --protocol auto \
     --metrics "127.0.0.1:${METRICS_PORT}" \
     --loglevel info \
     --logfile /config/logs/cloudflared.log \
-    run --token "${TOKEN}" \
+    run \
     2>&1 | tee -a /config/logs/cloudflared.log
