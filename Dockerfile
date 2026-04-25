@@ -107,7 +107,7 @@ COPY src/ ./src/
 
 # Copy and set entrypoint script
 COPY docker-entrypoint.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh || true
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Create non-root user for security
 RUN useradd -m -u 1000 -s /bin/bash appuser && \
@@ -124,8 +124,8 @@ ENV RETIRE_DEBUG=false
 EXPOSE 8000
 
 # Health check - verify response body contains healthy status
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl --fail http://localhost:8000/health | grep -q '"status":"healthy"' || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["sh", "-c", "curl -fsS --max-time 5 http://localhost:8000/health | grep -q '\"status\":\"healthy\"'"]
 
-# Run the FastAPI application
+ENTRYPOINT ["/usr/bin/tini", "--", "docker-entrypoint.sh"]
 CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000"]
