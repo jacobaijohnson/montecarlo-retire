@@ -9,14 +9,10 @@ This module calculates Social Security retirement benefits including:
 """
 
 import logging
-from dataclasses import dataclass
-from typing import Optional
-
-import numpy as np
-from numpy.typing import NDArray
 
 # Import constants
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 _project_root = Path(__file__).parent.parent.parent.parent
@@ -25,20 +21,20 @@ if str(_project_root) not in sys.path:
 
 try:
     from utils.constants import (
+        DEFAULT_BEND_POINT_COLA,
         DEFAULT_COLA_RATE,
         DEFAULT_INFLATION_RATE,
         DEFAULT_WAGE_GROWTH_RATE,
-        DEFAULT_BEND_POINT_COLA,
         FRA_BASE_AGE,
-        FRA_TRANSITIONAL_START,
+        FRA_FULL_AGE,
         FRA_MID_AGE,
         FRA_TRANSITIONAL_END,
-        FRA_FULL_AGE,
-        SS_EARLY_REDUCTION_FIRST_36,
-        SS_EARLY_REDUCTION_BEYOND_36,
+        FRA_TRANSITIONAL_START,
         SS_DELAYED_CREDIT_PER_MONTH,
-        SS_MIN_CLAIMING_AGE,
+        SS_EARLY_REDUCTION_BEYOND_36,
+        SS_EARLY_REDUCTION_FIRST_36,
         SS_MAX_CLAIMING_AGE,
+        SS_MIN_CLAIMING_AGE,
     )
 except ImportError:
     # Fallback constants if import fails
@@ -92,12 +88,15 @@ def get_bend_points(year: int, cola: float = DEFAULT_BEND_POINT_COLA) -> tuple[f
     """
     if year in BEND_POINTS_BY_YEAR:
         return BEND_POINTS_BY_YEAR[year]
-    base_year = max(y for y in BEND_POINTS_BY_YEAR if y <= year) \
-        if any(y <= year for y in BEND_POINTS_BY_YEAR) \
+    base_year = (
+        max(y for y in BEND_POINTS_BY_YEAR if y <= year)
+        if any(y <= year for y in BEND_POINTS_BY_YEAR)
         else max(BEND_POINTS_BY_YEAR.keys())
+    )
     base_bp1, base_bp2 = BEND_POINTS_BY_YEAR[base_year]
     factor = (1 + cola) ** (year - base_year)
     return (base_bp1 * factor, base_bp2 * factor)
+
 
 # Replacement rates
 REPLACEMENT_RATE_1 = 0.90  # 90% of first bend point
@@ -110,15 +109,15 @@ MAX_TAXABLE_EARNINGS_2024 = 168600
 # Full Retirement Age by birth year (IRS rules, fractional years)
 # CRITICAL-004: Must use exact fractional ages, not integer approximations
 FRA_TABLE = {
-    1938: 65 + 2 / 12,   # 65 years, 2 months
-    1939: 65 + 4 / 12,   # 65 years, 4 months
-    1940: 65 + 6 / 12,   # 65 years, 6 months
-    1941: 65 + 8 / 12,   # 65 years, 8 months
+    1938: 65 + 2 / 12,  # 65 years, 2 months
+    1939: 65 + 4 / 12,  # 65 years, 4 months
+    1940: 65 + 6 / 12,  # 65 years, 6 months
+    1941: 65 + 8 / 12,  # 65 years, 8 months
     1942: 65 + 10 / 12,  # 65 years, 10 months
-    1955: 66 + 2 / 12,   # 66 years, 2 months
-    1956: 66 + 4 / 12,   # 66 years, 4 months
-    1957: 66 + 6 / 12,   # 66 years, 6 months
-    1958: 66 + 8 / 12,   # 66 years, 8 months
+    1955: 66 + 2 / 12,  # 66 years, 2 months
+    1956: 66 + 4 / 12,  # 66 years, 4 months
+    1957: 66 + 6 / 12,  # 66 years, 6 months
+    1958: 66 + 8 / 12,  # 66 years, 8 months
     1959: 66 + 10 / 12,  # 66 years, 10 months
 }
 
@@ -131,6 +130,7 @@ DELAYED_CREDIT_PER_MONTH = 2 / 3 / 100  # Per month after FRA (born 1943+)
 @dataclass
 class EarningsRecord:
     """A single year of earnings."""
+
     year: int
     earnings: float  # Nominal earnings
 
@@ -138,6 +138,7 @@ class EarningsRecord:
 @dataclass
 class SSBenefit:
     """Calculated Social Security benefit."""
+
     aime: float  # Average Indexed Monthly Earnings
     pia: float  # Primary Insurance Amount (at FRA)
     benefit_at_age: dict[int, float]  # Monthly benefit by claiming age
@@ -173,8 +174,12 @@ class SocialSecurityCalculator:
         self.life_expectancy = life_expectancy
         self.discount_rate = discount_rate
         self.cola_rate = cola_rate if cola_rate is not None else DEFAULT_COLA_RATE
-        self.wage_growth_rate = wage_growth_rate if wage_growth_rate is not None else DEFAULT_WAGE_GROWTH_RATE
-        self.bend_point_cola = bend_point_cola if bend_point_cola is not None else DEFAULT_BEND_POINT_COLA
+        self.wage_growth_rate = (
+            wage_growth_rate if wage_growth_rate is not None else DEFAULT_WAGE_GROWTH_RATE
+        )
+        self.bend_point_cola = (
+            bend_point_cola if bend_point_cola is not None else DEFAULT_BEND_POINT_COLA
+        )
         self.fra = self._get_fra()
 
     @classmethod
@@ -192,11 +197,14 @@ class SocialSecurityCalculator:
             SocialSecurityCalculator configured with scenario values
         """
         from datetime import date
+
         current_year = date.today().year
         birth_year = current_year - scenario.primary.age
 
         # Use scenario inflation rate as proxy for COLA (SS COLA typically tracks inflation)
-        cola_rate = scenario.inflation_rate if hasattr(scenario, 'inflation_rate') else DEFAULT_COLA_RATE
+        cola_rate = (
+            scenario.inflation_rate if hasattr(scenario, "inflation_rate") else DEFAULT_COLA_RATE
+        )
 
         return cls(
             birth_year=birth_year,
@@ -293,10 +301,7 @@ class SocialSecurityCalculator:
         if aime <= bend_1:
             pia = aime * REPLACEMENT_RATE_1
         elif aime <= bend_2:
-            pia = (
-                bend_1 * REPLACEMENT_RATE_1
-                + (aime - bend_1) * REPLACEMENT_RATE_2
-            )
+            pia = bend_1 * REPLACEMENT_RATE_1 + (aime - bend_1) * REPLACEMENT_RATE_2
         else:
             pia = (
                 bend_1 * REPLACEMENT_RATE_1
@@ -360,8 +365,8 @@ class SocialSecurityCalculator:
 
     def calculate_full_benefit(
         self,
-        earnings_history: Optional[list[EarningsRecord]] = None,
-        estimated_pia: Optional[float] = None,
+        earnings_history: list[EarningsRecord] | None = None,
+        estimated_pia: float | None = None,
     ) -> SSBenefit:
         """
         Calculate full Social Security benefit analysis.
@@ -423,7 +428,7 @@ class SocialSecurityCalculator:
         Returns:
             Net Present Value of all benefits
         """
-        from retire.utils.money import to_decimal, to_float, money_round, Decimal
+        from retire.utils.money import Decimal, money_round, to_decimal, to_float
 
         annual_benefit_d = to_decimal(monthly_benefit) * Decimal("12")
         npv = Decimal("0")
@@ -432,7 +437,7 @@ class SocialSecurityCalculator:
 
         for age in range(claiming_age, self.life_expectancy + 1):
             years_from_now = age - claiming_age
-            discount_factor = discount ** years_from_now
+            discount_factor = discount**years_from_now
             npv += annual_benefit_d / discount_factor
             annual_benefit_d *= cola
 
@@ -472,10 +477,7 @@ class SocialSecurityCalculator:
             if months_early <= 36:
                 reduction = months_early * (25 / 36 / 100)
             else:
-                reduction = (
-                    36 * (25 / 36 / 100)
-                    + (months_early - 36) * (5 / 12 / 100)
-                )
+                reduction = 36 * (25 / 36 / 100) + (months_early - 36) * (5 / 12 / 100)
             spousal_benefit = spousal_max * (1 - reduction)
         else:
             spousal_benefit = spousal_max

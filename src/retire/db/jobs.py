@@ -16,14 +16,13 @@ Use cases:
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Optional, Callable, Any, Awaitable
 
-from sqlalchemy import Column, String, DateTime, JSON, Integer, Text, Index, select, text, update
+from sqlalchemy import JSON, Column, DateTime, Index, Integer, String, Text, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.db.models import Base
@@ -33,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 class JobStatus(str, Enum):
     """Job execution status."""
+
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -43,6 +43,7 @@ class JobStatus(str, Enum):
 
 class JobPriority(int, Enum):
     """Job priority levels (lower = higher priority)."""
+
     CRITICAL = 0
     HIGH = 10
     NORMAL = 50
@@ -64,7 +65,7 @@ class JobORM(Base):
     # Payload
     payload: dict = Column(JSON, nullable=False, default=dict)
     result: dict = Column(JSON, nullable=True)
-    error_message: Optional[str] = Column(Text, nullable=True)
+    error_message: str | None = Column(Text, nullable=True)
 
     # Status tracking
     status: str = Column(String(20), default=JobStatus.PENDING.value, nullable=False, index=True)
@@ -72,18 +73,13 @@ class JobORM(Base):
 
     # Timing
     created_at: datetime = Column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     scheduled_at: datetime = Column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        nullable=False,
-        index=True
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False, index=True
     )
-    started_at: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
-    completed_at: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
+    started_at: datetime | None = Column(DateTime(timezone=True), nullable=True)
+    completed_at: datetime | None = Column(DateTime(timezone=True), nullable=True)
 
     # Retry handling
     attempts: int = Column(Integer, default=0, nullable=False)
@@ -91,16 +87,16 @@ class JobORM(Base):
     retry_delay_seconds: int = Column(Integer, default=60, nullable=False)
 
     # Worker tracking
-    worker_id: Optional[str] = Column(String(100), nullable=True)
-    locked_until: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
+    worker_id: str | None = Column(String(100), nullable=True)
+    locked_until: datetime | None = Column(DateTime(timezone=True), nullable=True)
 
     # User context
-    user_id: Optional[str] = Column(String(36), nullable=True, index=True)
+    user_id: str | None = Column(String(36), nullable=True, index=True)
 
     # Composite indexes for efficient job fetching
     __table_args__ = (
-        Index('ix_jobs_pending', 'queue', 'status', 'priority', 'scheduled_at'),
-        Index('ix_jobs_user_status', 'user_id', 'status'),
+        Index("ix_jobs_pending", "queue", "status", "priority", "scheduled_at"),
+        Index("ix_jobs_user_status", "user_id", "status"),
     )
 
 
@@ -140,8 +136,8 @@ class JobQueue:
         *,
         queue: str = "default",
         priority: JobPriority = JobPriority.NORMAL,
-        scheduled_at: Optional[datetime] = None,
-        user_id: Optional[str] = None,
+        scheduled_at: datetime | None = None,
+        user_id: str | None = None,
         max_attempts: int = 3,
         retry_delay_seconds: int = 60,
     ) -> JobORM:
@@ -166,7 +162,7 @@ class JobQueue:
             payload=payload,
             queue=queue,
             priority=priority.value if isinstance(priority, JobPriority) else priority,
-            scheduled_at=scheduled_at or datetime.now(timezone.utc),
+            scheduled_at=scheduled_at or datetime.now(UTC),
             user_id=user_id,
             max_attempts=max_attempts,
             retry_delay_seconds=retry_delay_seconds,
@@ -183,8 +179,8 @@ class JobQueue:
     async def fetch_job(
         self,
         queue: str = "default",
-        worker_id: Optional[str] = None,
-    ) -> Optional[JobORM]:
+        worker_id: str | None = None,
+    ) -> JobORM | None:
         """
         Fetch the next available job using FOR UPDATE SKIP LOCKED.
 
@@ -199,11 +195,12 @@ class JobQueue:
         Returns:
             A job to process, or None if no jobs available
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         lock_until = now + timedelta(seconds=self.lock_duration_seconds)
 
         # Use raw SQL for FOR UPDATE SKIP LOCKED (not all ORMs support this)
-        result = await self.db.execute(text("""
+        result = await self.db.execute(
+            text("""
             UPDATE jobs
             SET
                 status = :running,
@@ -222,15 +219,17 @@ class JobQueue:
                 FOR UPDATE SKIP LOCKED
             )
             RETURNING *
-        """), {
-            'running': JobStatus.RUNNING.value,
-            'pending': JobStatus.PENDING.value,
-            'retry': JobStatus.RETRY.value,
-            'now': now,
-            'worker_id': worker_id or 'unknown',
-            'lock_until': lock_until,
-            'queue': queue,
-        })
+        """),
+            {
+                "running": JobStatus.RUNNING.value,
+                "pending": JobStatus.PENDING.value,
+                "retry": JobStatus.RETRY.value,
+                "now": now,
+                "worker_id": worker_id or "unknown",
+                "lock_until": lock_until,
+                "queue": queue,
+            },
+        )
 
         row = result.fetchone()
 
@@ -246,11 +245,11 @@ class JobQueue:
     async def complete_job(
         self,
         job: JobORM,
-        result: Optional[dict] = None,
+        result: dict | None = None,
     ) -> None:
         """Mark a job as completed successfully."""
         job.status = JobStatus.COMPLETED.value
-        job.completed_at = datetime.now(timezone.utc)
+        job.completed_at = datetime.now(UTC)
         job.result = result or {}
         job.locked_until = None
         job.error_message = None
@@ -270,7 +269,7 @@ class JobQueue:
 
         if retry and job.attempts < job.max_attempts:
             job.status = JobStatus.RETRY.value
-            job.scheduled_at = datetime.now(timezone.utc) + timedelta(
+            job.scheduled_at = datetime.now(UTC) + timedelta(
                 seconds=job.retry_delay_seconds * job.attempts  # Exponential backoff
             )
             logger.warning(
@@ -279,7 +278,7 @@ class JobQueue:
             )
         else:
             job.status = JobStatus.FAILED.value
-            job.completed_at = datetime.now(timezone.utc)
+            job.completed_at = datetime.now(UTC)
             logger.error(f"Job {job.id} failed permanently: {error}")
 
         await self.db.flush()
@@ -295,14 +294,14 @@ class JobQueue:
             return False
 
         job.status = JobStatus.CANCELLED.value
-        job.completed_at = datetime.now(timezone.utc)
+        job.completed_at = datetime.now(UTC)
 
         await self.db.flush()
         logger.info(f"Cancelled job {job.id}")
 
         return True
 
-    async def get_job_status(self, job_id: str) -> Optional[dict]:
+    async def get_job_status(self, job_id: str) -> dict | None:
         """Get the current status of a job."""
         job = await self.db.get(JobORM, job_id)
 
@@ -310,21 +309,21 @@ class JobQueue:
             return None
 
         return {
-            'id': job.id,
-            'job_type': job.job_type,
-            'status': job.status,
-            'attempts': job.attempts,
-            'created_at': job.created_at.isoformat(),
-            'started_at': job.started_at.isoformat() if job.started_at else None,
-            'completed_at': job.completed_at.isoformat() if job.completed_at else None,
-            'result': job.result,
-            'error_message': job.error_message,
+            "id": job.id,
+            "job_type": job.job_type,
+            "status": job.status,
+            "attempts": job.attempts,
+            "created_at": job.created_at.isoformat(),
+            "started_at": job.started_at.isoformat() if job.started_at else None,
+            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+            "result": job.result,
+            "error_message": job.error_message,
         }
 
     async def get_user_jobs(
         self,
         user_id: str,
-        status: Optional[JobStatus] = None,
+        status: JobStatus | None = None,
         limit: int = 50,
     ) -> list[JobORM]:
         """Get jobs for a specific user."""
@@ -340,18 +339,21 @@ class JobQueue:
 
     async def cleanup_old_jobs(self, days: int = 30) -> int:
         """Remove completed/failed jobs older than specified days."""
-        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
 
-        result = await self.db.execute(text("""
+        result = await self.db.execute(
+            text("""
             DELETE FROM jobs
             WHERE status IN (:completed, :failed, :cancelled)
             AND completed_at < :cutoff
-        """), {
-            'completed': JobStatus.COMPLETED.value,
-            'failed': JobStatus.FAILED.value,
-            'cancelled': JobStatus.CANCELLED.value,
-            'cutoff': cutoff,
-        })
+        """),
+            {
+                "completed": JobStatus.COMPLETED.value,
+                "failed": JobStatus.FAILED.value,
+                "cancelled": JobStatus.CANCELLED.value,
+                "cutoff": cutoff,
+            },
+        )
 
         deleted_count = result.rowcount
         logger.info(f"Cleaned up {deleted_count} old jobs")
@@ -360,7 +362,7 @@ class JobQueue:
 
 
 # Type alias for job handlers
-JobHandler = Callable[[JobORM], Awaitable[Optional[dict]]]
+JobHandler = Callable[[JobORM], Awaitable[dict | None]]
 
 
 class JobWorker:
@@ -384,7 +386,7 @@ class JobWorker:
     def __init__(
         self,
         session_factory,
-        worker_id: Optional[str] = None,
+        worker_id: str | None = None,
         poll_interval_seconds: float = 1.0,
     ):
         self.session_factory = session_factory
@@ -395,10 +397,12 @@ class JobWorker:
 
     def register(self, job_type: str):
         """Decorator to register a job handler."""
+
         def decorator(func: JobHandler) -> JobHandler:
             self.handlers[job_type] = func
             logger.info(f"Registered handler for job type: {job_type}")
             return func
+
         return decorator
 
     async def process_one(self, queue: str = "default") -> bool:
@@ -441,7 +445,7 @@ class JobWorker:
     async def run(
         self,
         queue: str = "default",
-        max_jobs: Optional[int] = None,
+        max_jobs: int | None = None,
     ) -> None:
         """
         Run the worker continuously.
@@ -482,6 +486,7 @@ class JobWorker:
 # Pre-defined job types for the retirement app
 class RetirementJobTypes:
     """Standard job types for the retirement planning application."""
+
     MONTE_CARLO_SIMULATION = "monte_carlo_simulation"
     SCENARIO_COMPARISON = "scenario_comparison"
     REPORT_GENERATION = "report_generation"
@@ -499,7 +504,7 @@ def create_job_queue(db: AsyncSession) -> JobQueue:
 
 def create_job_worker(
     session_factory,
-    worker_id: Optional[str] = None,
+    worker_id: str | None = None,
 ) -> JobWorker:
     """Create a job worker instance."""
     return JobWorker(session_factory, worker_id)

@@ -1,13 +1,11 @@
 """Tests for advanced PostgreSQL features."""
 
+from unittest.mock import MagicMock
+
 import pytest
-from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, MagicMock, patch
-
-from sqlalchemy import text
-
 
 # TRANSACTION ISOLATION TESTS
+
 
 class TestTransactionIsolation:
     """Tests for transaction isolation levels."""
@@ -46,8 +44,8 @@ class TestLedgerTransaction:
         tx.add_entry("acc-2", 100.0, "credit", "Test credit")
 
         assert len(tx.entries) == 2
-        assert tx.entries[0]['entry_type'] == 'debit'
-        assert tx.entries[1]['entry_type'] == 'credit'
+        assert tx.entries[0]["entry_type"] == "debit"
+        assert tx.entries[1]["entry_type"] == "credit"
 
     def test_ledger_transaction_debit_credit_helpers(self):
         """Test debit() and credit() helper methods."""
@@ -59,9 +57,9 @@ class TestLedgerTransaction:
         tx.debit("cash", 500.0, "Deposit")
         tx.credit("bank", 500.0, "Bank transfer")
 
-        assert tx.entries[0]['amount'] == 500.0
-        assert tx.entries[0]['entry_type'] == 'debit'
-        assert tx.entries[1]['entry_type'] == 'credit'
+        assert tx.entries[0]["amount"] == 500.0
+        assert tx.entries[0]["entry_type"] == "debit"
+        assert tx.entries[1]["entry_type"] == "credit"
 
     def test_ledger_transaction_validates_balance(self):
         """Test that validation checks debits == credits."""
@@ -92,6 +90,7 @@ class TestLedgerTransaction:
 
 
 # AUDIT LOGGING TESTS
+
 
 class TestAuditAction:
     """Tests for audit action types."""
@@ -131,7 +130,7 @@ class TestAuditLogORM:
         from retire.db.audit import AuditLogORM
 
         # Check that the model has the retention_days column
-        assert hasattr(AuditLogORM, 'retention_days')
+        assert hasattr(AuditLogORM, "retention_days")
         # The column default is 2555 (7 years)
         assert AuditLogORM.retention_days.default.arg == 2555
 
@@ -153,8 +152,8 @@ class TestAuditLogger:
             session_id="sess-456",
         )
 
-        assert logger._request_context['request_id'] == "req-123"
-        assert logger._request_context['ip_address'] == "192.168.1.1"
+        assert logger._request_context["request_id"] == "req-123"
+        assert logger._request_context["ip_address"] == "192.168.1.1"
 
 
 class TestPgAuditConfig:
@@ -170,6 +169,7 @@ class TestPgAuditConfig:
 
 
 # JOB QUEUE TESTS
+
 
 class TestJobStatus:
     """Tests for job status enum."""
@@ -255,12 +255,13 @@ class TestJobWorker:
 
 # FACTORY FUNCTION TESTS
 
+
 class TestFactoryFunctions:
     """Tests for module factory functions."""
 
     def test_create_transaction_manager(self):
         """Test transaction manager factory."""
-        from retire.db.transactions import create_transaction_manager, TransactionManager
+        from retire.db.transactions import TransactionManager, create_transaction_manager
 
         mock_factory = MagicMock()
         manager = create_transaction_manager(mock_factory)
@@ -269,7 +270,7 @@ class TestFactoryFunctions:
 
     def test_create_audit_logger(self):
         """Test audit logger factory."""
-        from retire.db.audit import create_audit_logger, AuditLogger
+        from retire.db.audit import AuditLogger, create_audit_logger
 
         mock_db = MagicMock()
         logger = create_audit_logger(mock_db)
@@ -278,7 +279,7 @@ class TestFactoryFunctions:
 
     def test_create_job_queue(self):
         """Test job queue factory."""
-        from retire.db.jobs import create_job_queue, JobQueue
+        from retire.db.jobs import JobQueue, create_job_queue
 
         mock_db = MagicMock()
         queue = create_job_queue(mock_db)
@@ -287,7 +288,7 @@ class TestFactoryFunctions:
 
     def test_create_job_worker(self):
         """Test job worker factory."""
-        from retire.db.jobs import create_job_worker, JobWorker
+        from retire.db.jobs import JobWorker, create_job_worker
 
         mock_factory = MagicMock()
         worker = create_job_worker(mock_factory, worker_id="test")

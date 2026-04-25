@@ -11,15 +11,14 @@ Note: These tests use mocked database sessions to avoid database setup.
 For true integration tests with a real database, use a test PostgreSQL container.
 """
 
-import pytest
-from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from retire.main import app
-
 
 client = TestClient(app)
 
@@ -120,8 +119,8 @@ class TestScenarioWorkflow:
             mock_scenario.id = scenario_id
             mock_scenario.name = valid_scenario_data["name"]
             mock_scenario.description = valid_scenario_data["description"]
-            mock_scenario.created_at = datetime.now(timezone.utc)
-            mock_scenario.updated_at = datetime.now(timezone.utc)
+            mock_scenario.created_at = datetime.now(UTC)
+            mock_scenario.updated_at = datetime.now(UTC)
             mock_repo.create.return_value = mock_scenario
             MockRepo.return_value = mock_repo
 
@@ -179,15 +178,14 @@ class TestScenarioWorkflow:
             mock_cloned.id = cloned_id
             mock_cloned.name = "Cloned Scenario"
             mock_cloned.description = valid_scenario_data["description"]
-            mock_cloned.created_at = datetime.now(timezone.utc)
-            mock_cloned.updated_at = datetime.now(timezone.utc)
+            mock_cloned.created_at = datetime.now(UTC)
+            mock_cloned.updated_at = datetime.now(UTC)
             mock_cloned.accounts = []
             mock_repo.clone.return_value = mock_cloned
             MockRepo.return_value = mock_repo
 
             response = client.post(
-                f"/api/v1/scenarios/{original_id}/clone",
-                json={"new_name": "Cloned Scenario"}
+                f"/api/v1/scenarios/{original_id}/clone", json={"new_name": "Cloned Scenario"}
             )
             assert response.status_code == 200
             data = response.json()
@@ -206,8 +204,8 @@ class TestSearchAndFiltering:
             mock_scenario.id = str(uuid.uuid4())
             mock_scenario.name = "Retirement 2030"
             mock_scenario.description = "Target retirement"
-            mock_scenario.created_at = datetime.now(timezone.utc)
-            mock_scenario.updated_at = datetime.now(timezone.utc)
+            mock_scenario.created_at = datetime.now(UTC)
+            mock_scenario.updated_at = datetime.now(UTC)
             mock_scenario.accounts = []
             mock_repo.get_all.return_value = [mock_scenario]
             MockRepo.return_value = mock_repo
@@ -356,8 +354,7 @@ class TestQuickUpdateWorkflow:
             MockRepo.return_value = mock_repo
 
             response = client.patch(
-                f"/api/v1/scenarios/{scenario_id}/quick-update",
-                json={"retirement_age": 62}
+                f"/api/v1/scenarios/{scenario_id}/quick-update", json={"retirement_age": 62}
             )
             assert response.status_code == 404
 

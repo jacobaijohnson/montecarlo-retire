@@ -1,7 +1,5 @@
 """Simulation result models."""
 
-from typing import Optional
-
 from pydantic import BaseModel, Field
 
 
@@ -10,7 +8,7 @@ class YearlySnapshot(BaseModel):
 
     year: int
     age: int
-    spouse_age: Optional[int] = None
+    spouse_age: int | None = None
 
     # Account balances at end of year
     pretax_balance: float = 0
@@ -21,12 +19,7 @@ class YearlySnapshot(BaseModel):
     @property
     def total_balance(self) -> float:
         """Total portfolio balance."""
-        return (
-            self.pretax_balance
-            + self.roth_balance
-            + self.taxable_balance
-            + self.hsa_balance
-        )
+        return self.pretax_balance + self.roth_balance + self.taxable_balance + self.hsa_balance
 
     # Cash flows during year
     contributions: float = 0
@@ -53,9 +46,7 @@ class YearlySnapshot(BaseModel):
     @property
     def total_tax(self) -> float:
         """Total taxes paid."""
-        return (
-            self.federal_tax + self.state_tax + self.capital_gains_tax + self.fica_tax
-        )
+        return self.federal_tax + self.state_tax + self.capital_gains_tax + self.fica_tax
 
     # Market performance
     investment_return_rate: float = 0
@@ -80,7 +71,7 @@ class SimulationRun(BaseModel):
 class SimulationResult(BaseModel):
     """Aggregated results from many simulation runs."""
 
-    scenario_id: Optional[str] = None
+    scenario_id: str | None = None
     scenario_name: str = ""
     num_simulations: int
     simulation_years: int
@@ -173,7 +164,7 @@ class SimulationResult(BaseModel):
     cvar_99_amount: float = 0  # Average portfolio value in worst 1%
 
     # CAPE-adjusted withdrawal rate
-    cape_adjusted_withdrawal_rate: Optional[float] = None  # Adjusted based on CAPE ratio
+    cape_adjusted_withdrawal_rate: float | None = None  # Adjusted based on CAPE ratio
     cape_adjustment_reason: str = ""  # Explanation for the adjustment
 
     # Comprehensive risk assessment

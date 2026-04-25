@@ -141,19 +141,57 @@ class TaxYearConfig:
 # 2020 TAX YEAR
 
 _STATE_RATES_2020: dict[str, float] = {
-    "AL": 0.05, "AK": 0.0, "AZ": 0.045, "AR": 0.069,
-    "CA": 0.133, "CO": 0.0455, "CT": 0.0699, "DE": 0.066,
-    "FL": 0.0, "GA": 0.0575, "HI": 0.11, "ID": 0.069,
-    "IL": 0.0495, "IN": 0.0323, "IA": 0.0853, "KS": 0.057,
-    "KY": 0.05, "LA": 0.06, "ME": 0.0715, "MD": 0.0575,
-    "MA": 0.05, "MI": 0.0425, "MN": 0.0985, "MS": 0.05,
-    "MO": 0.054, "MT": 0.069, "NE": 0.0684, "NV": 0.0,
-    "NH": 0.0, "NJ": 0.1075, "NM": 0.059, "NY": 0.0882,
-    "NC": 0.0525, "ND": 0.029, "OH": 0.05, "OK": 0.05,
-    "OR": 0.099, "PA": 0.0307, "RI": 0.0599, "SC": 0.07,
-    "SD": 0.0, "TN": 0.0, "TX": 0.0, "UT": 0.0495,
-    "VT": 0.0875, "VA": 0.0575, "WA": 0.0, "WV": 0.065,
-    "WI": 0.0765, "WY": 0.0, "DC": 0.0895,
+    "AL": 0.05,
+    "AK": 0.0,
+    "AZ": 0.045,
+    "AR": 0.069,
+    "CA": 0.133,
+    "CO": 0.0455,
+    "CT": 0.0699,
+    "DE": 0.066,
+    "FL": 0.0,
+    "GA": 0.0575,
+    "HI": 0.11,
+    "ID": 0.069,
+    "IL": 0.0495,
+    "IN": 0.0323,
+    "IA": 0.0853,
+    "KS": 0.057,
+    "KY": 0.05,
+    "LA": 0.06,
+    "ME": 0.0715,
+    "MD": 0.0575,
+    "MA": 0.05,
+    "MI": 0.0425,
+    "MN": 0.0985,
+    "MS": 0.05,
+    "MO": 0.054,
+    "MT": 0.069,
+    "NE": 0.0684,
+    "NV": 0.0,
+    "NH": 0.0,
+    "NJ": 0.1075,
+    "NM": 0.059,
+    "NY": 0.0882,
+    "NC": 0.0525,
+    "ND": 0.029,
+    "OH": 0.05,
+    "OK": 0.05,
+    "OR": 0.099,
+    "PA": 0.0307,
+    "RI": 0.0599,
+    "SC": 0.07,
+    "SD": 0.0,
+    "TN": 0.0,
+    "TX": 0.0,
+    "UT": 0.0495,
+    "VT": 0.0875,
+    "VA": 0.0575,
+    "WA": 0.0,
+    "WV": 0.065,
+    "WI": 0.0765,
+    "WY": 0.0,
+    "DC": 0.0895,
 }
 
 TAX_YEAR_2020 = TaxYearConfig(
@@ -380,19 +418,57 @@ TAX_YEAR_2022 = TaxYearConfig(
 # 2023 TAX YEAR
 
 _STATE_RATES_2023: dict[str, float] = {
-    "AL": 0.05, "AK": 0.0, "AZ": 0.025, "AR": 0.047,
-    "CA": 0.133, "CO": 0.044, "CT": 0.0699, "DE": 0.066,
-    "FL": 0.0, "GA": 0.055, "HI": 0.11, "ID": 0.058,
-    "IL": 0.0495, "IN": 0.0315, "IA": 0.06, "KS": 0.057,
-    "KY": 0.045, "LA": 0.0425, "ME": 0.0715, "MD": 0.0575,
-    "MA": 0.05, "MI": 0.0425, "MN": 0.0985, "MS": 0.05,
-    "MO": 0.049, "MT": 0.0675, "NE": 0.0684, "NV": 0.0,
-    "NH": 0.0, "NJ": 0.1075, "NM": 0.059, "NY": 0.109,
-    "NC": 0.0475, "ND": 0.0195, "OH": 0.04, "OK": 0.0475,
-    "OR": 0.099, "PA": 0.0307, "RI": 0.0599, "SC": 0.065,
-    "SD": 0.0, "TN": 0.0, "TX": 0.0, "UT": 0.0465,
-    "VT": 0.0875, "VA": 0.0575, "WA": 0.0, "WV": 0.065,
-    "WI": 0.0765, "WY": 0.0, "DC": 0.105,
+    "AL": 0.05,
+    "AK": 0.0,
+    "AZ": 0.025,
+    "AR": 0.047,
+    "CA": 0.133,
+    "CO": 0.044,
+    "CT": 0.0699,
+    "DE": 0.066,
+    "FL": 0.0,
+    "GA": 0.055,
+    "HI": 0.11,
+    "ID": 0.058,
+    "IL": 0.0495,
+    "IN": 0.0315,
+    "IA": 0.06,
+    "KS": 0.057,
+    "KY": 0.045,
+    "LA": 0.0425,
+    "ME": 0.0715,
+    "MD": 0.0575,
+    "MA": 0.05,
+    "MI": 0.0425,
+    "MN": 0.0985,
+    "MS": 0.05,
+    "MO": 0.049,
+    "MT": 0.0675,
+    "NE": 0.0684,
+    "NV": 0.0,
+    "NH": 0.0,
+    "NJ": 0.1075,
+    "NM": 0.059,
+    "NY": 0.109,
+    "NC": 0.0475,
+    "ND": 0.0195,
+    "OH": 0.04,
+    "OK": 0.0475,
+    "OR": 0.099,
+    "PA": 0.0307,
+    "RI": 0.0599,
+    "SC": 0.065,
+    "SD": 0.0,
+    "TN": 0.0,
+    "TX": 0.0,
+    "UT": 0.0465,
+    "VT": 0.0875,
+    "VA": 0.0575,
+    "WA": 0.0,
+    "WV": 0.065,
+    "WI": 0.0765,
+    "WY": 0.0,
+    "DC": 0.105,
 }
 
 TAX_YEAR_2023 = TaxYearConfig(
@@ -469,19 +545,57 @@ TAX_YEAR_2023 = TaxYearConfig(
 # 2024 TAX YEAR
 
 _STATE_RATES_2024: dict[str, float] = {
-    "AL": 0.05, "AK": 0.0, "AZ": 0.025, "AR": 0.044,
-    "CA": 0.1023, "CO": 0.044, "CT": 0.0699, "DE": 0.066,
-    "FL": 0.0, "GA": 0.0549, "HI": 0.11, "ID": 0.058,
-    "IL": 0.0495, "IN": 0.0305, "IA": 0.06, "KS": 0.057,
-    "KY": 0.04, "LA": 0.0425, "ME": 0.0715, "MD": 0.0575,
-    "MA": 0.05, "MI": 0.0425, "MN": 0.0985, "MS": 0.05,
-    "MO": 0.048, "MT": 0.059, "NE": 0.0664, "NV": 0.0,
-    "NH": 0.0, "NJ": 0.1075, "NM": 0.059, "NY": 0.109,
-    "NC": 0.045, "ND": 0.0195, "OH": 0.04, "OK": 0.0475,
-    "OR": 0.099, "PA": 0.0307, "RI": 0.0599, "SC": 0.065,
-    "SD": 0.0, "TN": 0.0, "TX": 0.0, "UT": 0.0465,
-    "VT": 0.0875, "VA": 0.0575, "WA": 0.0, "WV": 0.0636,
-    "WI": 0.0765, "WY": 0.0, "DC": 0.104,
+    "AL": 0.05,
+    "AK": 0.0,
+    "AZ": 0.025,
+    "AR": 0.044,
+    "CA": 0.1023,
+    "CO": 0.044,
+    "CT": 0.0699,
+    "DE": 0.066,
+    "FL": 0.0,
+    "GA": 0.0549,
+    "HI": 0.11,
+    "ID": 0.058,
+    "IL": 0.0495,
+    "IN": 0.0305,
+    "IA": 0.06,
+    "KS": 0.057,
+    "KY": 0.04,
+    "LA": 0.0425,
+    "ME": 0.0715,
+    "MD": 0.0575,
+    "MA": 0.05,
+    "MI": 0.0425,
+    "MN": 0.0985,
+    "MS": 0.05,
+    "MO": 0.048,
+    "MT": 0.059,
+    "NE": 0.0664,
+    "NV": 0.0,
+    "NH": 0.0,
+    "NJ": 0.1075,
+    "NM": 0.059,
+    "NY": 0.109,
+    "NC": 0.045,
+    "ND": 0.0195,
+    "OH": 0.04,
+    "OK": 0.0475,
+    "OR": 0.099,
+    "PA": 0.0307,
+    "RI": 0.0599,
+    "SC": 0.065,
+    "SD": 0.0,
+    "TN": 0.0,
+    "TX": 0.0,
+    "UT": 0.0465,
+    "VT": 0.0875,
+    "VA": 0.0575,
+    "WA": 0.0,
+    "WV": 0.0636,
+    "WI": 0.0765,
+    "WY": 0.0,
+    "DC": 0.104,
 }
 
 TAX_YEAR_2024 = TaxYearConfig(
@@ -754,9 +868,7 @@ def get_tax_year_config(year: int | None = None) -> TaxYearConfig:
 
     if year < available_years[0]:
         closest = available_years[0]
-        logger.warning(
-            f"Tax year {year} predates available data. Using {closest} data."
-        )
+        logger.warning(f"Tax year {year} predates available data. Using {closest} data.")
     elif year > available_years[-1]:
         closest = available_years[-1]
         logger.warning(
@@ -765,9 +877,7 @@ def get_tax_year_config(year: int | None = None) -> TaxYearConfig:
         )
     else:
         closest = min(available_years, key=lambda x: abs(x - year))
-        logger.warning(
-            f"Tax year {year} not found. Using closest year {closest}."
-        )
+        logger.warning(f"Tax year {year} not found. Using closest year {closest}.")
 
     return TAX_YEAR_CONFIGS[closest]
 
@@ -801,9 +911,7 @@ def get_retirement_contribution_limits(
     limit_401k = config.limit_401k_employee
     limit_ira = config.limit_ira
     limit_hsa = (
-        config.hsa_family
-        if filing_status == "married_filing_jointly"
-        else config.hsa_individual
+        config.hsa_family if filing_status == "married_filing_jointly" else config.hsa_individual
     )
 
     # Catch-up contributions for age 50+

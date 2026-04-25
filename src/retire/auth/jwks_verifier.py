@@ -21,10 +21,9 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Optional
 
 import httpx
-from jose import jwt, JWTError
+from jose import JWTError, jwt
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +42,8 @@ class JWKSVerifier:
     def __init__(
         self,
         jwks_url: str,
-        audience: Optional[str] = None,
-        issuer: Optional[str] = None,
+        audience: str | None = None,
+        issuer: str | None = None,
         cache_ttl: int = 3600,  # Cache keys for 1 hour
     ):
         self.jwks_url = jwks_url
@@ -61,20 +60,15 @@ class JWKSVerifier:
                 response = await client.get(self.jwks_url)
                 response.raise_for_status()
                 jwks_data = response.json()
-                self._keys = {
-                    key["kid"]: key
-                    for key in jwks_data.get("keys", [])
-                }
+                self._keys = {key["kid"]: key for key in jwks_data.get("keys", [])}
                 self._last_fetch = time.time()
-                logger.info(
-                    f"Fetched {len(self._keys)} keys from JWKS endpoint"
-                )
+                logger.info(f"Fetched {len(self._keys)} keys from JWKS endpoint")
                 return jwks_data
         except Exception as e:
             logger.error(f"Failed to fetch JWKS from {self.jwks_url}: {e}")
             return {}
 
-    async def _get_signing_key(self, kid: str) -> Optional[dict]:
+    async def _get_signing_key(self, kid: str) -> dict | None:
         """Get the signing key for a given key ID, refreshing cache if needed."""
         # Check if cache is stale
         if time.time() - self._last_fetch > self.cache_ttl:
@@ -89,7 +83,7 @@ class JWKSVerifier:
 
         return key
 
-    async def verify_token(self, token: str) -> Optional[dict]:
+    async def verify_token(self, token: str) -> dict | None:
         """
         Verify a JWT token using JWKS public keys.
 
@@ -158,23 +152,21 @@ class JWKSVerifier:
 
 
 # Singleton instance — configured at startup
-_verifier: Optional[JWKSVerifier] = None
+_verifier: JWKSVerifier | None = None
 
 
 def get_jwks_verifier() -> JWKSVerifier:
     """Get the global JWKS verifier instance."""
     global _verifier
     if _verifier is None:
-        raise RuntimeError(
-            "JWKS verifier not initialized. Call init_jwks_verifier() first."
-        )
+        raise RuntimeError("JWKS verifier not initialized. Call init_jwks_verifier() first.")
     return _verifier
 
 
 def init_jwks_verifier(
     frontend_url: str,
-    audience: Optional[str] = None,
-    issuer: Optional[str] = None,
+    audience: str | None = None,
+    issuer: str | None = None,
 ) -> JWKSVerifier:
     """
     Initialize the global JWKS verifier.

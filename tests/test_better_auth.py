@@ -9,10 +9,10 @@ Tests cover:
 6. Frontend auth client configuration
 """
 
-import asyncio
 import json
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 
 # ============================================================================
@@ -25,7 +25,7 @@ class TestJWKSVerifierInit:
 
     def test_init_jwks_verifier_creates_singleton(self):
         """REQ-AUTH-001: init_jwks_verifier creates a properly configured singleton."""
-        from retire.auth.jwks_verifier import init_jwks_verifier, get_jwks_verifier
+        from retire.auth.jwks_verifier import get_jwks_verifier, init_jwks_verifier
 
         verifier = init_jwks_verifier(
             frontend_url="http://localhost:3000",
@@ -50,8 +50,8 @@ class TestJWKSVerifierInit:
 
     def test_get_jwks_verifier_raises_if_not_initialized(self):
         """REQ-AUTH-003: get_jwks_verifier raises RuntimeError before init."""
-        from retire.auth.jwks_verifier import get_jwks_verifier
         import retire.auth.jwks_verifier as mod
+        from retire.auth.jwks_verifier import get_jwks_verifier
 
         # Reset the singleton
         original = mod._verifier
@@ -86,6 +86,7 @@ class TestJWKSTokenVerification:
     @pytest.fixture
     def verifier(self):
         from retire.auth.jwks_verifier import JWKSVerifier
+
         return JWKSVerifier(
             jwks_url="http://localhost:3000/api/auth/.well-known/jwks.json",
             issuer="http://localhost:3000",
@@ -102,12 +103,19 @@ class TestJWKSTokenVerification:
         """REQ-AUTH-007: Expired tokens return None."""
         # Create a token-like string that would fail verification
         import base64
-        header = base64.urlsafe_b64encode(
-            json.dumps({"alg": "RS256", "kid": "test-kid"}).encode()
-        ).rstrip(b"=").decode()
-        payload = base64.urlsafe_b64encode(
-            json.dumps({"sub": "user-1", "exp": int(time.time()) - 3600}).encode()
-        ).rstrip(b"=").decode()
+
+        header = (
+            base64.urlsafe_b64encode(json.dumps({"alg": "RS256", "kid": "test-kid"}).encode())
+            .rstrip(b"=")
+            .decode()
+        )
+        payload = (
+            base64.urlsafe_b64encode(
+                json.dumps({"sub": "user-1", "exp": int(time.time()) - 3600}).encode()
+            )
+            .rstrip(b"=")
+            .decode()
+        )
         fake_token = f"{header}.{payload}.fake-signature"
 
         result = await verifier.verify_token(fake_token)
@@ -117,12 +125,17 @@ class TestJWKSTokenVerification:
     async def test_verify_token_returns_none_when_no_kid(self, verifier):
         """REQ-AUTH-008: Tokens without kid in header return None."""
         import base64
-        header = base64.urlsafe_b64encode(
-            json.dumps({"alg": "RS256"}).encode()  # No kid
-        ).rstrip(b"=").decode()
-        payload = base64.urlsafe_b64encode(
-            json.dumps({"sub": "user-1"}).encode()
-        ).rstrip(b"=").decode()
+
+        header = (
+            base64.urlsafe_b64encode(
+                json.dumps({"alg": "RS256"}).encode()  # No kid
+            )
+            .rstrip(b"=")
+            .decode()
+        )
+        payload = (
+            base64.urlsafe_b64encode(json.dumps({"sub": "user-1"}).encode()).rstrip(b"=").decode()
+        )
         fake_token = f"{header}.{payload}.fake-signature"
 
         result = await verifier.verify_token(fake_token)
@@ -164,6 +177,7 @@ class TestConfigJWKS:
     def test_config_has_frontend_url(self):
         """REQ-AUTH-011: Settings includes frontend_url for JWKS endpoint."""
         from retire.config import Settings
+
         s = Settings(auth_secret_key="test-secret-key-for-testing")
         assert hasattr(s, "frontend_url")
         assert s.frontend_url == "http://localhost:3000"
@@ -171,6 +185,7 @@ class TestConfigJWKS:
     def test_config_has_jwks_enabled(self):
         """REQ-AUTH-012: Settings includes jwks_enabled flag."""
         from retire.config import Settings
+
         s = Settings(auth_secret_key="test-secret-key-for-testing")
         assert hasattr(s, "jwks_enabled")
         assert s.jwks_enabled is True
@@ -178,6 +193,7 @@ class TestConfigJWKS:
     def test_cors_origins_include_port_3000(self):
         """REQ-AUTH-013: Default CORS origins include port 3000 for Next.js."""
         from retire.config import Settings
+
         s = Settings(auth_secret_key="test-secret-key-for-testing")
         origins = s.cors_origins_list
         assert "http://localhost:3000" in origins
@@ -194,13 +210,14 @@ class TestDependenciesJWKSFallback:
     def test_verify_jwt_token_function_exists(self):
         """REQ-AUTH-014: _verify_jwt_token helper exists in dependencies."""
         from retire.auth.dependencies import _verify_jwt_token
+
         assert callable(_verify_jwt_token)
 
     @pytest.mark.asyncio
     async def test_local_mode_bypasses_jwks(self):
         """REQ-AUTH-015: LOCAL auth mode returns mock user without JWKS check."""
         from retire.auth.dependencies import get_current_user
-        from retire.config import settings, AuthMode
+        from retire.config import AuthMode, settings
 
         original_mode = settings.auth_mode
         try:
@@ -220,9 +237,10 @@ class TestDependenciesJWKSFallback:
     @pytest.mark.asyncio
     async def test_no_token_raises_401(self):
         """REQ-AUTH-017: Missing token in REQUIRED mode raises 401."""
-        from retire.auth.dependencies import get_current_user
-        from retire.config import settings, AuthMode
         from fastapi import HTTPException
+
+        from retire.auth.dependencies import get_current_user
+        from retire.config import AuthMode, settings
 
         original_mode = settings.auth_mode
         try:
@@ -250,21 +268,22 @@ class TestFrontendAuthConfig:
     def test_better_auth_server_config_exists(self):
         """REQ-AUTH-018: Better Auth server config file exists."""
         from pathlib import Path
+
         auth_file = Path("frontend/src/lib/auth.ts")
         assert auth_file.exists(), "Better Auth server config (auth.ts) not found"
 
     def test_better_auth_client_config_exists(self):
         """REQ-AUTH-019: Better Auth client config file exists."""
         from pathlib import Path
+
         client_file = Path("frontend/src/lib/auth-client.ts")
         assert client_file.exists(), "Better Auth client config (auth-client.ts) not found"
 
     def test_api_route_handler_exists(self):
         """REQ-AUTH-020: Next.js API route handler for Better Auth exists."""
         from pathlib import Path
-        route_file = Path(
-            "frontend/src/app/api/auth/[...all]/route.ts"
-        )
+
+        route_file = Path("frontend/src/app/api/auth/[...all]/route.ts")
         assert route_file.exists(), "Better Auth API route handler not found"
 
     def test_auth_server_config_has_jwt_plugin(self):
@@ -282,9 +301,7 @@ class TestFrontendAuthConfig:
 
     def test_auth_store_uses_better_auth(self):
         """REQ-AUTH-023: Auth store uses Better Auth methods instead of manual JWT."""
-        store_file = Path(
-            "frontend/src/lib/store/auth-store.ts"
-        )
+        store_file = Path("frontend/src/lib/store/auth-store.ts")
         content = store_file.read_text()
         assert "authClient" in content, "Auth store should use Better Auth client"
         assert "signIn.email" in content, "Auth store should use signIn.email"
@@ -295,9 +312,7 @@ class TestFrontendAuthConfig:
 
     def test_api_client_uses_better_auth_token(self):
         """REQ-AUTH-024: API client fetches JWT from Better Auth, not localStorage."""
-        client_file = Path(
-            "frontend/src/lib/api/client.ts"
-        )
+        client_file = Path("frontend/src/lib/api/client.ts")
         content = client_file.read_text()
         assert "authClient.token()" in content, "API client should use authClient.token()"
         # Should NOT have old manual token management
@@ -305,17 +320,13 @@ class TestFrontendAuthConfig:
 
     def test_login_page_uses_email(self):
         """REQ-AUTH-025: Login page uses email field instead of username."""
-        login_file = Path(
-            "frontend/src/app/(auth)/login/page.tsx"
-        )
+        login_file = Path("frontend/src/app/(auth)/login/page.tsx")
         content = login_file.read_text()
         assert 'type="email"' in content, "Login page should have email input type"
 
     def test_register_page_uses_name(self):
         """REQ-AUTH-026: Register page uses name field instead of username."""
-        register_file = Path(
-            "frontend/src/app/(auth)/register/page.tsx"
-        )
+        register_file = Path("frontend/src/app/(auth)/register/page.tsx")
         content = register_file.read_text()
         assert "Full Name" in content or "name" in content.lower(), (
             "Register page should have a name field"
@@ -324,7 +335,6 @@ class TestFrontendAuthConfig:
 
 # Need pathlib for file existence checks
 from pathlib import Path
-
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

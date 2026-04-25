@@ -32,23 +32,22 @@ import threading
 from datetime import date
 from unittest.mock import patch
 
-from retire.models.person import Person
-from retire.models.scenario import Scenario
-from retire.models.income import PensionDetails, SurvivorOption
+from retire.engine.simulator import (
+    SimulationConfig,
+    Simulator,
+    _cache_lock,
+    _simulation_cache,
+    clear_engine_caches,
+)
 from retire.engine.tax_engine import (
-    TaxEngine,
-    FEDERAL_BRACKETS_HOH_2024,
     CAPITAL_GAINS_BRACKETS_HOH_2024,
+    FEDERAL_BRACKETS_HOH_2024,
+    TaxEngine,
 )
 from retire.engine.withdrawal import VariablePercentageStrategy
-from retire.engine.simulator import (
-    Simulator,
-    SimulationConfig,
-    clear_engine_caches,
-    _simulation_cache,
-    _cache_lock,
-)
-
+from retire.models.income import PensionDetails, SurvivorOption
+from retire.models.person import Person
+from retire.models.scenario import Scenario
 
 # Phase 2: Quick Wins Tests
 
@@ -153,13 +152,15 @@ class TestSysPathRemoval:
     def test_withdrawal_imports_without_sys_path(self):
         """withdrawal.py should import without sys.path hacks."""
         import retire.engine.withdrawal as w
-        assert hasattr(w, 'DEFAULT_INFLATION_RATE')
+
+        assert hasattr(w, "DEFAULT_INFLATION_RATE")
         assert w.DEFAULT_INFLATION_RATE == 0.03
 
     def test_tax_engine_imports_without_sys_path(self):
         """tax_engine.py should import without sys.path hacks."""
         import retire.engine.tax_engine as te
-        assert hasattr(te, 'DEFAULT_INFLATION_RATE')
+
+        assert hasattr(te, "DEFAULT_INFLATION_RATE")
 
 
 # Phase 3: Financial Accuracy Tests
@@ -301,6 +302,7 @@ class TestRothConversionProgressive:
         scenario.accounts = []
 
         from retire.models.account import Account, AccountType
+
         scenario.accounts = [
             Account(
                 name="401k",
@@ -342,6 +344,7 @@ class TestSSBenefitWarning:
         scenario.accounts = []
 
         from retire.models.account import Account, AccountType
+
         scenario.accounts = [
             Account(
                 name="401k",
@@ -351,14 +354,15 @@ class TestSSBenefitWarning:
             ),
         ]
 
-        with patch('retire.engine.simulator.logger') as mock_logger:
+        with patch("retire.engine.simulator.logger") as mock_logger:
             config = SimulationConfig(num_simulations=50, random_seed=42)
             sim = Simulator(scenario, config)
             sim.run()
 
             # Check that a warning was logged about default SS benefit
             warning_calls = [
-                call for call in mock_logger.warning.call_args_list
+                call
+                for call in mock_logger.warning.call_args_list
                 if "default PIA" in str(call).lower() or "2,500" in str(call) or "2500" in str(call)
             ]
             assert len(warning_calls) > 0
@@ -372,7 +376,7 @@ class TestSimulateYearExtraction:
 
     def test_simulate_year_method_exists(self):
         """Simulator should have _simulate_year method."""
-        assert hasattr(Simulator, '_simulate_year')
+        assert hasattr(Simulator, "_simulate_year")
 
     def test_simulation_still_produces_valid_results(self):
         """End-to-end simulation should still work after refactoring."""
@@ -391,6 +395,7 @@ class TestSimulateYearExtraction:
         scenario.accounts = []
 
         from retire.models.account import Account, AccountType
+
         scenario.accounts = [
             Account(
                 name="401k",
@@ -439,19 +444,23 @@ class TestDBSchemaFields:
 
     def test_scenario_orm_has_income_streams(self):
         from retire.db.models import ScenarioORM
-        assert hasattr(ScenarioORM, 'income_streams')
+
+        assert hasattr(ScenarioORM, "income_streams")
 
     def test_scenario_orm_has_real_estate(self):
         from retire.db.models import ScenarioORM
-        assert hasattr(ScenarioORM, 'real_estate')
+
+        assert hasattr(ScenarioORM, "real_estate")
 
     def test_scenario_orm_has_debts(self):
         from retire.db.models import ScenarioORM
-        assert hasattr(ScenarioORM, 'debts')
+
+        assert hasattr(ScenarioORM, "debts")
 
     def test_scenario_orm_has_healthcare_config(self):
         from retire.db.models import ScenarioORM
-        assert hasattr(ScenarioORM, 'healthcare_config')
+
+        assert hasattr(ScenarioORM, "healthcare_config")
 
 
 class TestSQLInjectionMitigation:
@@ -460,12 +469,13 @@ class TestSQLInjectionMitigation:
     def test_engine_uses_sqlalchemy_orm(self):
         """db/engine.py should use SQLAlchemy ORM (parameterized queries)."""
         from pathlib import Path
-        with open(str(Path(__file__).parent.parent / 'src' / 'retire' / 'db' / 'engine.py')) as f:
+
+        with open(str(Path(__file__).parent.parent / "src" / "retire" / "db" / "engine.py")) as f:
             content = f.read()
         # SQLAlchemy ORM provides automatic SQL injection protection through
         # parameterized queries. Verify we're using async SQLAlchemy properly.
-        assert 'create_async_engine' in content
-        assert 'AsyncSession' in content
-        assert 'async_sessionmaker' in content
+        assert "create_async_engine" in content
+        assert "AsyncSession" in content
+        assert "async_sessionmaker" in content
         # Using text() for raw SQL ensures parameterization
-        assert 'from sqlalchemy import text' in content or 'text("SELECT 1")' in content
+        assert "from sqlalchemy import text" in content or 'text("SELECT 1")' in content

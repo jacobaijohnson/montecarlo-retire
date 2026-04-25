@@ -18,8 +18,8 @@ Features:
 import logging
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from threading import Lock
-from typing import Callable, Optional
 
 from fastapi import HTTPException, Request, status
 
@@ -106,7 +106,7 @@ class RateLimiter:
 
 
 # Global rate limiter instance
-_rate_limiter: Optional[RateLimiter] = None
+_rate_limiter: RateLimiter | None = None
 
 
 def get_rate_limiter() -> RateLimiter:
@@ -120,7 +120,7 @@ def get_rate_limiter() -> RateLimiter:
 def rate_limit(
     limit: int,
     window_seconds: int = 60,
-    key_func: Optional[Callable[[Request], str]] = None,
+    key_func: Callable[[Request], str] | None = None,
     error_message: str = "Too many requests. Please try again later.",
 ):
     """
@@ -143,6 +143,7 @@ def rate_limit(
     Returns:
         FastAPI dependency function
     """
+
     def _get_client_ip(request: Request) -> str:
         """Extract client IP from request, handling proxies."""
         # Check X-Forwarded-For header (set by reverse proxies)

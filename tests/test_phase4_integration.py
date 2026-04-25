@@ -12,19 +12,19 @@ from decimal import Decimal
 
 import pytest
 
-from retire.models.income import IncomeStream, IncomeType, COLAType, IncomeTaxTreatment
-from retire.models.real_estate import RealEstateAsset, PropertyType, MortgageType
+from retire.engine.simulator import SimulationConfig, Simulator
+from retire.models.account import Account, AccountType
 from retire.models.debt import Debt, DebtType
 from retire.models.healthcare import HealthcareConfig
-from retire.models.account import Account, AccountType
+from retire.models.income import COLAType, IncomeStream, IncomeTaxTreatment, IncomeType
 from retire.models.person import Person
-from retire.models.scenario import Scenario, WithdrawalStrategy, ReturnModel
-from retire.engine.simulator import Simulator, SimulationConfig
-
+from retire.models.real_estate import MortgageType, PropertyType, RealEstateAsset
+from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def basic_person() -> Person:
@@ -103,6 +103,7 @@ def _run(scenario: Scenario):
 # ---------------------------------------------------------------------------
 # Healthcare Integration Tests
 # ---------------------------------------------------------------------------
+
 
 class TestHealthcareIntegration:
     """Test that healthcare costs are wired into the simulator distribution loop."""
@@ -183,6 +184,7 @@ class TestHealthcareIntegration:
 # Real Estate Integration Tests
 # ---------------------------------------------------------------------------
 
+
 class TestRealEstateIntegration:
     """Test that real estate cash flows are wired into the simulator."""
 
@@ -238,13 +240,9 @@ class TestRealEstateIntegration:
             planned_sale_age=70,
         )
 
-    def test_simulation_runs_with_real_estate(
-        self, basic_person, basic_accounts, rental_property
-    ):
+    def test_simulation_runs_with_real_estate(self, basic_person, basic_accounts, rental_property):
         """Simulator completes without error when real estate is present."""
-        scenario = _make_scenario(
-            basic_person, basic_accounts, real_estate=[rental_property]
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, real_estate=[rental_property])
         result = _run(scenario)
         assert result is not None
         assert result.success_rate >= 0
@@ -264,9 +262,7 @@ class TestRealEstateIntegration:
         # Rental income offsets expenses, should help or at least not hurt
         assert result_yes.success_rate >= result_no.success_rate - 0.05
 
-    def test_primary_residence_no_cash_flow(
-        self, basic_person, basic_accounts, primary_residence
-    ):
+    def test_primary_residence_no_cash_flow(self, basic_person, basic_accounts, primary_residence):
         """Primary residence with no mortgage/rental should have minimal impact."""
         scenario_no_re = _make_scenario(basic_person, basic_accounts)
         scenario_with_re = _make_scenario(
@@ -280,13 +276,9 @@ class TestRealEstateIntegration:
         # but shouldn't have a massive impact
         assert abs(result_yes.success_rate - result_no.success_rate) <= 0.30
 
-    def test_property_sale_at_planned_age(
-        self, basic_person, basic_accounts, rental_with_sale
-    ):
+    def test_property_sale_at_planned_age(self, basic_person, basic_accounts, rental_with_sale):
         """Property sale proceeds should be credited to taxable account."""
-        scenario = _make_scenario(
-            basic_person, basic_accounts, real_estate=[rental_with_sale]
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, real_estate=[rental_with_sale])
         result = _run(scenario)
         assert result is not None
         assert result.success_rate >= 0
@@ -296,7 +288,8 @@ class TestRealEstateIntegration:
     ):
         """Simulator handles multiple real estate assets."""
         scenario = _make_scenario(
-            basic_person, basic_accounts,
+            basic_person,
+            basic_accounts,
             real_estate=[rental_property, primary_residence],
         )
         result = _run(scenario)
@@ -312,6 +305,7 @@ class TestRealEstateIntegration:
 # ---------------------------------------------------------------------------
 # Debt Integration Tests
 # ---------------------------------------------------------------------------
+
 
 class TestDebtIntegration:
     """Test that debt payments are wired into the simulator distribution loop."""
@@ -368,13 +362,9 @@ class TestDebtIntegration:
         assert result is not None
         assert result.success_rate >= 0
 
-    def test_debt_payments_reduce_success_rate(
-        self, basic_person, basic_accounts, mortgage_debt
-    ):
+    def test_debt_payments_reduce_success_rate(self, basic_person, basic_accounts, mortgage_debt):
         """Active debt payments increase withdrawal needs — simulator handles correctly."""
-        scenario_with_debt = _make_scenario(
-            basic_person, basic_accounts, debts=[mortgage_debt]
-        )
+        scenario_with_debt = _make_scenario(basic_person, basic_accounts, debts=[mortgage_debt])
 
         result_yes = _run(scenario_with_debt)
 
@@ -399,9 +389,7 @@ class TestDebtIntegration:
             origination_date=date(2019, 1, 1),
             payoff_date=date(2024, 1, 1),
         )
-        scenario_past_debt = _make_scenario(
-            basic_person, basic_accounts, debts=[past_debt]
-        )
+        scenario_past_debt = _make_scenario(basic_person, basic_accounts, debts=[past_debt])
 
         result_past = _run(scenario_past_debt)
 
@@ -415,9 +403,7 @@ class TestDebtIntegration:
         self, basic_person, basic_accounts, mortgage_debt, student_loan
     ):
         """Multiple active debts should compound the expense burden."""
-        scenario_one = _make_scenario(
-            basic_person, basic_accounts, debts=[mortgage_debt]
-        )
+        scenario_one = _make_scenario(basic_person, basic_accounts, debts=[mortgage_debt])
         scenario_two = _make_scenario(
             basic_person, basic_accounts, debts=[mortgage_debt, student_loan]
         )
@@ -432,12 +418,8 @@ class TestDebtIntegration:
         self, basic_person, basic_accounts, auto_loan, mortgage_debt
     ):
         """Auto loan (payoff 2025) should have less impact than mortgage (payoff 2040)."""
-        scenario_auto = _make_scenario(
-            basic_person, basic_accounts, debts=[auto_loan]
-        )
-        scenario_mortgage = _make_scenario(
-            basic_person, basic_accounts, debts=[mortgage_debt]
-        )
+        scenario_auto = _make_scenario(basic_person, basic_accounts, debts=[auto_loan])
+        scenario_mortgage = _make_scenario(basic_person, basic_accounts, debts=[mortgage_debt])
 
         result_auto = _run(scenario_auto)
         result_mortgage = _run(scenario_mortgage)
@@ -456,6 +438,7 @@ class TestDebtIntegration:
 # Income Tax Treatment Differentiation Tests
 # ---------------------------------------------------------------------------
 
+
 class TestIncomeTaxTreatmentIntegration:
     """Test that the simulator differentiates income by tax treatment."""
 
@@ -470,9 +453,7 @@ class TestIncomeTaxTreatmentIntegration:
             cola_type=COLAType.NONE,
             tax_treatment=IncomeTaxTreatment.TAX_FREE,
         )
-        scenario = _make_scenario(
-            basic_person, basic_accounts, income_streams=[muni_stream]
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, income_streams=[muni_stream])
         result = _run(scenario)
         assert result is not None
         assert result.success_rate >= 0
@@ -488,9 +469,7 @@ class TestIncomeTaxTreatmentIntegration:
             cola_type=COLAType.NONE,
             tax_treatment=IncomeTaxTreatment.CAPITAL_GAINS,
         )
-        scenario = _make_scenario(
-            basic_person, basic_accounts, income_streams=[cap_stream]
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, income_streams=[cap_stream])
         result = _run(scenario)
         assert result is not None
         assert result.success_rate >= 0
@@ -507,9 +486,7 @@ class TestIncomeTaxTreatmentIntegration:
             cola_rate=0.02,
             tax_treatment=IncomeTaxTreatment.ORDINARY,
         )
-        scenario = _make_scenario(
-            basic_person, basic_accounts, income_streams=[pension]
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, income_streams=[pension])
         result = _run(scenario)
         assert result is not None
 
@@ -542,9 +519,7 @@ class TestIncomeTaxTreatmentIntegration:
                 tax_treatment=IncomeTaxTreatment.TAX_FREE,
             ),
         ]
-        scenario = _make_scenario(
-            basic_person, basic_accounts, income_streams=streams
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, income_streams=streams)
         result = _run(scenario)
         assert result is not None
         assert result.success_rate >= 0
@@ -592,6 +567,7 @@ class TestIncomeTaxTreatmentIntegration:
 # ---------------------------------------------------------------------------
 # Combined Integration Tests
 # ---------------------------------------------------------------------------
+
 
 class TestCombinedPhase4Integration:
     """Test combinations of healthcare, real estate, debt, and income streams."""
@@ -666,11 +642,10 @@ class TestCombinedPhase4Integration:
         self, basic_person, basic_accounts, rental_property, active_debt
     ):
         """Rental income should partially offset debt payment burden."""
-        scenario_debt_only = _make_scenario(
-            basic_person, basic_accounts, debts=[active_debt]
-        )
+        scenario_debt_only = _make_scenario(basic_person, basic_accounts, debts=[active_debt])
         scenario_debt_plus_rental = _make_scenario(
-            basic_person, basic_accounts,
+            basic_person,
+            basic_accounts,
             real_estate=[rental_property],
             debts=[active_debt],
         )
@@ -694,11 +669,10 @@ class TestCombinedPhase4Integration:
         )
         hc = HealthcareConfig()
 
-        scenario_hc_only = _make_scenario(
-            basic_person, basic_accounts, healthcare_config=hc
-        )
+        scenario_hc_only = _make_scenario(basic_person, basic_accounts, healthcare_config=hc)
         scenario_hc_plus_pension = _make_scenario(
-            basic_person, basic_accounts,
+            basic_person,
+            basic_accounts,
             income_streams=[pension],
             healthcare_config=hc,
         )
@@ -798,6 +772,7 @@ class TestCombinedPhase4Integration:
 # Edge Case Tests
 # ---------------------------------------------------------------------------
 
+
 class TestPhase4EdgeCases:
     """Edge cases for Phase 4 integration."""
 
@@ -812,9 +787,7 @@ class TestPhase4EdgeCases:
             mortgage_balance=0,
             mortgage_type=MortgageType.PAID_OFF,
         )
-        scenario = _make_scenario(
-            basic_person, basic_accounts, real_estate=[residence]
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, real_estate=[residence])
         result = _run(scenario)
         assert result is not None
 
@@ -830,9 +803,7 @@ class TestPhase4EdgeCases:
             minimum_payment=Decimal("0"),
             origination_date=date(2024, 1, 1),
         )
-        scenario = _make_scenario(
-            basic_person, basic_accounts, debts=[deferred]
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, debts=[deferred])
         result = _run(scenario)
         assert result is not None
 
@@ -848,9 +819,7 @@ class TestPhase4EdgeCases:
         # Default treatment should be ORDINARY
         assert stream.tax_treatment == IncomeTaxTreatment.ORDINARY
 
-        scenario = _make_scenario(
-            basic_person, basic_accounts, income_streams=[stream]
-        )
+        scenario = _make_scenario(basic_person, basic_accounts, income_streams=[stream])
         result = _run(scenario)
         assert result is not None
 

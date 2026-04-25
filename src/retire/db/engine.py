@@ -9,9 +9,9 @@ The database backend is determined by the RETIRE_DATABASE_URL environment variab
 """
 
 import logging
-from typing import AsyncGenerator, Optional
+from collections.abc import AsyncGenerator
 
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from retire.config import settings
 
@@ -46,7 +46,7 @@ def _create_engine():
         # PostgreSQL mode: full production config
         logger.info("Using PostgreSQL database")
         # Use PgBouncer URL for app traffic if configured, else direct connection
-        effective_url = getattr(settings, 'pgbouncer_url', None) or db_url
+        effective_url = getattr(settings, "pgbouncer_url", None) or db_url
 
         return create_async_engine(
             effective_url,
@@ -79,6 +79,7 @@ def _get_engine():
 # Property-like access to engine for backward compatibility
 class _EngineProxy:
     """Proxy to lazily initialize the engine on first access."""
+
     def __getattr__(self, name):
         return getattr(_get_engine(), name)
 
@@ -114,7 +115,7 @@ def get_async_session_factory():
 async_session = get_async_session_factory
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
+async def get_db() -> AsyncGenerator[AsyncSession]:
     """
     Dependency for FastAPI to get database session.
 
@@ -148,10 +149,13 @@ async def init_db() -> None:
     so we catch and retry on "already exists" errors.
     """
     import asyncio
+
     from sqlalchemy.exc import OperationalError
-    from retire.db.models import Base, SimulationJobORM
+
     from retire.db.audit import AuditLogORM
     from retire.db.jobs import JobORM
+    from retire.db.models import Base, SimulationJobORM
+
     # Force model registration
     _ = AuditLogORM, JobORM, SimulationJobORM
 
@@ -237,9 +241,9 @@ async def get_db_info() -> dict:
                 version = result.scalar()
                 result = await conn.execute(text("SELECT current_database()"))
                 db_name = result.scalar()
-                result = await conn.execute(text(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                ))
+                result = await conn.execute(
+                    text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()")
+                )
                 connections = result.scalar()
                 return {
                     "database": db_name,
@@ -256,9 +260,13 @@ async def get_db_info() -> dict:
 # TRANSACTION MANAGER
 
 try:
-    from retire.db.transactions import TransactionManager, create_transaction_manager, IsolationLevel
+    from retire.db.transactions import (
+        IsolationLevel,
+        TransactionManager,
+        create_transaction_manager,
+    )
 
-    _tx_manager: Optional[TransactionManager] = None
+    _tx_manager: TransactionManager | None = None
 
     def get_transaction_manager() -> TransactionManager:
         """

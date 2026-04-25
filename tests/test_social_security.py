@@ -1,17 +1,16 @@
 """Tests for Social Security benefit calculations."""
 
 import pytest
-from datetime import date
 
 from retire.engine.social_security import (
-    SocialSecurityCalculator,
-    EarningsRecord,
-    SSBenefit,
     BEND_POINT_1_2024,
     BEND_POINT_2_2024,
     REPLACEMENT_RATE_1,
     REPLACEMENT_RATE_2,
     REPLACEMENT_RATE_3,
+    EarningsRecord,
+    SocialSecurityCalculator,
+    SSBenefit,
 )
 
 
@@ -54,15 +53,15 @@ class TestSocialSecurityCalculatorInitialization:
         """
         # Test 1958 - should be 66 years 8 months
         calc = SocialSecurityCalculator(birth_year=1958)
-        assert abs(calc.fra - (66 + 8/12)) < 0.001  # 66.667
+        assert abs(calc.fra - (66 + 8 / 12)) < 0.001  # 66.667
 
         # Test 1955 - should be 66 years 2 months
         calc = SocialSecurityCalculator(birth_year=1955)
-        assert abs(calc.fra - (66 + 2/12)) < 0.001  # 66.167
+        assert abs(calc.fra - (66 + 2 / 12)) < 0.001  # 66.167
 
         # Test 1959 - should be 66 years 10 months
         calc = SocialSecurityCalculator(birth_year=1959)
-        assert abs(calc.fra - (66 + 10/12)) < 0.001  # 66.833
+        assert abs(calc.fra - (66 + 10 / 12)) < 0.001  # 66.833
 
 
 class TestAIMECalculation:
@@ -79,10 +78,7 @@ class TestAIMECalculation:
     def test_aime_with_less_than_35_years(self, ss_calculator):
         """Test AIME calculation with fewer than 35 years."""
         # Only 20 years of earnings
-        earnings = [
-            EarningsRecord(year=2000 + i, earnings=60000)
-            for i in range(20)
-        ]
+        earnings = [EarningsRecord(year=2000 + i, earnings=60000) for i in range(20)]
 
         aime = ss_calculator.calculate_aime(earnings)
 
@@ -95,10 +91,7 @@ class TestAIMECalculation:
     def test_aime_with_high_earner(self, ss_calculator):
         """Test AIME for high earner hitting wage cap."""
         # 35 years at maximum taxable earnings
-        earnings = [
-            EarningsRecord(year=1990 + i, earnings=160000)
-            for i in range(35)
-        ]
+        earnings = [EarningsRecord(year=1990 + i, earnings=160000) for i in range(35)]
 
         aime = ss_calculator.calculate_aime(earnings)
 
@@ -109,10 +102,7 @@ class TestAIMECalculation:
     def test_aime_with_low_earner(self, ss_calculator):
         """Test AIME for low earner."""
         # 35 years at $30k
-        earnings = [
-            EarningsRecord(year=1990 + i, earnings=30000)
-            for i in range(35)
-        ]
+        earnings = [EarningsRecord(year=1990 + i, earnings=30000) for i in range(35)]
 
         aime = ss_calculator.calculate_aime(earnings)
 
@@ -124,18 +114,14 @@ class TestAIMECalculation:
         """Test that AIME uses highest 35 years."""
         # 40 years, with last 5 being much higher
         earnings = [
-            EarningsRecord(year=1985 + i, earnings=40000 if i < 35 else 100000)
-            for i in range(40)
+            EarningsRecord(year=1985 + i, earnings=40000 if i < 35 else 100000) for i in range(40)
         ]
 
         aime = ss_calculator.calculate_aime(earnings)
 
         # Should use the higher earning years
         # Calculate with only lower years
-        low_earnings = [
-            EarningsRecord(year=1985 + i, earnings=40000)
-            for i in range(35)
-        ]
+        low_earnings = [EarningsRecord(year=1985 + i, earnings=40000) for i in range(35)]
         aime_low = ss_calculator.calculate_aime(low_earnings)
 
         # AIME with mixed earnings should be higher
@@ -165,8 +151,7 @@ class TestPIACalculation:
 
         # PIA = 90% of first $1,174 + 32% of remainder
         expected = (
-            BEND_POINT_1_2024 * REPLACEMENT_RATE_1 +
-            (aime - BEND_POINT_1_2024) * REPLACEMENT_RATE_2
+            BEND_POINT_1_2024 * REPLACEMENT_RATE_1 + (aime - BEND_POINT_1_2024) * REPLACEMENT_RATE_2
         )
         assert abs(pia - expected) < 1
 
@@ -179,9 +164,9 @@ class TestPIACalculation:
 
         # PIA = 90% of first BP + 32% between BPs + 15% above
         expected = (
-            BEND_POINT_1_2024 * REPLACEMENT_RATE_1 +
-            (BEND_POINT_2_2024 - BEND_POINT_1_2024) * REPLACEMENT_RATE_2 +
-            (aime - BEND_POINT_2_2024) * REPLACEMENT_RATE_3
+            BEND_POINT_1_2024 * REPLACEMENT_RATE_1
+            + (BEND_POINT_2_2024 - BEND_POINT_1_2024) * REPLACEMENT_RATE_2
+            + (aime - BEND_POINT_2_2024) * REPLACEMENT_RATE_3
         )
         assert abs(pia - expected) < 1
 
@@ -306,13 +291,9 @@ class TestBenefitAtAge:
 class TestFullBenefitCalculation:
     """Test full benefit calculation with all scenarios."""
 
-    def test_full_benefit_from_earnings_history(
-        self, ss_calculator, sample_earnings_history
-    ):
+    def test_full_benefit_from_earnings_history(self, ss_calculator, sample_earnings_history):
         """Test full benefit calculation from earnings history."""
-        benefit = ss_calculator.calculate_full_benefit(
-            earnings_history=sample_earnings_history
-        )
+        benefit = ss_calculator.calculate_full_benefit(earnings_history=sample_earnings_history)
 
         assert isinstance(benefit, SSBenefit)
         assert benefit.aime > 0
@@ -323,9 +304,7 @@ class TestFullBenefitCalculation:
 
     def test_full_benefit_from_estimated_pia(self, ss_calculator):
         """Test full benefit calculation from estimated PIA."""
-        benefit = ss_calculator.calculate_full_benefit(
-            estimated_pia=2500
-        )
+        benefit = ss_calculator.calculate_full_benefit(estimated_pia=2500)
 
         assert benefit.pia == 2500
         assert benefit.aime == 0  # Not calculated
@@ -351,7 +330,9 @@ class TestFullBenefitCalculation:
         # Optimal age should be based on NPV
         assert benefit.optimal_claiming_age in range(62, 71)
         # Optimal benefit should match the benefit at optimal age
-        assert benefit.optimal_monthly_benefit == benefit.benefit_at_age[benefit.optimal_claiming_age]
+        assert (
+            benefit.optimal_monthly_benefit == benefit.benefit_at_age[benefit.optimal_claiming_age]
+        )
 
     def test_lifetime_value_calculation(self, ss_calculator):
         """Test lifetime value (NPV) calculation."""
@@ -399,9 +380,7 @@ class TestSpousalBenefit:
         )
 
         # Should get own benefit
-        own_benefit = ss_calculator.calculate_benefit_at_age(
-            lower_earner_pia, claiming_age
-        )
+        own_benefit = ss_calculator.calculate_benefit_at_age(lower_earner_pia, claiming_age)
         assert abs(spousal - own_benefit) < 1
 
     def test_spousal_benefit_early_claiming_reduction(self, ss_calculator):
@@ -443,9 +422,7 @@ class TestSurvivorBenefit:
         deceased_pia = 2500
         survivor_age = ss_calculator.fra
 
-        survivor_benefit = ss_calculator.calculate_survivor_benefit(
-            deceased_pia, survivor_age
-        )
+        survivor_benefit = ss_calculator.calculate_survivor_benefit(deceased_pia, survivor_age)
 
         # At FRA, should get full deceased's benefit
         assert survivor_benefit == deceased_pia
@@ -455,9 +432,7 @@ class TestSurvivorBenefit:
         deceased_pia = 2500
         survivor_age = 60  # Earliest eligibility
 
-        survivor_benefit = ss_calculator.calculate_survivor_benefit(
-            deceased_pia, survivor_age
-        )
+        survivor_benefit = ss_calculator.calculate_survivor_benefit(deceased_pia, survivor_age)
 
         # Should be reduced (maximum 28.5% reduction)
         max_reduction = 0.285
@@ -471,9 +446,7 @@ class TestSurvivorBenefit:
         deceased_pia = 3000
         survivor_age = 63
 
-        survivor_benefit = ss_calculator.calculate_survivor_benefit(
-            deceased_pia, survivor_age
-        )
+        survivor_benefit = ss_calculator.calculate_survivor_benefit(deceased_pia, survivor_age)
 
         # Should be reduced but not as much as age 60
         assert survivor_benefit > deceased_pia * 0.715  # More than max reduction
@@ -488,9 +461,7 @@ class TestBenefitEstimation:
         current_income = 75000
         years_worked = 35
 
-        pia = ss_calculator.estimate_benefit_from_income(
-            current_income, years_worked
-        )
+        pia = ss_calculator.estimate_benefit_from_income(current_income, years_worked)
 
         # Should produce reasonable PIA
         assert pia > 1000
@@ -501,9 +472,7 @@ class TestBenefitEstimation:
         current_income = 200000  # Above wage cap
         years_worked = 35
 
-        pia = ss_calculator.estimate_benefit_from_income(
-            current_income, years_worked
-        )
+        pia = ss_calculator.estimate_benefit_from_income(current_income, years_worked)
 
         # Should be capped at maximum
         assert pia > 2500
@@ -514,9 +483,7 @@ class TestBenefitEstimation:
         current_income = 30000
         years_worked = 35
 
-        pia = ss_calculator.estimate_benefit_from_income(
-            current_income, years_worked
-        )
+        pia = ss_calculator.estimate_benefit_from_income(current_income, years_worked)
 
         # Should be lower but still reasonable due to 90% replacement
         assert pia > 800
@@ -527,14 +494,10 @@ class TestBenefitEstimation:
         current_income = 60000
         years_worked = 20
 
-        pia = ss_calculator.estimate_benefit_from_income(
-            current_income, years_worked
-        )
+        pia = ss_calculator.estimate_benefit_from_income(current_income, years_worked)
 
         # Should be lower due to zero years
-        pia_full = ss_calculator.estimate_benefit_from_income(
-            current_income, 35
-        )
+        pia_full = ss_calculator.estimate_benefit_from_income(current_income, 35)
 
         assert pia < pia_full
 
