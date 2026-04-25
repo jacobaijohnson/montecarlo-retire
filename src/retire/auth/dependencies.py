@@ -64,6 +64,16 @@ async def _verify_jwt_token(
             verifier = get_jwks_verifier()
             claims = await verifier.verify_token(token)
             if claims:
+                # ----------------------------------------------------------------
+                # Token-type enforcement — only access tokens are valid as Bearer.
+                # ----------------------------------------------------------------
+                if claims.get("token_type") != "access":
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Bearer token must be an access token",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+
                 # Better Auth JWT verified successfully
                 user_id = claims.get("sub")
                 email = claims.get("email")
@@ -115,6 +125,8 @@ async def _verify_jwt_token(
         except RuntimeError:
             # JWKS verifier not initialized — skip JWKS verification
             logger.debug("JWKS verifier not initialized, falling back to local JWT")
+        except HTTPException:
+            raise  # Propagate token_type rejection directly
         except Exception as e:
             logger.debug(f"JWKS verification failed: {e}, trying local JWT")
 
