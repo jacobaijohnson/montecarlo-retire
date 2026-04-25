@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Security headers** (CSP, X-Frame-Options, HSTS, Referrer-Policy) in `next.config.js`.
 - **Docker health checks** in all Dockerfiles.
 - **Error boundaries** and loading states for graceful failure recovery.
-- **168 automated tests** across frontend and backend.
+- **1,347 automated tests** across frontend and backend.
 
 ### Changed
 

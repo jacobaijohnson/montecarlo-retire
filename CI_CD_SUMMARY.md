@@ -44,7 +44,7 @@ Additionally, all GitHub Actions used in the workflows (e.g., `actions/checkout`
 
 ## 3. Test Suite Remediation
 
-Significant effort was invested in fixing pre-existing test failures to ensure the CI pipeline provides reliable feedback. The backend test suite improved from **1,134 passed / 137 failed / 92 errors** to **1,330 passed / 21 failed / 1 error**.
+Significant effort was invested in fixing pre-existing test failures to ensure the CI pipeline provides reliable feedback. The backend test suite improved from **1,134 passed / 137 failed / 92 errors** to **1,347 collected** (run `python -m pytest --collect-only -q` to verify current count).
 
 Key fixes included:
 - **Missing Dependencies**: Added `python-dateutil`, `scipy`, `python-jose`, and `aiosqlite` to `pyproject.toml`.
