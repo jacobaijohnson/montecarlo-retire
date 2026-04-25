@@ -130,7 +130,7 @@ from enum import Enum
 from typing import Callable, Optional, Tuple, List, Dict, Any
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats
+from scipy import special, stats
 from scipy.stats import qmc
 from scipy.optimize import minimize
 import warnings
@@ -4430,9 +4430,9 @@ class VineCopula:
         Q = (t1**2 + t2**2 - 2 * rho * t1 * t2) / (1 - rho**2)
 
         ll = (
-            np.log(stats.gamma((df + 2) / 2))
-            + np.log(stats.gamma(df / 2))
-            - 2 * np.log(stats.gamma((df + 1) / 2))
+            scipy.special.gammaln((df + 2) / 2)
+            + scipy.special.gammaln(df / 2)
+            - 2 * scipy.special.gammaln((df + 1) / 2)
             - 0.5 * np.log(1 - rho**2)
             + ((df + 1) / 2) * (np.log(1 + t1**2 / df) + np.log(1 + t2**2 / df))
             - ((df + 2) / 2) * np.log(1 + Q / df)
