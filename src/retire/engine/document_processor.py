@@ -326,18 +326,25 @@ class DocumentProcessor:
         try:
             from pathlib import Path
 
-            # Validate file path (SE-007: prevent directory traversal)
+            # Fix E: resolve path once and use only the resolved path throughout
             import tempfile
-            resolved = Path(file_path).resolve()
-            if not resolved.is_file():
+            safe_path = Path(file_path).resolve()
+            if not safe_path.is_file():
                 raise FileNotFoundError(f"File not found: {file_path}")
-            if not str(resolved).endswith('.pdf'):
-                raise ValueError(f"Expected PDF file, got: {resolved.suffix}")
+
+            # Fix E: use Path.is_relative_to() (Python 3.9+) instead of str.startswith
             allowed_dir = Path(tempfile.gettempdir()).resolve()
-            if not str(resolved).startswith(str(allowed_dir)):
+            if not safe_path.is_relative_to(allowed_dir):
                 raise ValueError("File path outside allowed directory")
 
-            reader = PdfReader(file_path)
+            # Fix E: size check BEFORE reading content
+            _MAX_PDF_BYTES = 25 * 1024 * 1024  # 25 MB
+            if safe_path.stat().st_size > _MAX_PDF_BYTES:
+                raise ValueError(
+                    f"PDF exceeds maximum allowed size of 25 MB"
+                )
+
+            reader = PdfReader(safe_path)  # Fix E: open resolved path, not original
             text_parts: list[str] = []
             for page in reader.pages:
                 page_text = page.extract_text()
@@ -363,14 +370,9 @@ class DocumentProcessor:
             )
             return result
 
-        except FileNotFoundError:
-            return ExtractedData(
-                document_type=DocumentType.UNKNOWN,
-                confidence=0.0,
-                raw_text="",
-                extraction_notes=[f"File not found: {file_path}"],
-            )
-        except Exception as e:
+        except (FileNotFoundError, ValueError):
+            raise
+        except (OSError, PermissionError) as e:
             return ExtractedData(
                 document_type=DocumentType.UNKNOWN,
                 confidence=0.0,
