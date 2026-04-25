@@ -19,6 +19,7 @@ Flow:
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import time
@@ -37,6 +38,9 @@ logger = logging.getLogger(__name__)
 # Hard-pinned algorithm allowlist — never trust the `alg` field from the JWKS itself.
 # Algorithm confusion (e.g. RS256→HS256) is a class of critical JWT vulnerabilities.
 ALLOWED_JWKS_ALGORITHMS = ("RS256", "ES256")
+
+# Negative-cache backoff: if JWKS fetch fails, don't retry for this many seconds.
+_NEGATIVE_CACHE_TTL = 30
 
 
 def _validate_jwks_host(url: str) -> str:
@@ -99,6 +103,8 @@ class JWKSVerifier:
         self.cache_ttl = cache_ttl
         self._keys: dict = {}
         self._last_fetch: float = 0
+        self._last_failed_fetch: float = 0  # Negative-cache timestamp
+        self._lock: asyncio.Lock = asyncio.Lock()
 
     async def _fetch_jwks(self) -> dict:
         """Fetch JWKS from the Better Auth endpoint."""
@@ -114,28 +120,36 @@ class JWKSVerifier:
                     for key in jwks_data.get("keys", [])
                 }
                 self._last_fetch = time.time()
+                self._last_failed_fetch = 0  # Reset negative cache on success
                 logger.info(
                     f"Fetched {len(self._keys)} keys from JWKS endpoint"
                 )
                 return jwks_data
         except Exception as e:
             logger.error(f"Failed to fetch JWKS from {self.jwks_url}: {e}")
+            self._last_failed_fetch = time.time()  # Engage negative cache
             return {}
 
     async def _get_signing_key(self, kid: str) -> Optional[dict]:
         """Get the signing key for a given key ID, refreshing cache if needed."""
-        # Check if cache is stale
-        if time.time() - self._last_fetch > self.cache_ttl:
-            await self._fetch_jwks()
+        async with self._lock:
+            now = time.time()
+            # Honour negative cache — don't hammer a failing upstream.
+            if self._last_failed_fetch and now - self._last_failed_fetch < _NEGATIVE_CACHE_TTL:
+                return self._keys.get(kid)
 
-        # Try to find the key
-        key = self._keys.get(kid)
-        if key is None:
-            # Key not found — maybe keys were rotated, try refreshing
-            await self._fetch_jwks()
+            # Check if cache is stale
+            if now - self._last_fetch > self.cache_ttl:
+                await self._fetch_jwks()
+
+            # Try to find the key
             key = self._keys.get(kid)
+            if key is None:
+                # Key not found — maybe keys were rotated, try refreshing
+                await self._fetch_jwks()
+                key = self._keys.get(kid)
 
-        return key
+            return key
 
     async def verify_token(self, token: str) -> Optional[dict]:
         """
