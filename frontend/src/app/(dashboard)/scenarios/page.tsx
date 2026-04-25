@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,60 +24,25 @@ import {
   TrendingUp,
   DollarSign,
   Target,
+  Loader2,
 } from "lucide-react";
+import {
+  useScenarios,
+  useDeleteScenario,
+  useCloneScenario,
+} from "@/lib/hooks/use-scenarios";
 import type { ScenarioSummary } from "@/types";
 
-// Demo mock data
-const MOCK_SCENARIOS: ScenarioSummary[] = [
-  {
-    id: "1",
-    name: "Conservative Base Case",
-    description: "60/40 portfolio, 4% withdrawal, retire at 65",
-    created_at: "2026-03-15T10:00:00Z",
-    updated_at: "2026-04-05T14:30:00Z",
-    total_balance: 1250000,
-    success_rate: 0.87,
-  },
-  {
-    id: "2",
-    name: "Aggressive Growth",
-    description: "80/20 portfolio, 3.5% withdrawal, retire at 62",
-    created_at: "2026-03-20T08:00:00Z",
-    updated_at: "2026-04-04T09:15:00Z",
-    total_balance: 1850000,
-    success_rate: 0.72,
-  },
-  {
-    id: "3",
-    name: "Early Retirement",
-    description: "FIRE strategy, retire at 55, lean expenses",
-    created_at: "2026-04-01T12:00:00Z",
-    updated_at: "2026-04-06T11:00:00Z",
-    total_balance: 2100000,
-    success_rate: 0.64,
-  },
-  {
-    id: "4",
-    name: "With Spouse - Joint Plan",
-    description: "Dual income, joint SS benefits, retire at 67",
-    created_at: "2026-04-02T15:00:00Z",
-    updated_at: "2026-04-06T08:45:00Z",
-    total_balance: 3200000,
-    success_rate: 0.93,
-  },
-  {
-    id: "5",
-    name: "Roth Conversion Ladder",
-    description: "Tax optimization with Roth conversions pre-retirement",
-    created_at: "2026-04-03T09:00:00Z",
-    updated_at: "2026-04-05T16:20:00Z",
-    total_balance: 1750000,
-    success_rate: null,
-  },
-];
-
-function ScenarioCard({ scenario }: { scenario: ScenarioSummary }) {
-  const [showConfirmDelete, setShowConfirmDelete] = useState(false);
+function ScenarioCard({
+  scenario,
+  onDelete,
+  onClone,
+}: {
+  scenario: ScenarioSummary;
+  onDelete: (id: string, name: string) => void;
+  onClone: (id: string, name: string) => void;
+}) {
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const successColor =
     scenario.success_rate === null
@@ -129,44 +96,105 @@ function ScenarioCard({ scenario }: { scenario: ScenarioSummary }) {
             <Edit className="h-3 w-3" />
           </Button>
         </Link>
-        <Button variant="outline" size="sm">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onClone(scenario.id, scenario.name)}
+        >
           <Copy className="h-3 w-3" />
         </Button>
-        {showConfirmDelete ? (
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setShowConfirmDelete(false)}
-          >
-            Confirm
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowConfirmDelete(true)}
-          >
-            <Trash2 className="h-3 w-3" />
-          </Button>
-        )}
+
+        {/* Delete with AlertDialog confirmation + 5-second undo toast */}
+        <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
+          <AlertDialog.Trigger asChild>
+            <Button variant="outline" size="sm">
+              <Trash2 className="h-3 w-3" />
+            </Button>
+          </AlertDialog.Trigger>
+          <AlertDialog.Portal>
+            <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+            <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-card p-6 shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
+              <AlertDialog.Title className="text-lg font-semibold">
+                Delete scenario?
+              </AlertDialog.Title>
+              <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
+                <strong>&ldquo;{scenario.name}&rdquo;</strong> will be deleted.
+                You will have 5 seconds to undo after confirming.
+              </AlertDialog.Description>
+              <div className="mt-6 flex justify-end gap-3">
+                <AlertDialog.Cancel asChild>
+                  <Button variant="outline">Cancel</Button>
+                </AlertDialog.Cancel>
+                <AlertDialog.Action asChild>
+                  <Button
+                    variant="destructive"
+                    onClick={() => {
+                      setDeleteOpen(false);
+                      onDelete(scenario.id, scenario.name);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </AlertDialog.Action>
+              </div>
+            </AlertDialog.Content>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
       </CardFooter>
     </Card>
   );
 }
 
 export default function ScenariosPage() {
-  const scenariosList = MOCK_SCENARIOS;
+  const { data: scenariosList = [], isLoading } = useScenarios();
+  const deleteMutation = useDeleteScenario();
+  const cloneMutation = useCloneScenario();
+
+  const handleDelete = (id: string, name: string) => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (!cancelled) {
+        deleteMutation.mutate(id, {
+          onError: () =>
+            toast.error(`Failed to delete "${name}"`),
+        });
+      }
+    }, 5000);
+
+    toast(`Deleting "${name}"`, {
+      duration: 5000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          cancelled = true;
+          clearTimeout(timer);
+          toast.success("Deletion cancelled");
+        },
+      },
+    });
+  };
+
+  const handleClone = (id: string, name: string) => {
+    cloneMutation.mutate(
+      { id, name: `Copy of ${name}` },
+      {
+        onSuccess: () => toast.success(`Cloned "${name}"`),
+        onError: () => toast.error(`Failed to clone "${name}"`),
+      }
+    );
+  };
 
   const totalBalance = scenariosList.reduce(
     (sum, s) => sum + s.total_balance,
     0
   );
+  const successScenarios = scenariosList.filter(
+    (s) => s.success_rate !== null
+  );
   const avgSuccess =
-    scenariosList.filter((s) => s.success_rate !== null).length
-      ? scenariosList
-          .filter((s) => s.success_rate !== null)
-          .reduce((sum, s) => sum + (s.success_rate ?? 0), 0) /
-        scenariosList.filter((s) => s.success_rate !== null).length
+    successScenarios.length > 0
+      ? successScenarios.reduce((sum, s) => sum + (s.success_rate ?? 0), 0) /
+        successScenarios.length
       : null;
 
   return (
@@ -206,12 +234,44 @@ export default function ScenariosPage() {
         />
       </div>
 
+      {/* Loading state */}
+      {isLoading && (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      )}
+
+      {/* Empty state */}
+      {!isLoading && scenariosList.length === 0 && (
+        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16 text-center">
+          <Target className="mb-4 h-12 w-12 text-muted-foreground" />
+          <h2 className="mb-2 text-xl font-semibold">No scenarios yet</h2>
+          <p className="mb-6 max-w-sm text-sm text-muted-foreground">
+            Create your first scenario to start modeling your retirement
+            projections with Monte Carlo simulations.
+          </p>
+          <Link href="/scenarios/new">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              Create your first scenario
+            </Button>
+          </Link>
+        </div>
+      )}
+
       {/* Scenario Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {scenariosList.map((scenario) => (
-          <ScenarioCard key={scenario.id} scenario={scenario} />
-        ))}
-      </div>
+      {!isLoading && scenariosList.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {scenariosList.map((scenario) => (
+            <ScenarioCard
+              key={scenario.id}
+              scenario={scenario}
+              onDelete={handleDelete}
+              onClone={handleClone}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
