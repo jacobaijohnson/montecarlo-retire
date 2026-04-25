@@ -70,6 +70,51 @@ AWI_HISTORY = {
 }
 AWI_2023 = AWI_HISTORY[2023]  # Keep backward compatibility
 
+# Historical Social Security wage base (taxable maximum) by year.
+# Source: SSA.gov/oact/cola/cbb.html
+SS_WAGE_BASE_HISTORY: dict[int, float] = {
+    1937: 3000, 1938: 3000, 1939: 3000, 1940: 3000, 1941: 3000, 1942: 3000,
+    1943: 3000, 1944: 3000, 1945: 3000, 1946: 3000, 1947: 3000, 1948: 3000,
+    1949: 3000, 1950: 3000, 1951: 3600, 1952: 3600, 1953: 3600, 1954: 3600,
+    1955: 4200, 1956: 4200, 1957: 4200, 1958: 4200, 1959: 4800, 1960: 4800,
+    1961: 4800, 1962: 4800, 1963: 4800, 1964: 4800, 1965: 4800, 1966: 6600,
+    1967: 6600, 1968: 7800, 1969: 7800, 1970: 7800, 1971: 7800, 1972: 9000,
+    1973: 10800, 1974: 13200, 1975: 14100, 1976: 15300, 1977: 16500, 1978: 17700,
+    1979: 22900, 1980: 25900, 1981: 29700, 1982: 32400, 1983: 35700, 1984: 37800,
+    1985: 39600, 1986: 42000, 1987: 43800, 1988: 45000, 1989: 48000, 1990: 51300,
+    1991: 53400, 1992: 55500, 1993: 57600, 1994: 60600, 1995: 61200, 1996: 62700,
+    1997: 65400, 1998: 68400, 1999: 72600, 2000: 76200, 2001: 80400, 2002: 84900,
+    2003: 87000, 2004: 87900, 2005: 90000, 2006: 94200, 2007: 97500, 2008: 102000,
+    2009: 106800, 2010: 106800, 2011: 106800, 2012: 110100, 2013: 113700, 2014: 117000,
+    2015: 118500, 2016: 118500, 2017: 127200, 2018: 128400, 2019: 132900, 2020: 137700,
+    2021: 142800, 2022: 147000, 2023: 160200, 2024: 168600, 2025: 176100,
+}
+
+
+def _awi_trailing_growth_rate() -> float:
+    """Return the trailing 10-year geometric mean AWI growth rate."""
+    max_year = max(AWI_HISTORY.keys())
+    base_year = max_year - 10
+    return (AWI_HISTORY[max_year] / AWI_HISTORY[base_year]) ** (1 / 10) - 1
+
+
+def _get_ss_wage_base(year: int) -> float:
+    """Return the SS taxable wage base for *year*.
+
+    Looks up SS_WAGE_BASE_HISTORY; for years beyond the table, projects
+    forward using the trailing 10-year AWI growth rate (the wage base
+    tracks AWI growth).
+    """
+    if year in SS_WAGE_BASE_HISTORY:
+        return float(SS_WAGE_BASE_HISTORY[year])
+    min_known = min(SS_WAGE_BASE_HISTORY.keys())
+    max_known = max(SS_WAGE_BASE_HISTORY.keys())
+    if year < min_known:
+        return float(SS_WAGE_BASE_HISTORY[min_known])
+    # year > max_known: project forward
+    rate = _awi_trailing_growth_rate()
+    return float(SS_WAGE_BASE_HISTORY[max_known]) * (1 + rate) ** (year - max_known)
+
 # 2024 bend points (SSA published)
 BEND_POINT_1_2024 = 1174
 BEND_POINT_2_2024 = 7078
@@ -241,9 +286,8 @@ class SocialSecurityCalculator:
         indexed_earnings = []
 
         for record in earnings_history:
-            # Cap at maximum taxable earnings for that year
-            # Simplified: using 2024 cap for all years
-            capped = min(record.earnings, MAX_TAXABLE_EARNINGS_2024)
+            # A) Cap at the correct per-year SS taxable wage base.
+            capped = min(record.earnings, _get_ss_wage_base(record.year))
 
             # NOTE: Using general wage_growth_rate as proxy for SSA's Average Wage Index.
             # AWI can differ from general wage growth by 0.5-1.5% annually.
