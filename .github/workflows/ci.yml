@@ -95,7 +95,8 @@ jobs:
           python-version: "3.13"
 
       - name: Install dependencies
-        run: uv pip install --system -e ".[dev,ai]"
+        # uv.lock is the single source of truth — use sync --frozen instead of pip install
+        run: uv sync --frozen --extra dev --extra ai
 
       - name: Run tests
         run: pytest
