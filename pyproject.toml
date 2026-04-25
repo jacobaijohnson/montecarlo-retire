@@ -63,6 +63,9 @@ skips = ["B101"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+]
 filterwarnings = [
     "error",
     # SQLAlchemy internally calls datetime.utcnow() in schema reflection (3rd-party, unfixable)
