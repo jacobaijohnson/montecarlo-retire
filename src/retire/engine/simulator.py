@@ -806,12 +806,16 @@ class Simulator:
                 base_withdrawal = (
                     initial_balance_array * self.withdrawal_strategy.withdrawal_rate
                 )
+                # Support both 1-D (chunk paths) and 2-D per-sim (sequential path).
+                _retire_col = max(0, self.scenario.primary.retirement_age - current_age)
+                if inflation_cumulative.ndim == 2:
+                    infl_t = inflation_cumulative[:, year_idx]
+                    infl_retire = inflation_cumulative[:, _retire_col]
+                else:
+                    infl_t = inflation_cumulative[year_idx]
+                    infl_retire = inflation_cumulative[_retire_col]
                 target_array = (
-                    base_withdrawal
-                    * inflation_cumulative[year_idx]
-                    / inflation_cumulative[
-                        max(0, self.scenario.primary.retirement_age - current_age)
-                    ]
+                    base_withdrawal * infl_t / infl_retire
                 )
                 target_array = np.minimum(target_array, prev_total)
             else:
@@ -1164,11 +1168,14 @@ class Simulator:
             n_years=n_years,
             initial_inflation=self.scenario.inflation_rate,
         )
-        # Use mean across simulations for deterministic-API compatibility
-        # (the _simulate_year methods use inflation_cumulative as a 1-D array)
-        mean_inflation = np.mean(stochastic_inflation_rates, axis=0)
-        inflation_cumulative = np.cumprod(1 + mean_inflation)
-        inflation_cumulative = np.concatenate([[1.0], inflation_cumulative[:-1]])
+        # Build per-sim cumulative factors: shape (n_sims, n_years).
+        # Prepend 1.0 so that inflation_cumulative[:, 0] == 1.0 (no inflation
+        # applied in year 0, matching the deterministic convention).
+        _cumul = np.cumprod(1 + stochastic_inflation_rates, axis=1)
+        inflation_cumulative = np.hstack([np.ones((n_sims, 1)), _cumul[:, :-1]])
+        # Scalar mean path used for income-stream / bracket calculations
+        # (these are per-year scalars shared across sims in the current model).
+        _mean_inflation = np.mean(stochastic_inflation_rates, axis=0)
 
         # FICA tracking during accumulation
         fica_total_by_year = np.zeros(n_years)
@@ -1218,7 +1225,7 @@ class Simulator:
                 tax_free_stream_income = 0.0
                 for stream in self.scenario.income_streams:
                     if stream.is_active_at_age(age):
-                        cumulative_inf = float(inflation_cumulative[year_idx]) - 1.0
+                        cumulative_inf = float(np.mean(inflation_cumulative[:, year_idx])) - 1.0
                         stream_income = stream.get_amount_at_age(age, cumulative_inf)
                         treatment = getattr(stream, "tax_treatment", IncomeTaxTreatment.ORDINARY)
                         if treatment == IncomeTaxTreatment.TAX_FREE:
