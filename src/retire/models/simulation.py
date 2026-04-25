@@ -1,7 +1,7 @@
 """Simulation result models."""
 
 from decimal import Decimal
-from typing import Optional, Union
+from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 

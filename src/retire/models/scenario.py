@@ -3,9 +3,16 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Optional, Union
+from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from retire.models.person import Person
+from retire.models.account import Account
+from retire.models.income import IncomeStream
+from retire.models.real_estate import RealEstateAsset
+from retire.models.debt import Debt
+from retire.models.healthcare import HealthcareConfig
 
 _DECIMAL_ZERO = Decimal("0")
 _D = Decimal  # shorthand for inline literals
@@ -16,13 +23,6 @@ def _coerce_decimal(v: object) -> Decimal:
     if isinstance(v, Decimal):
         return v
     return Decimal(str(v))  # type: ignore[arg-type]
-
-from retire.models.person import Person
-from retire.models.account import Account
-from retire.models.income import IncomeStream
-from retire.models.real_estate import RealEstateAsset
-from retire.models.debt import Debt
-from retire.models.healthcare import HealthcareConfig
 
 
 class FilingStatus(str, Enum):
@@ -229,7 +229,10 @@ class Scenario(BaseModel):
     _balance_cache: dict = {}
     _cache_lock: object = None  # Will be initialized in model_post_init
 
-    model_config = ConfigDict(validate_assignment=True, arbitrary_types_allowed=True)
+    model_config = ConfigDict(
+        validate_assignment=True,
+        arbitrary_types_allowed=True,
+    )
 
     # ── Decimal coercion validators ──────────────────────────────────────
     @field_validator(
