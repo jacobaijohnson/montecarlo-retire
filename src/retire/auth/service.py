@@ -20,7 +20,7 @@ from typing import Optional
 
 import bcrypt
 import jwt
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings
@@ -35,6 +35,10 @@ from .models import (
 )
 
 logger = logging.getLogger(__name__)
+
+# NOTE(P2.3-D): this hash is intentionally left in its original broken state
+# for this commit; fix_DUMMY_HASH will replace it in the next commit.
+_DUMMY_HASH = b"$2b$12$K4x5U8l6h8J2m3n4o5p6q7r8s9t0u1v2w3x4y5z6a7b8c9d0e1f2g3h4"
 
 
 class AuthService:
@@ -58,26 +62,15 @@ class AuthService:
         salt = bcrypt.gensalt()
         return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
 
-    # Dummy hash for constant-time comparison on errors (prevents timing attacks)
-    _DUMMY_HASH = b"$2b$12$K4x5U8l6h8J2m3n4o5p6q7r8s9t0u1v2w3x4y5z6a7b8c9d0e1f2g3h4"
-
     def verify_password(self, plain_password: str, hashed_password: str) -> bool:
-        """
-        Verify a password against its hash.
-
-        Uses constant-time comparison to prevent timing attacks.
-        On any error, performs a dummy bcrypt comparison to maintain
-        consistent timing regardless of failure reason.
-        """
+        """Verify a password against its hash (synchronous; see commit D for async fix)."""
         try:
             return bcrypt.checkpw(
                 plain_password.encode("utf-8"),
-                hashed_password.encode("utf-8")
+                hashed_password.encode("utf-8"),
             )
         except Exception:
-            # Perform dummy comparison to maintain constant time
-            # This prevents timing attacks that could detect invalid users
-            bcrypt.checkpw(b"dummy_password", self._DUMMY_HASH)
+            bcrypt.checkpw(b"dummy_password", _DUMMY_HASH)
             return False
 
     # JWT Token Handling
@@ -106,33 +99,35 @@ class AuthService:
 
         return jwt.encode(payload, self.secret_key, algorithm=self.algorithm)
 
-    def create_refresh_token(self, user_id: str) -> tuple[str, str, datetime]:
-        """Create a refresh token. Returns (token, hash, expires_at)."""
+    def create_refresh_token(self, user_id: str) -> tuple[str, str, str, datetime]:
+        """Create a refresh token. Returns (token, token_hash, jti, expires_at)."""
         expires_delta = timedelta(days=self.refresh_token_expire_days)
         expire = datetime.now(timezone.utc) + expires_delta
+        jti = str(uuid.uuid4())
 
         payload = {
             "sub": user_id,
             "type": "refresh",
             "exp": expire,
             "iat": datetime.now(timezone.utc),
-            "jti": str(uuid.uuid4()),
+            "jti": jti,
         }
 
         token = jwt.encode(payload, self.secret_key, algorithm=self.algorithm)
         token_hash = hashlib.sha256(token.encode()).hexdigest()
 
-        return token, token_hash, expire
+        return token, token_hash, jti, expire
 
     async def create_tokens(self, db: AsyncSession, user: UserORM) -> Token:
         """Create both access and refresh tokens."""
         access_token = self.create_access_token(user.id, user.email, user.role)
-        refresh_token, token_hash, expires_at = self.create_refresh_token(user.id)
+        refresh_token, token_hash, jti, expires_at = self.create_refresh_token(user.id)
 
         # Store refresh token in database for revocation
         refresh_token_orm = RefreshTokenORM(
             user_id=user.id,
             token_hash=token_hash,
+            jti=jti,
             expires_at=expires_at,
         )
         db.add(refresh_token_orm)
@@ -160,6 +155,7 @@ class AuthService:
                 role=UserRole(payload.get("role", "user")),
                 exp=datetime.fromtimestamp(payload.get("exp", 0), tz=timezone.utc),
                 token_type=payload.get("type", "access"),
+                jti=payload.get("jti"),
             )
         except jwt.ExpiredSignatureError:
             logger.debug("Token expired")
@@ -168,30 +164,76 @@ class AuthService:
             logger.debug(f"Invalid token: {e}")
             return None
 
+    async def _revoke_all_user_refresh_tokens(
+        self, db: AsyncSession, user_id: str
+    ) -> None:
+        """Revoke every active refresh token for a user (theft mitigation)."""
+        now = datetime.now(timezone.utc)
+        await db.execute(
+            update(RefreshTokenORM)
+            .where(
+                and_(
+                    RefreshTokenORM.user_id == user_id,
+                    RefreshTokenORM.revoked.is_(False),
+                )
+            )
+            .values(revoked=True, revoked_at=now)
+        )
+        await db.flush()
+
     async def refresh_access_token(
         self,
         db: AsyncSession,
-        refresh_token: str
+        refresh_token: str,
     ) -> Optional[Token]:
-        """Use a refresh token to get a new access token."""
+        """
+        Rotate refresh tokens on each use.
+
+        1. Verify signature / expiry / type.
+        2. Look up the jti in refresh_tokens.
+        3. If jti is already revoked → token theft assumed; revoke ALL user tokens → 401.
+        4. If jti not found → invalid token → 401.
+        5. Mark old row as revoked_at=now.
+        6. Issue new access token + new refresh token (new jti).
+        7. Persist new token row.
+        """
         token_data = self.decode_token(refresh_token)
         if token_data is None or token_data.token_type != "refresh":
             return None
 
-        # Check if refresh token is in database and not revoked
-        token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
+        jti = token_data.jti
+        if not jti:
+            return None
+
+        # Look up jti in the database (not by hash — jti is the canonical key)
         result = await db.execute(
-            select(RefreshTokenORM).where(
-                and_(
-                    RefreshTokenORM.token_hash == token_hash,
-                    RefreshTokenORM.revoked.is_(False),
-                    RefreshTokenORM.expires_at > datetime.now(timezone.utc),
-                )
-            )
+            select(RefreshTokenORM).where(RefreshTokenORM.jti == jti)
         )
         stored_token = result.scalar_one_or_none()
 
         if stored_token is None:
+            # Unknown jti — reject outright
+            logger.warning(
+                "Refresh attempted with unknown jti=%s user=%s — possible forgery",
+                jti,
+                token_data.user_id,
+            )
+            return None
+
+        if stored_token.revoked:
+            # Replay: assume token theft → revoke everything
+            logger.warning(
+                "Refresh replay detected for jti=%s user=%s — revoking all tokens",
+                jti,
+                token_data.user_id,
+            )
+            await self._revoke_all_user_refresh_tokens(db, token_data.user_id)
+            return None  # Caller raises 401
+
+        if stored_token.expires_at.replace(tzinfo=timezone.utc) < datetime.now(
+            timezone.utc
+        ):
+            # Expired but not yet pruned
             return None
 
         # Get user
@@ -199,12 +241,30 @@ class AuthService:
         if user is None or not user.is_active:
             return None
 
-        # Create new access token (keep same refresh token)
-        access_token = self.create_access_token(user.id, user.email, user.role)
+        # Revoke the incoming token
+        now = datetime.now(timezone.utc)
+        stored_token.revoked = True
+        stored_token.revoked_at = now
+        await db.flush()
+
+        # Issue new tokens
+        new_access_token = self.create_access_token(user.id, user.email, user.role)
+        new_refresh_token, new_hash, new_jti, new_expires = self.create_refresh_token(
+            user.id
+        )
+
+        new_token_orm = RefreshTokenORM(
+            user_id=user.id,
+            token_hash=new_hash,
+            jti=new_jti,
+            expires_at=new_expires,
+        )
+        db.add(new_token_orm)
+        await db.flush()
 
         return Token(
-            access_token=access_token,
-            refresh_token=refresh_token,
+            access_token=new_access_token,
+            refresh_token=new_refresh_token,
             token_type="bearer",
             expires_in=self.access_token_expire_minutes * 60,
         )
@@ -219,13 +279,16 @@ class AuthService:
 
         if stored_token:
             stored_token.revoked = True
+            stored_token.revoked_at = datetime.now(timezone.utc)
             await db.flush()
             return True
         return False
 
     # User Management
 
-    async def create_user(self, db: AsyncSession, user_create: UserCreate) -> Optional[User]:
+    async def create_user(
+        self, db: AsyncSession, user_create: UserCreate
+    ) -> Optional[User]:
         """Create a new local user."""
         # Check if email already exists
         existing = await self.get_user_by_email(db, user_create.email)
@@ -252,7 +315,9 @@ class AuthService:
         await db.flush()
         await db.refresh(user_orm)
 
-        logger.info(f"Created user {user_orm.id} ({user_create.email}) with role {role}")
+        logger.info(
+            f"Created user {user_orm.id} ({user_create.email}) with role {role}"
+        )
 
         return User(
             id=user_orm.id,
@@ -269,12 +334,14 @@ class AuthService:
         self,
         db: AsyncSession,
         email: str,
-        password: str
+        password: str,
     ) -> Optional[UserORM]:
         """Authenticate a user with email and password."""
         user = await self.get_user_by_email(db, email)
 
         if user is None:
+            # Constant-time dummy compare to avoid user-enumeration via timing.
+            bcrypt.checkpw(b"dummy_password", _DUMMY_HASH)
             return None
 
         # Check if account is locked
@@ -294,7 +361,9 @@ class AuthService:
                 user.locked_until = datetime.now(timezone.utc) + timedelta(
                     minutes=self.lockout_duration_minutes
                 )
-                logger.warning(f"Account {email} locked after {user.login_attempts} failed attempts")
+                logger.warning(
+                    f"Account {email} locked after {user.login_attempts} failed attempts"
+                )
 
             await db.flush()
             return None
@@ -313,11 +382,11 @@ class AuthService:
         result = await db.execute(select(UserORM).where(UserORM.id == user_id))
         return result.scalar_one_or_none()
 
-    async def get_user_by_email(self, db: AsyncSession, email: str) -> Optional[UserORM]:
+    async def get_user_by_email(
+        self, db: AsyncSession, email: str
+    ) -> Optional[UserORM]:
         """Get a user by email."""
-        result = await db.execute(
-            select(UserORM).where(UserORM.email == email.lower())
-        )
+        result = await db.execute(select(UserORM).where(UserORM.email == email.lower()))
         return result.scalar_one_or_none()
 
 
