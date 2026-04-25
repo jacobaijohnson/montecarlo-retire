@@ -635,6 +635,13 @@ class DocumentProcessor:
 
         sanitized_text = _sanitize_for_prompt(text, max_length=4000)
 
+        # Fix C: wrap document text in untrusted-input fence to prevent prompt injection
+        try:
+            from retire.engine.ollama_advisor import USER_INPUT_FENCE, SYSTEM_PROMPT_GUARDRAIL
+            fenced_text = USER_INPUT_FENCE.format(sanitized_text)
+        except ImportError:
+            fenced_text = "\n" + sanitized_text + "\n"
+
         prompt = f"""Analyze this financial document and extract the following information in JSON format:
 - document_type: One of [brokerage_statement, bank_statement, tax_return, social_security_statement, pension_statement, pay_stub, unknown]
 - accounts: List of accounts with type, balance, and institution
@@ -642,10 +649,7 @@ class DocumentProcessor:
 - contributions: Any retirement contributions (employee, employer, total)
 - ss_benefit: Social Security monthly benefit if present
 
-Document text:
-{sanitized_text}
-
-Respond with only valid JSON, no explanation."""
+Document text:{fenced_text}Respond with only valid JSON, no explanation."""
 
         try:
             response = self.ollama_advisor.generate(prompt)
