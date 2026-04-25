@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useCreateScenario } from "@/lib/hooks/use-scenarios";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/inputs/MoneyInput";
+import { PercentInput } from "@/components/ui/inputs/PercentInput";
+import { AgeInput } from "@/components/ui/inputs/AgeInput";
+import { DateInput } from "@/components/ui/inputs/DateInput";
 import {
   Card,
   CardContent,
@@ -101,6 +105,15 @@ export default function NewScenarioPage() {
     }
   };
 
+  // Helper: convert birth_date string to Date for DateInput
+  const primaryBirthDate = formData.primary.birth_date
+    ? new Date(formData.primary.birth_date)
+    : undefined;
+
+  const spouseBirthDate = formData.spouse?.birth_date
+    ? new Date(formData.spouse.birth_date)
+    : undefined;
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       {/* Header */}
@@ -180,70 +193,71 @@ export default function NewScenarioPage() {
                 }
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Birth Date</label>
-              <Input
-                type="date"
-                value={formData.primary.birth_date}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    primary: {
-                      ...formData.primary,
-                      birth_date: e.target.value,
-                    },
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Retirement Age</label>
-              <Input
-                type="number"
-                value={formData.primary.retirement_age}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    primary: {
-                      ...formData.primary,
-                      retirement_age: parseInt(e.target.value) || 65,
-                    },
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Life Expectancy</label>
-              <Input
-                type="number"
-                value={formData.primary.life_expectancy}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    primary: {
-                      ...formData.primary,
-                      life_expectancy: parseInt(e.target.value) || 95,
-                    },
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">SS Claiming Age</label>
-              <Input
-                type="number"
-                value={formData.primary.ss_claiming_age}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    primary: {
-                      ...formData.primary,
-                      ss_claiming_age: parseInt(e.target.value) || 67,
-                    },
-                  })
-                }
-              />
-            </div>
+            <DateInput
+              label="Birth Date"
+              value={primaryBirthDate}
+              onChange={(d) =>
+                setFormData({
+                  ...formData,
+                  primary: {
+                    ...formData.primary,
+                    birth_date: d
+                      ? d.toISOString().split("T")[0]
+                      : formData.primary.birth_date,
+                  },
+                })
+              }
+              minYear={1900}
+              maxYear={new Date().getFullYear() - 18}
+            />
+            <AgeInput
+              label="Retirement Age"
+              value={formData.primary.retirement_age}
+              onChange={(v) =>
+                setFormData({
+                  ...formData,
+                  primary: {
+                    ...formData.primary,
+                    retirement_age: v ?? 65,
+                  },
+                })
+              }
+              min={50}
+              max={80}
+              marks={[55, 60, 62, 65, 67, 70]}
+            />
+            <AgeInput
+              label="Life Expectancy"
+              value={formData.primary.life_expectancy}
+              onChange={(v) =>
+                setFormData({
+                  ...formData,
+                  primary: {
+                    ...formData.primary,
+                    life_expectancy: v ?? 95,
+                  },
+                })
+              }
+              min={65}
+              max={105}
+              marks={[75, 85, 90, 95, 100]}
+            />
+            <AgeInput
+              label="SS Claiming Age"
+              value={formData.primary.ss_claiming_age}
+              onChange={(v) =>
+                setFormData({
+                  ...formData,
+                  primary: {
+                    ...formData.primary,
+                    ss_claiming_age: v ?? 67,
+                  },
+                })
+              }
+              min={62}
+              max={70}
+              marks={[62, 65, 67, 70]}
+            />
             <div className="space-y-2">
               <label className="text-sm font-medium">State</label>
               <Input
@@ -304,74 +318,71 @@ export default function NewScenarioPage() {
                     }
                   />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Birth Date</label>
-                  <Input
-                    type="date"
-                    value={formData.spouse.birth_date}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        spouse: {
-                          ...formData.spouse!,
-                          birth_date: e.target.value,
-                        },
-                      })
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Retirement Age</label>
-                  <Input
-                    type="number"
-                    value={formData.spouse.retirement_age}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        spouse: {
-                          ...formData.spouse!,
-                          retirement_age: parseInt(e.target.value) || 65,
-                        },
-                      })
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">
-                    Life Expectancy
-                  </label>
-                  <Input
-                    type="number"
-                    value={formData.spouse.life_expectancy}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        spouse: {
-                          ...formData.spouse!,
-                          life_expectancy: parseInt(e.target.value) || 95,
-                        },
-                      })
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">
-                    SS Claiming Age
-                  </label>
-                  <Input
-                    type="number"
-                    value={formData.spouse.ss_claiming_age}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        spouse: {
-                          ...formData.spouse!,
-                          ss_claiming_age: parseInt(e.target.value) || 67,
-                        },
-                      })
-                    }
-                  />
-                </div>
+                <DateInput
+                  label="Birth Date"
+                  value={spouseBirthDate}
+                  onChange={(d) =>
+                    setFormData({
+                      ...formData,
+                      spouse: {
+                        ...formData.spouse!,
+                        birth_date: d
+                          ? d.toISOString().split("T")[0]
+                          : formData.spouse!.birth_date,
+                      },
+                    })
+                  }
+                  minYear={1900}
+                  maxYear={new Date().getFullYear() - 18}
+                />
+                <AgeInput
+                  label="Retirement Age"
+                  value={formData.spouse.retirement_age}
+                  onChange={(v) =>
+                    setFormData({
+                      ...formData,
+                      spouse: {
+                        ...formData.spouse!,
+                        retirement_age: v ?? 65,
+                      },
+                    })
+                  }
+                  min={50}
+                  max={80}
+                  marks={[55, 60, 62, 65, 67, 70]}
+                />
+                <AgeInput
+                  label="Life Expectancy"
+                  value={formData.spouse.life_expectancy}
+                  onChange={(v) =>
+                    setFormData({
+                      ...formData,
+                      spouse: {
+                        ...formData.spouse!,
+                        life_expectancy: v ?? 95,
+                      },
+                    })
+                  }
+                  min={65}
+                  max={105}
+                  marks={[75, 85, 90, 95, 100]}
+                />
+                <AgeInput
+                  label="SS Claiming Age"
+                  value={formData.spouse.ss_claiming_age}
+                  onChange={(v) =>
+                    setFormData({
+                      ...formData,
+                      spouse: {
+                        ...formData.spouse!,
+                        ss_claiming_age: v ?? 67,
+                      },
+                    })
+                  }
+                  min={62}
+                  max={70}
+                  marks={[62, 65, 67, 70]}
+                />
                 <div className="space-y-2">
                   <label className="text-sm font-medium">State</label>
                   <Input
@@ -458,27 +469,24 @@ export default function NewScenarioPage() {
                   <option value="taxable_brokerage">Taxable Brokerage</option>
                   <option value="hsa">HSA</option>
                 </select>
-                <Input
-                  type="number"
-                  placeholder="Balance"
-                  value={newAccount.balance || ""}
-                  onChange={(e) =>
-                    setNewAccount({
-                      ...newAccount,
-                      balance: parseFloat(e.target.value) || 0,
-                    })
+                <MoneyInput
+                  label="Balance"
+                  value={newAccount.balance || undefined}
+                  onChange={(v) =>
+                    setNewAccount({ ...newAccount, balance: v ?? 0 })
                   }
+                  min={0}
                 />
-                <Input
-                  type="number"
-                  placeholder="Annual contribution"
-                  value={newAccount.annual_contribution || ""}
-                  onChange={(e) =>
+                <MoneyInput
+                  label="Annual Contribution"
+                  value={newAccount.annual_contribution || undefined}
+                  onChange={(v) =>
                     setNewAccount({
                       ...newAccount,
-                      annual_contribution: parseFloat(e.target.value) || 0,
+                      annual_contribution: v ?? 0,
                     })
                   }
+                  min={0}
                 />
               </div>
               <Button variant="outline" size="sm" onClick={addAccount}>
@@ -499,92 +507,73 @@ export default function NewScenarioPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">
-                Expected Return (e.g., 0.07 = 7%)
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                value={formData.expected_return}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    expected_return: parseFloat(e.target.value),
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Return Std Dev</label>
-              <Input
-                type="number"
-                step="0.01"
-                value={formData.return_std_dev}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    return_std_dev: parseFloat(e.target.value),
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Inflation Rate</label>
-              <Input
-                type="number"
-                step="0.01"
-                value={formData.inflation_rate}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    inflation_rate: parseFloat(e.target.value),
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Withdrawal Rate</label>
-              <Input
-                type="number"
-                step="0.01"
-                value={formData.withdrawal_rate}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    withdrawal_rate: parseFloat(e.target.value),
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Annual Expenses</label>
-              <Input
-                type="number"
-                value={formData.annual_expenses}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    annual_expenses: parseFloat(e.target.value),
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">
-                Roth Conversion Limit
-              </label>
-              <Input
-                type="number"
-                value={formData.roth_conversion_limit}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    roth_conversion_limit: parseFloat(e.target.value),
-                  })
-                }
-              />
-            </div>
+            <PercentInput
+              label="Expected Return"
+              value={formData.expected_return}
+              onChange={(v) =>
+                setFormData({ ...formData, expected_return: v ?? 0.07 })
+              }
+              min={0}
+              max={0.30}
+              step={0.001}
+              displayDecimals={1}
+              showSlider
+              helperText="Typical range: 5%–10%"
+            />
+            <PercentInput
+              label="Return Std Dev"
+              value={formData.return_std_dev}
+              onChange={(v) =>
+                setFormData({ ...formData, return_std_dev: v ?? 0.15 })
+              }
+              min={0}
+              max={0.40}
+              step={0.001}
+              displayDecimals={1}
+              showSlider
+            />
+            <PercentInput
+              label="Inflation Rate"
+              value={formData.inflation_rate}
+              onChange={(v) =>
+                setFormData({ ...formData, inflation_rate: v ?? 0.03 })
+              }
+              min={0}
+              max={0.10}
+              step={0.001}
+              displayDecimals={1}
+              showSlider
+              helperText="Historical average ~3%"
+            />
+            <PercentInput
+              label="Withdrawal Rate"
+              value={formData.withdrawal_rate}
+              onChange={(v) =>
+                setFormData({ ...formData, withdrawal_rate: v ?? 0.04 })
+              }
+              min={0}
+              max={0.20}
+              step={0.001}
+              displayDecimals={1}
+              showSlider
+              helperText="4% rule of thumb"
+            />
+            <MoneyInput
+              label="Annual Expenses"
+              value={formData.annual_expenses}
+              onChange={(v) =>
+                setFormData({ ...formData, annual_expenses: v ?? 80000 })
+              }
+              min={0}
+            />
+            <MoneyInput
+              label="Roth Conversion Limit"
+              value={formData.roth_conversion_limit}
+              onChange={(v) =>
+                setFormData({ ...formData, roth_conversion_limit: v ?? 50000 })
+              }
+              min={0}
+            />
           </CardContent>
         </Card>
       )}
