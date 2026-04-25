@@ -9,27 +9,27 @@ from retire.engine.historical import MARKET_DATA, HistoricalEngine
 class TestMarketDataConstant:
     """Tests for the MARKET_DATA constant validation."""
 
-    def test_market_data_has_all_years_2000_to_2070(self):
-        """Verify MARKET_DATA contains entries for all years from 2000 to 2070."""
-        expected_years = set(range(2000, 2071))
+    def test_market_data_has_all_years_2000_to_2023(self):
+        """Verify MARKET_DATA contains entries for all years from 2000 to 2023."""
+        expected_years = set(range(2000, 2024))
         actual_years = set(MARKET_DATA.keys())
         assert actual_years == expected_years, (
             f"Missing years: {expected_years - actual_years}, "
             f"Extra years: {actual_years - expected_years}"
         )
 
-    def test_market_data_has_71_years(self):
-        """Verify MARKET_DATA has exactly 71 years of data (2000-2070 inclusive)."""
-        assert len(MARKET_DATA) == 71
+    def test_market_data_has_24_years(self):
+        """Verify MARKET_DATA has exactly 24 years of data (2000-2023 inclusive)."""
+        assert len(MARKET_DATA) == 24
 
-    @pytest.mark.parametrize("year", list(range(2000, 2071)))
+    @pytest.mark.parametrize("year", list(range(2000, 2024)))
     def test_each_entry_has_required_keys(self, year: int):
         """Each MARKET_DATA entry must have 'return' and 'phase' keys."""
         entry = MARKET_DATA[year]
         assert "return" in entry, f"Year {year} missing 'return' key"
         assert "phase" in entry, f"Year {year} missing 'phase' key"
 
-    @pytest.mark.parametrize("year", list(range(2000, 2071)))
+    @pytest.mark.parametrize("year", list(range(2000, 2024)))
     def test_each_entry_has_bear_key(self, year: int):
         """Each MARKET_DATA entry must have 'bear' key."""
         entry = MARKET_DATA[year]
@@ -66,8 +66,8 @@ class TestMarketDataConstant:
             )
 
     def test_known_bear_market_years_are_marked(self):
-        """Verify specific known bear market years are marked correctly."""
-        expected_bear_years = [2002, 2008, 2022, 2031, 2038, 2050, 2059, 2070]
+        """Verify actual historical bear market years are marked correctly."""
+        expected_bear_years = [2002, 2008, 2022]
         for year in expected_bear_years:
             assert MARKET_DATA[year]["bear"] is True, (
                 f"Year {year} should be marked as bear market"
@@ -76,7 +76,7 @@ class TestMarketDataConstant:
     def test_bear_market_count(self):
         """Verify the total number of bear markets in the data."""
         bear_count = sum(1 for entry in MARKET_DATA.values() if entry["bear"])
-        assert bear_count == 8, f"Expected 8 bear markets, found {bear_count}"
+        assert bear_count == 3, f"Expected 3 bear markets, found {bear_count}"
 
     def test_bear_markets_have_negative_returns(self):
         """Bear market years should have negative returns."""
@@ -154,8 +154,8 @@ class TestGenerateReturnsWithProvidedProjections:
 
     def test_returns_match_market_data_values(self, engine: HistoricalEngine):
         """Generated returns should match MARKET_DATA values exactly."""
-        start_year = 2025
-        n_years = 10
+        start_year = 2010
+        n_years = 10  # 2010-2019, all within 2000-2023 data
         returns = engine.generate_returns(1, n_years, start_year=start_year)
 
         for i in range(n_years):
@@ -177,33 +177,32 @@ class TestGenerateReturnsWithProvidedProjections:
 
     def test_returns_deterministic_across_calls(self, engine: HistoricalEngine):
         """Multiple calls should return identical results."""
-        returns1 = engine.generate_returns(10, 20, start_year=2030)
-        returns2 = engine.generate_returns(10, 20, start_year=2030)
+        returns1 = engine.generate_returns(10, 20, start_year=2000)
+        returns2 = engine.generate_returns(10, 20, start_year=2000)
         np.testing.assert_array_equal(returns1, returns2)
 
     def test_different_start_years_give_different_returns(self, engine: HistoricalEngine):
         """Different start years should produce different return sequences."""
-        returns_2025 = engine.generate_returns(1, 10, start_year=2025)
-        returns_2030 = engine.generate_returns(1, 10, start_year=2030)
-        assert not np.array_equal(returns_2025, returns_2030)
+        returns_2000 = engine.generate_returns(1, 10, start_year=2000)
+        returns_2010 = engine.generate_returns(1, 10, start_year=2010)
+        assert not np.array_equal(returns_2000, returns_2010)
 
-    def test_years_beyond_2070_use_default(self, engine: HistoricalEngine):
-        """Years beyond projection range should use 0.07 default."""
-        returns = engine.generate_returns(1, 10, start_year=2068)
-        # 2068: 0.083, 2069: 0.037, 2070: -0.172, then 2071+ → default 0.07
-        assert np.isclose(returns[0, 0], 0.083)
-        assert np.isclose(returns[0, 1], 0.037)
-        assert np.isclose(returns[0, 2], -0.172)
-        for i in range(3, 10):
+    def test_years_beyond_2023_use_default(self, engine: HistoricalEngine):
+        """Years beyond projection range (2023) should use 0.07 default."""
+        returns = engine.generate_returns(1, 10, start_year=2022)
+        # 2022: -0.181, 2023: 0.263, then 2024+ → default 0.07
+        assert np.isclose(returns[0, 0], MARKET_DATA[2022]["return"])
+        assert np.isclose(returns[0, 1], MARKET_DATA[2023]["return"])
+        for i in range(2, 10):
             assert np.isclose(returns[0, i], 0.07), (
-                f"Year {2068 + i} should use default 0.07, got {returns[0, i]}"
+                f"Year {2022 + i} should use default 0.07, got {returns[0, i]}"
             )
 
-    def test_full_projection_range_2000_to_2070(self, engine: HistoricalEngine):
-        """Test full projection range from 2000 to 2070."""
-        returns = engine.generate_returns(1, 71, start_year=2000)
-        assert returns.shape == (1, 71)
-        for i in range(71):
+    def test_full_projection_range_2000_to_2023(self, engine: HistoricalEngine):
+        """Test full projection range from 2000 to 2023."""
+        returns = engine.generate_returns(1, 24, start_year=2000)
+        assert returns.shape == (1, 24)
+        for i in range(24):
             expected = MARKET_DATA[2000 + i]["return"]
             assert np.isclose(returns[0, i], expected)
 
@@ -379,10 +378,10 @@ class TestGetBearMarketYears:
         result = engine.get_bear_market_years(start_year=2003, n_years=4)
         assert result == []
 
-    def test_all_bear_years_from_2000_to_2070(self, engine: HistoricalEngine):
-        """Should find all 8 bear market years in full range."""
-        result = engine.get_bear_market_years(start_year=2000, n_years=71)
-        expected = [2002, 2008, 2022, 2031, 2038, 2050, 2059, 2070]
+    def test_all_bear_years_from_2000_to_2023(self, engine: HistoricalEngine):
+        """Should find all actual bear market years in the data range."""
+        result = engine.get_bear_market_years(start_year=2000, n_years=24)
+        expected = [2002, 2008, 2022]
         assert result == expected
 
     def test_sorted_output(self, engine: HistoricalEngine):
@@ -391,10 +390,10 @@ class TestGetBearMarketYears:
         assert result == sorted(result)
 
     def test_years_beyond_projection_range(self, engine: HistoricalEngine):
-        """Years beyond 2070 should not be included as bear markets."""
-        result = engine.get_bear_market_years(start_year=2065, n_years=20)
+        """Years beyond 2023 should not be included as bear markets."""
+        result = engine.get_bear_market_years(start_year=2020, n_years=20)
         for year in result:
-            assert year <= 2070
+            assert year <= 2023
 
 
 class TestGetMarketPhase:
@@ -407,25 +406,23 @@ class TestGetMarketPhase:
 
     def test_returns_string(self, engine: HistoricalEngine):
         """Method should return a string."""
-        result = engine.get_market_phase(2025)
+        result = engine.get_market_phase(2010)
         assert isinstance(result, str)
 
     def test_known_year_returns_correct_phase(self, engine: HistoricalEngine):
-        """Should return correct phase for known years."""
+        """Should return correct phase for known historical years."""
         assert engine.get_market_phase(2000) == "Dot-com Crash"
         assert engine.get_market_phase(2008) == "Financial Crisis"
         assert engine.get_market_phase(2023) == "AI Revolution Begins"
-        assert engine.get_market_phase(2025) == "AI Monetization"
 
     def test_bear_market_phases(self, engine: HistoricalEngine):
-        """Bear market years should have appropriate phase descriptions."""
+        """Actual bear market years should have appropriate phase descriptions."""
         assert engine.get_market_phase(2002) == "Bear Market Bottom"
-        assert engine.get_market_phase(2031) == "BEAR MARKET"
-        assert engine.get_market_phase(2050) == "BEAR MARKET"
+        assert engine.get_market_phase(2008) == "Financial Crisis"
 
     def test_year_beyond_projection_range(self, engine: HistoricalEngine):
-        """Years beyond 2070 should return 'Beyond projection range'."""
-        assert engine.get_market_phase(2071) == "Beyond projection range"
+        """Years beyond 2023 should return 'Beyond projection range'."""
+        assert engine.get_market_phase(2024) == "Beyond projection range"
         assert engine.get_market_phase(2100) == "Beyond projection range"
 
     def test_year_before_projection_range(self, engine: HistoricalEngine):
@@ -433,9 +430,9 @@ class TestGetMarketPhase:
         assert engine.get_market_phase(1999) == "Beyond projection range"
         assert engine.get_market_phase(1900) == "Beyond projection range"
 
-    @pytest.mark.parametrize("year", list(range(2000, 2071)))
+    @pytest.mark.parametrize("year", list(range(2000, 2024)))
     def test_all_projection_years_have_phases(self, engine: HistoricalEngine, year: int):
-        """All years from 2000-2070 should have non-empty phases."""
+        """All years from 2000-2023 should have non-empty phases."""
         phase = engine.get_market_phase(year)
         assert phase != "Beyond projection range"
         assert phase != "Unknown"
@@ -467,20 +464,20 @@ class TestEdgeCases:
 
     def test_long_time_horizon(self, engine: HistoricalEngine):
         """Should handle long time horizons beyond projection range."""
-        returns = engine.generate_returns(1, 100, start_year=2025)
+        returns = engine.generate_returns(1, 100, start_year=2020)
         assert returns.shape == (1, 100)
-        assert np.isclose(returns[0, 99], 0.07)
+        assert np.isclose(returns[0, 99], 0.07)  # all beyond 2023 use default
 
     def test_start_year_at_boundary_2000(self, engine: HistoricalEngine):
         """Should work with start year at lower boundary."""
         returns = engine.generate_returns(1, 5, start_year=2000)
         assert np.isclose(returns[0, 0], MARKET_DATA[2000]["return"])
 
-    def test_start_year_at_boundary_2070(self, engine: HistoricalEngine):
-        """Should work with start year at upper boundary."""
-        returns = engine.generate_returns(1, 5, start_year=2070)
-        assert np.isclose(returns[0, 0], MARKET_DATA[2070]["return"])
-        assert np.isclose(returns[0, 1], 0.07)
+    def test_start_year_at_boundary_2023(self, engine: HistoricalEngine):
+        """Should work with start year at upper boundary of actual data."""
+        returns = engine.generate_returns(1, 5, start_year=2023)
+        assert np.isclose(returns[0, 0], MARKET_DATA[2023]["return"])
+        assert np.isclose(returns[0, 1], 0.07)  # 2024+ uses default
 
     def test_bear_market_years_empty_range(self, engine: HistoricalEngine):
         """Should handle n_years=0."""
@@ -503,7 +500,7 @@ class TestReturnStatistics:
 
     def test_provided_returns_mean_reasonable(self, provided_engine: HistoricalEngine):
         """Mean of provided returns should be reasonable (positive, <15%)."""
-        returns = provided_engine.generate_returns(1, 71, start_year=2000)
+        returns = provided_engine.generate_returns(1, 24, start_year=2000)
         mean_return = np.mean(returns)
         assert 0 < mean_return < 0.15, f"Mean return {mean_return} is unreasonable"
 
