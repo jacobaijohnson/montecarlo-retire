@@ -1,0 +1,125 @@
+# Monte Carlo Retire — Development Compose
+# For contributors: docker-compose -f docker-compose.dev.yml up -d
+#
+# Differences from docker-compose.yml (production):
+#   - API uses 'target: development' build stage (hot-reload via --reload)
+#   - ./src:/app/src:ro bind-mount for live code changes without rebuild
+#   - Excludes the LSIO single-container variant and Ollama (start separately)
+#
+# See CONTRIBUTING.md for full setup instructions.
+
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: montecarlo-retire-db-dev
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - retire-dev-net
+
+  pgbouncer:
+    image: edoburu/pgbouncer:1.21.0
+    container_name: montecarlo-retire-pgbouncer-dev
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 100
+      DEFAULT_POOL_SIZE: 20
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-p", "6432"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - retire-dev-net
+
+  retire-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: montecarlo-retire-api-dev
+    ports:
+      - "8000:8000"
+    volumes:
+      # Hot-reload: reflect source changes without image rebuild.
+      # The development stage CMD includes --reload.
+      - ./src:/app/src:ro
+    environment:
+      - RETIRE_DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - RETIRE_PGBOUNCER_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:6432/${POSTGRES_DB}
+      - RETIRE_ENV=development
+      - RETIRE_DEBUG=true
+      - RETIRE_AUTH_MODE=${AUTH_MODE:-optional}
+      - RETIRE_AUTH_SECRET_KEY=${AUTH_SECRET_KEY:?AUTH_SECRET_KEY is required}
+      - RETIRE_FRONTEND_URL=http://retire-frontend:3000
+      - RETIRE_JWKS_ENABLED=${JWKS_ENABLED:-true}
+      - RETIRE_CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      - RETIRE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - RETIRE_GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - retire-dev-net
+
+  retire-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: montecarlo-retire-frontend-dev
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://retire-api:8000
+      - NEXT_PUBLIC_APP_NAME=Monte Carlo Retire (Dev)
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:3000}
+      - BETTER_AUTH_DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      retire-api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - retire-dev-net
+
+volumes:
+  postgres_dev_data:
+    driver: local
+
+networks:
+  retire-dev-net:
+    driver: bridge
