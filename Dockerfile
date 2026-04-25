@@ -123,9 +123,10 @@ ENV RETIRE_DEBUG=false
 # Expose API port
 EXPOSE 8000
 
-# Health check - verify response body contains healthy status
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl --fail http://localhost:8000/health | grep -q '"status":"healthy"' || exit 1
+# Readiness probe — checks DB reachability and Alembic migration state.
+# start-period=60s gives the DB time to accept connections on cold start.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl --fail http://localhost:8000/ready | grep -q '"status":"ready"' || exit 1
 
 # Run the FastAPI application
 CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000"]
