@@ -102,7 +102,9 @@ jobs:
         run: pytest
         env:
           RETIRE_DATABASE_URL: postgresql+asyncpg://retire_user:retire_password@localhost:5432/retire_db
-          RETIRE_AUTH_SECRET_KEY: test_secret_key_for_ci_only_must_be_32_chars_long
+          # NOTE: Set CI_TEST_RETIRE_AUTH_SECRET and CI_TEST_BETTER_AUTH_SECRET in
+          # repo Settings → Secrets → Actions before merging this PR.
+          RETIRE_AUTH_SECRET_KEY: ${{ secrets.CI_TEST_RETIRE_AUTH_SECRET }}
           RETIRE_AUTH_MODE: local
           RETIRE_RATE_LIMIT_ENABLED: "false"
-          BETTER_AUTH_SECRET: test_better_auth_secret_for_ci_only
+          BETTER_AUTH_SECRET: ${{ secrets.CI_TEST_BETTER_AUTH_SECRET }}
