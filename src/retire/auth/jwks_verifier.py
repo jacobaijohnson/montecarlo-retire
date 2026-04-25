@@ -19,20 +19,60 @@ Flow:
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import time
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 import jwt
 from jwt import InvalidAlgorithmError
 from jwt.exceptions import PyJWTError
 
+from retire.config import settings
+
 logger = logging.getLogger(__name__)
 
 # Hard-pinned algorithm allowlist — never trust the `alg` field from the JWKS itself.
 # Algorithm confusion (e.g. RS256→HS256) is a class of critical JWT vulnerabilities.
 ALLOWED_JWKS_ALGORITHMS = ("RS256", "ES256")
+
+
+def _validate_jwks_host(url: str) -> str:
+    """Validate scheme is https; reject private/link-local/metadata IPs.
+
+    Raises ValueError for any URL that would allow SSRF into internal infrastructure.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"JWKS URL must use http/https: {url!r}")
+    if parsed.scheme == "http" and not settings.allow_insecure_jwks:
+        raise ValueError(f"JWKS URL must use https in production: {url!r}")
+    host = parsed.hostname
+    if host is None:
+        raise ValueError(f"JWKS URL missing hostname: {url!r}")
+    # If host is an IP literal, reject private/link-local/metadata ranges.
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_link_local or ip.is_loopback or str(ip) in (
+            "169.254.169.254",
+            "169.254.170.2",
+        ):
+            if not settings.allow_internal_jwks:
+                raise ValueError(
+                    f"JWKS URL points to a private/link-local/metadata IP: {host}"
+                )
+    except ValueError as exc:
+        # Re-raise only the SSRF rejection; swallow the "not an IP literal" path.
+        if "JWKS URL points to" in str(exc):
+            raise
+        # Not an IP literal — hostname is fine.
+    # Reject well-known metadata hostnames regardless of IP validation.
+    metadata_hosts = {"metadata.google.internal", "metadata"}
+    if host in metadata_hosts:
+        raise ValueError(f"JWKS URL host {host!r} is reserved for cloud metadata")
+    return url
 
 
 class JWKSVerifier:
@@ -63,6 +103,8 @@ class JWKSVerifier:
     async def _fetch_jwks(self) -> dict:
         """Fetch JWKS from the Better Auth endpoint."""
         try:
+            # SSRF guard — validate before making any network request.
+            _validate_jwks_host(self.jwks_url)
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.get(self.jwks_url)
                 response.raise_for_status()
