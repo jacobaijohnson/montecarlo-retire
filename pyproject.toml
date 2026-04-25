@@ -47,7 +47,7 @@ audit = [
     "bandit[toml]>=1.7,<2",
     "vulture>=2.11,<3",
     "semgrep>=1.50,<2",
-    "ruff>=0.3,<1",
+    "ruff>=0.15.10,<1",
 ]
 
 [project.scripts]
