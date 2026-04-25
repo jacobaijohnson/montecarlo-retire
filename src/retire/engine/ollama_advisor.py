@@ -1,5 +1,6 @@
 """Ollama AI integration for local, private retirement scenario analysis."""
 
+import ipaddress
 import logging
 import time
 from typing import Optional
@@ -1117,70 +1118,38 @@ Be direct and specific. I want to walk away knowing exactly what to do."""
 
 
 def _get_local_ip_addresses() -> set[str]:
-    """Get all IP addresses assigned to the local machine.
+    """Get IP addresses assigned to the local machine (safe, no external connections).
+
+    Uses socket.gethostbyname(socket.gethostname()) and psutil.net_if_addrs()
+    if psutil is available. Never opens external connections.
 
     Returns:
-        Set of IP addresses (e.g., {'192.168.1.50', '10.0.0.5'})
+        Set of IPv4 addresses (e.g., {'192.168.1.50', '10.0.0.5'})
     """
     import socket
-    import subprocess
 
-    local_ips = set()
+    local_ips: set[str] = set()
 
     try:
-        # Method 1: Get hostname-based IPs
-        hostname = socket.gethostname()
+        # Method 1: Resolve local hostname (no external traffic)
         try:
-            # getaddrinfo returns all IPs for hostname
-            for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
-                local_ips.add(info[4][0])
+            primary_ip = socket.gethostbyname(socket.gethostname())
+            if primary_ip and not primary_ip.startswith("127."):
+                local_ips.add(primary_ip)
         except socket.gaierror:
             pass
 
-        # Method 2: Connect to external address to find primary IP
-        # (doesn't actually send data, just determines route)
+        # Method 2: Use psutil for comprehensive interface list if available
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-                s.connect(("8.8.8.8", 80))
-                local_ips.add(s.getsockname()[0])
-        except OSError:
-            pass
-
-        # Method 3: macOS-specific - use ipconfig
-        try:
-            result = subprocess.run(
-                ["ipconfig", "getifaddr", "en0"],
-                capture_output=True, text=True, timeout=2
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                local_ips.add(result.stdout.strip())
-        except (subprocess.SubprocessError, FileNotFoundError):
-            pass
-
-        # Method 4: Also try en1 (some Macs use this for WiFi)
-        try:
-            result = subprocess.run(
-                ["ipconfig", "getifaddr", "en1"],
-                capture_output=True, text=True, timeout=2
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                local_ips.add(result.stdout.strip())
-        except (subprocess.SubprocessError, FileNotFoundError):
-            pass
-
-        # Method 5: Check common private network ranges via interfaces
-        try:
-            # Use netifaces if available for comprehensive list
-            import netifaces
-            for iface in netifaces.interfaces():
-                addrs = netifaces.ifaddresses(iface)
-                if netifaces.AF_INET in addrs:
-                    for addr in addrs[netifaces.AF_INET]:
-                        ip = addr.get("addr")
+            import psutil
+            for _iface, addrs in psutil.net_if_addrs().items():
+                for addr in addrs:
+                    if addr.family == socket.AF_INET:
+                        ip = addr.address
                         if ip and not ip.startswith("127."):
                             local_ips.add(ip)
         except ImportError:
-            pass
+            pass  # psutil not installed — skip
 
     except Exception as e:
         logger.warning(f"Error getting local IPs: {e}")
@@ -1189,73 +1158,76 @@ def _get_local_ip_addresses() -> set[str]:
     return local_ips
 
 
-def _get_lan_hosts_to_scan(scan_range: int = 50) -> list[str]:
+# RFC1918 private address ranges
+_RFC1918_NETWORKS = [
+    ipaddress.IPv4Network("10.0.0.0/8"),
+    ipaddress.IPv4Network("172.16.0.0/12"),
+    ipaddress.IPv4Network("192.168.0.0/16"),
+]
+_LAN_SCAN_MAX_HOSTS = 256  # hard cap: single /24 max
+
+
+def _is_rfc1918(ip_str: str) -> bool:
+    """Return True if ip_str falls within an RFC1918 private range."""
+    try:
+        addr = ipaddress.IPv4Address(ip_str)
+        return any(addr in net for net in _RFC1918_NETWORKS)
+    except ValueError:
+        return False
+
+
+def _get_lan_hosts_to_scan() -> list[str]:
     """Get list of LAN IP addresses to scan for Ollama servers.
 
-    Determines the local subnet and generates IPs to scan.
-    Scans broader ranges to find servers anywhere on the subnet.
-
-    Args:
-        scan_range: Number of IPs to scan in each range (default 50).
+    Restricts scanning to RFC1918 ranges only and caps total hosts at
+    _LAN_SCAN_MAX_HOSTS (single /24 max, not multiple subnets).
 
     Returns:
         List of URLs like ["http://192.168.1.1:11434", ...]
     """
-    lan_hosts = []
-    subnets_found = set()
+    lan_hosts: list[str] = []
 
-    # Get local IPs to determine subnets
     local_ips = _get_local_ip_addresses()
+    rfc1918_ips = {ip for ip in local_ips if _is_rfc1918(ip)}
 
-    # Fallback: if no local IPs detected, try common private subnets
-    if not local_ips or all(ip.startswith("127.") for ip in local_ips):
-        logger.warning("Could not detect local IP, scanning common private subnets")
-        # Add common private network prefixes as fallback
-        subnets_found.add("192.168.1")
-        subnets_found.add("192.168.0")
-        subnets_found.add("10.0.0")
-        subnets_found.add("10.0.1")
-        local_ips = set()  # Empty so we don't skip any IPs
+    if not rfc1918_ips:
+        logger.info("No RFC1918 local IPs detected; skipping LAN scan")
+        return []
 
-    for ip in local_ips:
-        parts = ip.split(".")
-        if len(parts) != 4:
+    # Use only the first RFC1918 IP to derive the /24 (cap: 1 subnet)
+    representative = sorted(rfc1918_ips)[0]
+    parts = representative.split(".")
+    if len(parts) != 4:
+        return []
+    subnet = ".".join(parts[:3])
+
+    logger.info(f"LAN scan subnet: {subnet}.0/24")
+
+    for i in range(1, 255):
+        host_ip = f"{subnet}.{i}"
+        if host_ip in local_ips:
+            continue  # Skip our own IPs
+        if not _is_rfc1918(host_ip):
             continue
+        lan_hosts.append(f"http://{host_ip}:11434")
+        if len(lan_hosts) >= _LAN_SCAN_MAX_HOSTS:
+            break
 
-        # Skip loopback
-        if parts[0] == "127":
-            continue
-
-        # Build subnet prefix (e.g., "192.168.1")
-        subnet = ".".join(parts[:3])
-        subnets_found.add(subnet)
-
-    logger.info(f"Scanning subnets: {subnets_found}")
-
-    for subnet in subnets_found:
-        # Scan the full subnet (.1-.254)
-        for i in range(1, 255):
-            host_ip = f"{subnet}.{i}"
-            if host_ip not in local_ips:  # Skip our own IP
-                lan_hosts.append(f"http://{host_ip}:11434")
-
-    logger.info(f"Generated {len(lan_hosts)} LAN hosts to scan from {len(subnets_found)} subnet(s)")
+    logger.info(f"Generated {len(lan_hosts)} LAN hosts to scan")
     return lan_hosts
 
 
 async def detect_ollama_servers(
     hosts: list[str] | None = None,
     timeout: float = 3.0,
-    scan_lan: bool = True,
-    lan_scan_range: int = 50,
+    scan_lan: bool = False,  # default-off LAN scan
 ) -> list[dict]:
     """Detect running Ollama servers on common hosts/ports and LAN.
 
     Args:
         hosts: List of hosts to check. If None, checks common locations.
         timeout: Connection timeout in seconds (default 3.0 for LAN reliability).
-        scan_lan: If True, also scans local network subnet for Ollama servers.
-        lan_scan_range: Number of IPs to scan on LAN.
+        scan_lan: If True, also scans local RFC1918 subnet (capped at 256 hosts).
 
     Returns:
         List of dictionaries with server info for each responding server.
@@ -1271,9 +1243,9 @@ async def detect_ollama_servers(
             "http://ollama:11434",         # Docker compose service name
         ]
 
-    # Add LAN IPs to scan if enabled
+    # Add LAN IPs to scan if enabled (restricted to RFC1918, capped at 256)
     if scan_lan:
-        lan_hosts = _get_lan_hosts_to_scan(lan_scan_range)
+        lan_hosts = _get_lan_hosts_to_scan()
         hosts = hosts + lan_hosts
         logger.info(f"Scanning {len(lan_hosts)} LAN hosts for Ollama servers")
 
@@ -1314,8 +1286,8 @@ async def detect_ollama_servers(
             pass
         return None
 
-    # Use semaphore to limit concurrent connections (avoid overwhelming network)
-    semaphore = asyncio.Semaphore(50)
+    # Use semaphore to limit concurrent connections (reduced to 32)
+    semaphore = asyncio.Semaphore(32)
 
     async def check_with_semaphore(client: httpx.AsyncClient, host: str) -> dict | None:
         async with semaphore:
