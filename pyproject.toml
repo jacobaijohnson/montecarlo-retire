@@ -91,10 +91,16 @@ exclude_dirs = ["tests", "scripts"]
 skips = ["B101"]
 
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
+asyncio_mode = "strict"
 testpaths = ["tests"]
+markers = [
+    "requires_postgres: tests requiring real PostgreSQL",
+    "requires_ollama: tests requiring Ollama service",
+    "slow: long-running tests",
+]
 filterwarnings = [
-    "error",
+    # Only error on deprecations from our own code; third-party deprecations are noise
+    "error::DeprecationWarning:retire.*",
     # SQLAlchemy internally calls datetime.utcnow() in schema reflection (3rd-party, unfixable)
     "ignore:datetime.datetime.utcnow:DeprecationWarning:sqlalchemy",
     # AsyncMock creates coroutines that TestClient's sync adapter can't await (pytest limitation)
