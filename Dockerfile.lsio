@@ -6,7 +6,7 @@
 # ============================================================================
 
 # ---- Stage 1: Build Next.js frontend ----
-FROM node:24-alpine AS frontend-builder
+FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS frontend-builder
 WORKDIR /app
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
@@ -16,7 +16,7 @@ ENV NODE_ENV=production
 RUN pnpm build
 
 # ---- Stage 2: Build Python backend ----
-FROM python:3.13-alpine AS backend-builder
+FROM python:3.13.13-alpine3.23@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc AS backend-builder
 WORKDIR /build
 
 RUN apk add --no-cache \
@@ -95,7 +95,7 @@ RUN cd /opt/venv/lib/python3.13/site-packages && \
     echo "Tier 1d: Removed numpy test .so, watchfiles, websockets, plotly, narwhals"
 
 # ---- Stage 3: Production runtime ----
-FROM python:3.13-alpine
+FROM python:3.13.13-alpine3.23@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
 
 # set version label
 ARG BUILD_DATE
