@@ -15,9 +15,9 @@ import random
 from contextlib import asynccontextmanager
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
-from typing import AsyncGenerator, Optional, Callable, Any
+from typing import AsyncGenerator, Optional
 
-from sqlalchemy import event, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.exc import OperationalError
 
@@ -205,8 +205,9 @@ class LedgerTransaction:
     floating-point rounding errors in financial operations.
     """
 
-    # Precision for money comparisons (0.001 = tenth of a cent)
-    MONEY_PRECISION = Decimal('0.001')
+    # Precision for money amounts: 0.01 = one cent (canonical for USD, EUR, etc.).
+    # The validator (_to_decimal) also quantizes to 0.01 — keep in sync.
+    MONEY_PRECISION = Decimal('0.01')
 
     def __init__(self, session: AsyncSession):
         self.session = session
