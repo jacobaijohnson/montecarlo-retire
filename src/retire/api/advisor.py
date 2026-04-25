@@ -8,6 +8,9 @@ import io
 import ipaddress
 import json
 import re
+import threading
+import time
+from dataclasses import dataclass, field as dc_field
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
@@ -28,6 +31,58 @@ from retire.db.repository import ScenarioRepository
 from retire.models.scenario import Scenario
 
 router = APIRouter()
+
+
+# --- Circuit breaker for Ollama outages (Fix D) ---
+
+_CB_FAILURE_THRESHOLD = 5
+_CB_RESET_SECONDS = 60
+
+
+@dataclass
+class _CircuitState:
+    failures: int = 0
+    opened_at: Optional[float] = None
+    _lock: threading.Lock = dc_field(default_factory=threading.Lock)
+
+
+_CIRCUIT = _CircuitState()
+
+
+def _check_circuit() -> None:
+    """Raise HTTP 503 if the circuit breaker is open."""
+    with _CIRCUIT._lock:
+        if _CIRCUIT.opened_at is not None:
+            if time.time() - _CIRCUIT.opened_at < _CB_RESET_SECONDS:
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "detail": "AI advisor unavailable; numeric simulation results below remain valid",
+                        "retry_after_seconds": _CB_RESET_SECONDS,
+                    },
+                    headers={"Retry-After": str(_CB_RESET_SECONDS)},
+                )
+            else:
+                # Half-open: allow one probe through
+                _CIRCUIT.opened_at = None
+                _CIRCUIT.failures = 0
+
+
+def _record_success() -> None:
+    with _CIRCUIT._lock:
+        _CIRCUIT.failures = 0
+        _CIRCUIT.opened_at = None
+
+
+def _record_failure() -> None:
+    with _CIRCUIT._lock:
+        _CIRCUIT.failures += 1
+        if _CIRCUIT.failures >= _CB_FAILURE_THRESHOLD and _CIRCUIT.opened_at is None:
+            _CIRCUIT.opened_at = time.time()
+            logger.warning(
+                "Circuit breaker opened after %d consecutive Ollama failures",
+                _CIRCUIT.failures,
+            )
 
 
 # --- Prompt-injection guardrails (Fix C) ---
@@ -347,8 +402,12 @@ class OllamaAdvisor:
         images: Optional[list[str]] = None,
     ) -> str:
         """Generate a response from the AI model."""
+        # Check circuit breaker before each call (Fix D)
+        _check_circuit()
+
         model = model or self.config.default_model
 
+        # Prepend prompt-injection guardrail (Fix C already applied via USER_INPUT_FENCE in callers)
         payload = {
             "model": model,
             "prompt": prompt,
@@ -368,19 +427,23 @@ class OllamaAdvisor:
             response = await self.client.post("/api/generate", json=payload)
             response.raise_for_status()
             data = response.json()
+            _record_success()  # Fix D: reset circuit on success
             return data.get("response", "")
         except httpx.TimeoutException:
+            _record_failure()  # Fix D
             raise HTTPException(
                 status_code=504,
                 detail="AI model request timed out. Try a simpler query or use a faster model.",
             )
         except httpx.HTTPStatusError as e:
+            _record_failure()  # Fix D
             logger.exception("Ollama HTTP error")
             raise HTTPException(
                 status_code=502,
                 detail="AI service returned an error. Please try again later.",
             )
         except Exception as e:
+            _record_failure()  # Fix D
             logger.exception("Failed to connect to Ollama")
             raise HTTPException(
                 status_code=503,
