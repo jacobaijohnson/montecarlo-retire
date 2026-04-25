@@ -184,32 +184,27 @@ class JWKSVerifier:
             from jwt import PyJWK
             jwk_obj = PyJWK(signing_key)
 
-            # Build verification options
-            options = {
-                "verify_exp": True,
-                "verify_iat": True,
-                "verify_sub": True,
-            }
-
-            # Audience and issuer verification (if configured)
-            if self.audience:
-                options["verify_aud"] = True
-            else:
-                options["verify_aud"] = False
-
-            if self.issuer:
-                options["verify_iss"] = True
-            else:
-                options["verify_iss"] = False
+            # ----------------------------------------------------------------
+            # Strict decode — audience and issuer are required.
+            # Falls back to settings-level values if not overridden per-instance.
+            # ----------------------------------------------------------------
+            audience = self.audience or settings.jwks_audience
+            issuer = self.issuer or settings.jwks_issuer
 
             # Verify and decode the token using the hard-pinned allowlist.
             claims = jwt.decode(
                 token,
                 jwk_obj.key,
                 algorithms=list(ALLOWED_JWKS_ALGORITHMS),
-                audience=self.audience if self.audience else None,
-                issuer=self.issuer if self.issuer else None,
-                options=options,
+                audience=audience,
+                issuer=issuer,
+                options={
+                    "verify_aud": True,
+                    "verify_iss": True,
+                    "verify_signature": True,
+                    "verify_exp": True,
+                    "require": ["exp", "iat", "iss", "sub", "aud"],
+                },
             )
 
             return claims

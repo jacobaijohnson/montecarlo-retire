@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     allow_insecure_jwks: bool = False
     # Allow private/link-local IPs in JWKS URLs — only for local dev/testing
     allow_internal_jwks: bool = False
+    # Required issuer claim — tokens not matching this are rejected; must be set in production
+    jwks_issuer: Optional[str] = None
+    # Required audience claim — tokens not matching this are rejected; must be set in production
+    jwks_audience: Optional[str] = None
 
     # CORS - security critical
     # In production, set RETIRE_CORS_ORIGINS to your actual domains
