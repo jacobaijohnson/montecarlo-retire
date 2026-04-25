@@ -101,13 +101,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          
+
       - name: Generate Release Notes
         id: release_notes
         uses: softprops/action-gh-release@v2
