@@ -124,6 +124,7 @@ vine.fit(historical_multi_asset_data)
 returns = vine.generate_return_paths(1000, 30, marginal_means, marginal_stds)
 """
 
+import math
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Callable, Optional, Tuple, List, Dict, Any
@@ -2526,7 +2527,7 @@ class MertonJumpDiffusion:
             poisson_prob = (
                 np.exp(-lambda_prime * T)
                 * (lambda_prime * T) ** n
-                / np.math.factorial(n)
+                / math.factorial(n)
             )
 
             # Adjusted volatility and drift for n jumps
