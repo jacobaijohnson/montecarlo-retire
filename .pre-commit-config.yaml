@@ -13,7 +13,7 @@ repos:
       - id: check-merge-conflict
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.9.0
+    rev: v0.15.11
     hooks:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]
@@ -45,16 +45,17 @@ repos:
     hooks:
       - id: no-hardcoded-paths
         name: Check for hardcoded paths
-        entry: bash -c 'grep -rn --include="*.py" -E "/Users/[a-zA-Z]|/home/[a-zA-Z]|C:\\\\Users\\\\" "$@" && exit 1 || exit 0' --
-        language: system
+        entry: python scripts/checks/no_hardcoded_paths.py
+        language: python
         files: \.py$
         types: [python]
 
       - id: no-substring-enum-checks
         name: Check for substring enum matching
-        entry: bash -c 'grep -rn --include="*.py" -E "[\x27\"](?:married|single)[\x27\"]\s+in\s+" src/ && exit 1 || exit 0' --
-        language: system
-        pass_filenames: false
+        entry: python scripts/checks/no_substring_enum_checks.py
+        language: python
+        files: ^src/
+        types: [python]
 
       - id: check-error-exposure
         name: Check for error detail exposure
@@ -65,9 +66,10 @@ repos:
 
       - id: check-trivial-assertions
         name: Check for trivial assertions
-        entry: bash -c 'grep -rn --include="test_*.py" -E "^\s*assert\s+(True|False)\s*$" tests/ && exit 1 || exit 0' --
-        language: system
-        pass_filenames: false
+        entry: python scripts/checks/check_trivial_assertions.py
+        language: python
+        files: test_.*\.py$
+        types: [python]
 
 # NOTE: semgrep is intentionally omitted from pre-commit due to execution time.
 # Run it in CI only:
