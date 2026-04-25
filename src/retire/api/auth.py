@@ -56,6 +56,7 @@ router = APIRouter(
 
 # Registration
 
+
 @router.post("/register", response_model=User, status_code=status.HTTP_201_CREATED)
 async def register(
     request: Request,
@@ -96,6 +97,7 @@ async def register(
 
 # Login
 
+
 @router.post("/login", response_model=Token)
 async def login(
     request: Request,
@@ -117,7 +119,9 @@ async def login(
             detail="Login disabled in LOCAL auth mode",
         )
 
-    user = await auth_service.authenticate_user(db, form_data.username, form_data.password)
+    user = await auth_service.authenticate_user(
+        db, form_data.username, form_data.password
+    )
 
     if user is None:
         raise HTTPException(
@@ -152,7 +156,9 @@ async def login_json(
             detail="Login disabled in LOCAL auth mode",
         )
 
-    user = await auth_service.authenticate_user(db, credentials.email, credentials.password)
+    user = await auth_service.authenticate_user(
+        db, credentials.email, credentials.password
+    )
 
     if user is None:
         raise HTTPException(
@@ -169,30 +175,53 @@ async def login_json(
 
 # Token Refresh
 
+
+class RefreshTokenRequest(BaseModel):
+    """Request body for token refresh.
+
+    The refresh token is accepted exclusively via the request body to prevent
+    it from appearing in server access logs, browser history, or proxy caches.
+    Do NOT accept it as a query parameter.
+    """
+
+    # repr=False prevents the token from appearing in repr() / logging output.
+    refresh_token: str = Field(..., repr=False)
+
+
 @router.post("/refresh", response_model=Token)
 async def refresh_token(
-    refresh_token: str,
+    request: Request,
+    payload: RefreshTokenRequest,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
 ) -> Token:
     """
-    Get a new access token using a refresh token.
+    Rotate refresh tokens
+    Rotate refresh tokens — issues a new access token and a new refresh token.
 
-    The refresh token remains valid until it expires or is revoked.
+    The incoming refresh token is invalidated on use. If it has already been
+    used (replay), all tokens for the user are revoked immediately to limit
+    the blast radius of token theft.
+
+    Security: refresh_token must be sent in the request body only.
     """
-    tokens = await auth_service.refresh_access_token(db, refresh_token)
+    # NOTE: do NOT log payload.refresh_token — it must not appear in logs.
+    tokens = await auth_service.refresh_access_token(db, payload.refresh_token)
 
     if tokens is None:
+        await db.commit()  # persist any revocations from replay detection
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired refresh token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    await db.commit()
     return tokens
 
 
 # Logout
+
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
@@ -217,6 +246,7 @@ async def logout(
 
 # User Profile
 
+
 @router.get("/me", response_model=User)
 async def get_current_user_profile(
     current_user: User = Depends(get_current_active_user),
@@ -239,6 +269,7 @@ async def get_auth_status() -> dict:
 
 
 # Setup Routes (first-boot wizard)
+
 
 @router.get("/setup/status")
 async def setup_status(
@@ -263,6 +294,7 @@ async def setup_status(
 
 class SetupCreateAdmin(BaseModel):
     """Request body for first-boot admin creation."""
+
     email: EmailStr
     password: str = Field(..., min_length=8)
     name: Optional[str] = None
@@ -273,7 +305,13 @@ async def setup_create_admin(
     body: SetupCreateAdmin,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-    _: None = Depends(rate_limit(limit=3, window_seconds=60, error_message="Too many setup attempts. Please wait.")),
+    _: None = Depends(
+        rate_limit(
+            limit=3,
+            window_seconds=60,
+            error_message="Too many setup attempts. Please wait.",
+        )
+    ),
 ) -> dict:
     """
     Create the initial admin account during first-boot setup.
@@ -310,7 +348,11 @@ async def setup_create_admin(
     await db.refresh(user_orm)
     await db.commit()
 
-    logger.info(f"[setup] Created admin account via setup wizard: {user_orm.email} (id={user_orm.id})")
+    logger.info(
+        "[setup] Created admin account via setup wizard: %s (id=%s)",
+        user_orm.email,
+        user_orm.id,
+    )
 
     return {
         "success": True,
@@ -321,10 +363,11 @@ async def setup_create_admin(
 
 # Admin Routes
 
+
 @router.get("/users", response_model=list[User])
 async def list_users(
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_role(UserRole.ADMIN, UserRole.OWNER)),
+    _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.OWNER)),
 ) -> list[User]:
     """
     List all users (admin only).
@@ -356,7 +399,7 @@ async def update_user_role(
     role: UserRole,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-    admin: User = Depends(require_role(UserRole.OWNER)),
+    _admin: User = Depends(require_role(UserRole.OWNER)),
 ) -> User:
     """
     Update a user's role (owner only).
@@ -397,7 +440,7 @@ async def delete_user(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-    admin: User = Depends(require_role(UserRole.OWNER)),
+    _admin: User = Depends(require_role(UserRole.OWNER)),
 ) -> Response:
     """
     Delete a user (owner only).

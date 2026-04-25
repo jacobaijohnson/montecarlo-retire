@@ -18,12 +18,14 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 class AuthProvider(str, Enum):
     """Authentication provider types."""
+
     LOCAL = "local"
     BETTER_AUTH = "better_auth"
 
 
 class UserRole(str, Enum):
     """User role levels."""
+
     USER = "user"  # Standard user
     ADMIN = "admin"  # Can manage users
     OWNER = "owner"  # Instance owner (first user or designated)
@@ -31,6 +33,7 @@ class UserRole(str, Enum):
 
 class UserBase(BaseModel):
     """Base user model with common fields."""
+
     email: EmailStr
     display_name: Optional[str] = None
 
@@ -45,6 +48,7 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     """Model for creating a new user."""
+
     password: str = Field(..., min_length=8)
 
     @field_validator("password")
@@ -64,12 +68,14 @@ class UserCreate(UserBase):
 
 class UserLogin(BaseModel):
     """Model for user login."""
+
     email: EmailStr
     password: str
 
 
 class UserInDB(UserBase):
     """User model as stored in database."""
+
     id: str
     hashed_password: Optional[str] = None
     role: UserRole = UserRole.USER
@@ -86,6 +92,7 @@ class UserInDB(UserBase):
 
 class User(UserBase):
     """User model returned to clients (excludes sensitive data)."""
+
     id: str
     role: UserRole = UserRole.USER
     provider: str = "local"  # Accepts AuthProvider values + "better_auth"
@@ -98,6 +105,7 @@ class User(UserBase):
 
 class Token(BaseModel):
     """JWT token response."""
+
     access_token: str
     refresh_token: Optional[str] = None
     token_type: str = "bearer"
@@ -106,8 +114,10 @@ class Token(BaseModel):
 
 class TokenData(BaseModel):
     """Data encoded in JWT token."""
+
     user_id: str
     email: Optional[str] = None
     role: UserRole = UserRole.USER
     exp: Optional[datetime] = None
     token_type: str = "access"  # access or refresh
+    jti: Optional[str] = None  # JWT ID — used for refresh token rotation
