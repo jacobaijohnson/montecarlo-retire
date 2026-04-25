@@ -174,8 +174,7 @@ RUN apk add --no-cache \
     jq \
     sqlite \
     tzdata \
-    bash \
-    shadow
+    bash
 
 # ---- Copy Python backend ----
 COPY --from=backend-builder /opt/venv /opt/venv
@@ -212,6 +211,11 @@ RUN mkdir -p \
 
 # ---- Copy s6 service definitions ----
 COPY root/ /
+
+# ---- Create retire user/group at build time (busybox, no shadow required) ----
+# Default PUID/PGID = 1000:1000; override at build time via --build-arg if needed.
+RUN addgroup -g 1000 retire && \
+    adduser -D -u 1000 -G retire -h /config -s /bin/sh retire
 
 # ---- Default environment variables ----
 # LSIO standard
