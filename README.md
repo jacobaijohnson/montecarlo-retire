@@ -100,11 +100,11 @@ Here is the full `.env` file with all available options:
 
 # Admin account (created on first boot)
 ADMIN_EMAIL=admin@localhost
-ADMIN_PASSWORD=changeme
+ADMIN_PASSWORD=__REPLACE_ME_AT_FIRST_BOOT__
 
 # Auth secrets (generate each with: openssl rand -base64 32)
-BETTER_AUTH_SECRET=CHANGE_ME_GENERATE_WITH_openssl_rand_base64_32
-RETIRE_AUTH_SECRET_KEY=CHANGE_ME_GENERATE_WITH_openssl_rand_base64_32
+BETTER_AUTH_SECRET=__GENERATE_VIA_openssl_rand_base64_32__
+RETIRE_AUTH_SECRET_KEY=__GENERATE_VIA_openssl_rand_base64_32__
 
 # --- Networking ---
 
@@ -277,9 +277,27 @@ For higher concurrency or team environments, use the standard `docker-compose.ym
 
 ```bash
 cp .env.example .env
-# Edit .env with your secrets
+# Edit .env — replace all __REPLACE_ and __GENERATE_ sentinels
+
+# Create the secrets directory (gitignored — never commit these files)
+mkdir -p secrets
+openssl rand -base64 32 > secrets/better_auth_secret.txt
+echo "your-strong-db-password" > secrets/postgres_password.txt
+chmod 600 secrets/*.txt
+
 docker compose up -d
 ```
+
+#### Docker Secrets Pattern
+
+The multi-container stack uses [Docker secrets](https://docs.docker.com/compose/use-secrets/) to avoid exposing credentials via `docker inspect` or compose environment variable leakage:
+
+| Secret file | Used by | Description |
+|---|---|---|
+| `secrets/better_auth_secret.txt` | `retire-frontend`, `retire-api` | Better Auth signing key |
+| `secrets/postgres_password.txt` | `postgres`, `pgbouncer`, `retire-api`, `retire-frontend` | PostgreSQL password |
+
+The `secrets/` directory is listed in `.gitignore`. Only `secrets/.gitkeep` is tracked in version control — all `*.txt` secret files are excluded automatically.
 
 This stack includes: Next.js Frontend, FastAPI Backend, PostgreSQL Database, PgBouncer (Connection Pooling), and Ollama (Optional AI Advisor).
 
