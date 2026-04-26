@@ -130,7 +130,7 @@ from retire.engine.social_security import SocialSecurityCalculator
 from retire.engine.asset_allocation import (
     CorrelatedReturnGenerator,
 )
-from retire.engine.stochastic_inflation import StochasticInflationModel
+from retire.engine.dynamics.ar1_inflation import StochasticInflationModel
 from retire.engine.rebalancing import (
     RebalanceConfig,
     RebalanceFrequency,
