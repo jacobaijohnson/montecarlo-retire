@@ -1,13 +1,12 @@
 """Comprehensive API tests for scenario endpoints."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
 from retire.main import app
-
 
 client = TestClient(app)
 
@@ -293,7 +292,9 @@ class TestCreateScenario:
             assert "updated_at" in data
             assert "total_balance" in data
 
-    def test_create_scenario_with_spouse(self, valid_married_scenario_data, mock_scenario_orm, mock_account_orm):
+    def test_create_scenario_with_spouse(
+        self, valid_married_scenario_data, mock_scenario_orm, mock_account_orm
+    ):
         """Test creating a scenario with spouse."""
         mock_scenario_orm.accounts = [mock_account_orm]
         mock_scenario_orm.spouse_person = valid_married_scenario_data["spouse"]
@@ -440,7 +441,9 @@ class TestCreateScenario:
             data = response.json()
             assert data["total_balance"] == 0
 
-    def test_create_scenario_all_withdrawal_strategies(self, valid_scenario_data, mock_scenario_orm, mock_account_orm):
+    def test_create_scenario_all_withdrawal_strategies(
+        self, valid_scenario_data, mock_scenario_orm, mock_account_orm
+    ):
         """Test creating scenarios with different withdrawal strategies."""
         mock_scenario_orm.accounts = [mock_account_orm]
         strategies = [
@@ -463,7 +466,9 @@ class TestCreateScenario:
 
                 assert response.status_code == 200, f"Failed for strategy: {strategy}"
 
-    def test_create_scenario_all_return_models(self, valid_scenario_data, mock_scenario_orm, mock_account_orm):
+    def test_create_scenario_all_return_models(
+        self, valid_scenario_data, mock_scenario_orm, mock_account_orm
+    ):
         """Test creating scenarios with different return models."""
         mock_scenario_orm.accounts = [mock_account_orm]
         return_models = [
@@ -497,16 +502,18 @@ class TestCreateScenario:
         ]
 
         for account_type in account_types:
-            valid_scenario_data["accounts"] = [{
-                "name": f"Test {account_type}",
-                "account_type": account_type,
-                "owner": "primary",
-                "balance": 100000.0,
-                "cost_basis": 50000.0 if account_type == "taxable_brokerage" else 0,
-                "annual_contribution": 5000.0,
-                "employer_match_percent": 0,
-                "employer_match_limit": 0,
-            }]
+            valid_scenario_data["accounts"] = [
+                {
+                    "name": f"Test {account_type}",
+                    "account_type": account_type,
+                    "owner": "primary",
+                    "balance": 100000.0,
+                    "cost_basis": 50000.0 if account_type == "taxable_brokerage" else 0,
+                    "annual_contribution": 5000.0,
+                    "employer_match_percent": 0,
+                    "employer_match_limit": 0,
+                }
+            ]
 
             with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
@@ -563,6 +570,7 @@ class TestGetScenario:
     def test_get_scenario_nonexistent_id(self):
         """Test getting a scenario with nonexistent but valid UUID."""
         import uuid
+
         nonexistent_uuid = str(uuid.uuid4())
 
         with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
@@ -713,22 +721,26 @@ class TestUpdateScenario:
 
             assert response.status_code == 422
 
-    def test_update_scenario_change_accounts(self, valid_scenario_data, mock_scenario_orm, mock_account_orm):
+    def test_update_scenario_change_accounts(
+        self, valid_scenario_data, mock_scenario_orm, mock_account_orm
+    ):
         """Test updating scenario with different accounts."""
         mock_scenario_orm.accounts = [mock_account_orm]
         scenario_id = mock_scenario_orm.id
 
         # Add a new account
-        valid_scenario_data["accounts"].append({
-            "name": "HSA Account",
-            "account_type": "hsa",
-            "owner": "primary",
-            "balance": 25000.0,
-            "cost_basis": 0,
-            "annual_contribution": 4000.0,
-            "employer_match_percent": 0,
-            "employer_match_limit": 0,
-        })
+        valid_scenario_data["accounts"].append(
+            {
+                "name": "HSA Account",
+                "account_type": "hsa",
+                "owner": "primary",
+                "balance": 25000.0,
+                "cost_basis": 0,
+                "annual_contribution": 4000.0,
+                "employer_match_percent": 0,
+                "employer_match_limit": 0,
+            }
+        )
 
         with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
@@ -740,7 +752,9 @@ class TestUpdateScenario:
 
             assert response.status_code == 200
 
-    def test_update_scenario_add_spouse(self, valid_scenario_data, valid_spouse_data, mock_scenario_orm, mock_account_orm):
+    def test_update_scenario_add_spouse(
+        self, valid_scenario_data, valid_spouse_data, mock_scenario_orm, mock_account_orm
+    ):
         """Test adding spouse to existing scenario."""
         mock_scenario_orm.accounts = [mock_account_orm]
         scenario_id = mock_scenario_orm.id
@@ -832,8 +846,7 @@ class TestCloneScenario:
             MockRepo.return_value = mock_repo
 
             response = client.post(
-                f"/api/v1/scenarios/{original_id}/clone",
-                json={"new_name": "Cloned Scenario"}
+                f"/api/v1/scenarios/{original_id}/clone", json={"new_name": "Cloned Scenario"}
             )
 
             assert response.status_code == 200
@@ -851,8 +864,7 @@ class TestCloneScenario:
             MockRepo.return_value = mock_repo
 
             response = client.post(
-                f"/api/v1/scenarios/{invalid_id}/clone",
-                json={"new_name": "Cloned Test"}
+                f"/api/v1/scenarios/{invalid_id}/clone", json={"new_name": "Cloned Test"}
             )
 
             assert response.status_code == 404
@@ -886,8 +898,7 @@ class TestCloneScenario:
             MockRepo.return_value = mock_repo
 
             response = client.post(
-                f"/api/v1/scenarios/{original_id}/clone",
-                json={"new_name": "Cloned Test"}
+                f"/api/v1/scenarios/{original_id}/clone", json={"new_name": "Cloned Test"}
             )
 
             assert response.status_code == 200
@@ -919,7 +930,9 @@ class TestEdgeCases:
 
             assert response.status_code == 200
 
-    def test_scenario_with_boundary_values(self, valid_scenario_data, mock_scenario_orm, mock_account_orm):
+    def test_scenario_with_boundary_values(
+        self, valid_scenario_data, mock_scenario_orm, mock_account_orm
+    ):
         """Test scenario with boundary values."""
         mock_scenario_orm.accounts = [mock_account_orm]
 
@@ -938,7 +951,9 @@ class TestEdgeCases:
 
             assert response.status_code == 200
 
-    def test_scenario_with_long_strings(self, valid_scenario_data, mock_scenario_orm, mock_account_orm):
+    def test_scenario_with_long_strings(
+        self, valid_scenario_data, mock_scenario_orm, mock_account_orm
+    ):
         """Test scenario with very long name and description."""
         mock_scenario_orm.accounts = [mock_account_orm]
 
@@ -954,7 +969,9 @@ class TestEdgeCases:
 
             assert response.status_code == 200
 
-    def test_scenario_with_special_characters_in_name(self, valid_scenario_data, mock_scenario_orm, mock_account_orm):
+    def test_scenario_with_special_characters_in_name(
+        self, valid_scenario_data, mock_scenario_orm, mock_account_orm
+    ):
         """Test scenario with special characters in name."""
         mock_scenario_orm.accounts = [mock_account_orm]
 
@@ -975,16 +992,18 @@ class TestEdgeCases:
         zero_balance_account.balance = 0
         mock_scenario_orm.accounts = [zero_balance_account]
 
-        valid_scenario_data["accounts"] = [{
-            "name": "Empty 401k",
-            "account_type": "traditional_401k",
-            "owner": "primary",
-            "balance": 0,
-            "cost_basis": 0,
-            "annual_contribution": 1000.0,
-            "employer_match_percent": 0,
-            "employer_match_limit": 0,
-        }]
+        valid_scenario_data["accounts"] = [
+            {
+                "name": "Empty 401k",
+                "account_type": "traditional_401k",
+                "owner": "primary",
+                "balance": 0,
+                "cost_basis": 0,
+                "annual_contribution": 1000.0,
+                "employer_match_percent": 0,
+                "employer_match_limit": 0,
+            }
+        ]
 
         with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
@@ -1002,7 +1021,7 @@ class TestEdgeCases:
         response = client.post(
             "/api/v1/scenarios/",
             content="{ invalid json }",
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json"},
         )
 
         assert response.status_code == 422
@@ -1012,7 +1031,7 @@ class TestEdgeCases:
         response = client.post(
             "/api/v1/scenarios/",
             content=str(valid_scenario_data),
-            headers={"Content-Type": "text/plain"}
+            headers={"Content-Type": "text/plain"},
         )
 
         assert response.status_code == 422
@@ -1025,16 +1044,18 @@ class TestEdgeCases:
 
     def test_cost_basis_exceeds_balance_validation(self, valid_scenario_data):
         """Test that cost basis cannot exceed account balance."""
-        valid_scenario_data["accounts"] = [{
-            "name": "Taxable Account",
-            "account_type": "taxable_brokerage",
-            "owner": "primary",
-            "balance": 100000.0,
-            "cost_basis": 150000.0,  # Exceeds balance
-            "annual_contribution": 0,
-            "employer_match_percent": 0,
-            "employer_match_limit": 0,
-        }]
+        valid_scenario_data["accounts"] = [
+            {
+                "name": "Taxable Account",
+                "account_type": "taxable_brokerage",
+                "owner": "primary",
+                "balance": 100000.0,
+                "cost_basis": 150000.0,  # Exceeds balance
+                "annual_contribution": 0,
+                "employer_match_percent": 0,
+                "employer_match_limit": 0,
+            }
+        ]
 
         with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()

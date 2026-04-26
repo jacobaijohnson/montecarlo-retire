@@ -18,16 +18,17 @@ References:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+
 import numpy as np
 from numpy.typing import NDArray
 
-
 # VALUE AT RISK (VaR) AND CONDITIONAL VALUE AT RISK (CVaR)
+
 
 @dataclass
 class VaRResult:
     """Value at Risk calculation result."""
+
     confidence_level: float  # e.g., 0.95 for 95%
     var_amount: float  # Dollar loss at confidence level
     var_percentage: float  # Percentage loss at confidence level
@@ -40,7 +41,7 @@ class VaRResult:
 def calculate_var(
     outcomes: NDArray,
     confidence_level: float = 0.95,
-    initial_value: Optional[float] = None,
+    initial_value: float | None = None,
 ) -> VaRResult:
     """Calculate Value at Risk and Conditional Value at Risk.
 
@@ -81,7 +82,7 @@ def calculate_var(
     var_amount = float(sorted_outcomes[var_index])
 
     # CVaR (Expected Shortfall): average of all outcomes worse than VaR
-    tail_outcomes = sorted_outcomes[:var_index + 1]
+    tail_outcomes = sorted_outcomes[: var_index + 1]
     cvar_amount = float(np.mean(tail_outcomes)) if len(tail_outcomes) > 0 else var_amount
 
     # Worst case
@@ -110,20 +111,19 @@ def calculate_var(
 def calculate_multi_var(
     outcomes: NDArray,
     confidence_levels: list[float] = [0.90, 0.95, 0.99],
-    initial_value: Optional[float] = None,
+    initial_value: float | None = None,
 ) -> dict[float, VaRResult]:
     """Calculate VaR at multiple confidence levels."""
-    return {
-        level: calculate_var(outcomes, level, initial_value)
-        for level in confidence_levels
-    }
+    return {level: calculate_var(outcomes, level, initial_value) for level in confidence_levels}
 
 
 # CAPE-BASED WITHDRAWAL RATE ADJUSTMENT
 
+
 @dataclass
 class CAPEAdjustment:
     """CAPE-based withdrawal rate adjustment."""
+
     current_cape: float
     historical_median_cape: float
     cape_percentile: float  # Where current CAPE falls historically
@@ -137,13 +137,13 @@ class CAPEAdjustment:
 # Source: Robert Shiller's dataset
 CAPE_HISTORICAL_DATA = {
     "median": 16.0,  # Long-term median (1881-2023)
-    "mean": 17.5,    # Long-term mean
+    "mean": 17.5,  # Long-term mean
     "10th_percentile": 10.0,  # Cheap markets
     "25th_percentile": 12.5,
     "75th_percentile": 22.0,
     "90th_percentile": 28.0,  # Expensive markets
-    "max": 44.0,     # Dec 1999 peak
-    "min": 5.0,      # 1920s trough
+    "max": 44.0,  # Dec 1999 peak
+    "min": 5.0,  # 1920s trough
 }
 
 
@@ -230,15 +230,21 @@ def get_cape_withdrawal_table() -> dict[str, tuple[float, float, str]]:
         "Average (CAPE 15-20)": (15, 0.045, "Historical norm; standard 4-4.5% rule applies"),
         "Elevated (CAPE 20-25)": (20, 0.04, "Slightly expensive; conservative 4% recommended"),
         "Expensive (CAPE 25-30)": (25, 0.035, "Expensive; below-average SWR advised"),
-        "Very Expensive (CAPE > 30)": (30, 0.03, "Historically rare peaks; significant caution warranted"),
+        "Very Expensive (CAPE > 30)": (
+            30,
+            0.03,
+            "Historically rare peaks; significant caution warranted",
+        ),
     }
 
 
 # DOWNSIDE RISK METRICS
 
+
 @dataclass
 class DownsideMetrics:
     """Downside-focused risk metrics."""
+
     downside_deviation: float  # Std dev of negative returns only
     sortino_ratio: float  # Return / downside deviation
     upside_potential_ratio: float  # Upside capture / downside risk
@@ -286,13 +292,15 @@ def calculate_downside_metrics(
 
     # Downside deviation (semi-deviation)
     if len(downside_returns) > 0:
-        downside_deviation = float(np.sqrt(np.mean(downside_returns ** 2)))
+        downside_deviation = float(np.sqrt(np.mean(downside_returns**2)))
     else:
         downside_deviation = 0.0001  # Avoid division by zero
 
     # Sortino ratio
     mean_return = float(np.mean(returns))
-    sortino_ratio = (mean_return - risk_free_rate) / downside_deviation if downside_deviation > 0 else 0
+    sortino_ratio = (
+        (mean_return - risk_free_rate) / downside_deviation if downside_deviation > 0 else 0
+    )
 
     # Upside potential ratio
     if len(upside_returns) > 0 and len(downside_returns) > 0:
@@ -347,6 +355,7 @@ def calculate_downside_metrics(
 
 # COMPREHENSIVE RISK ASSESSMENT
 
+
 @dataclass
 class ComprehensiveRiskAssessment:
     """Complete risk assessment combining all metrics."""
@@ -361,7 +370,7 @@ class ComprehensiveRiskAssessment:
     var_99: VaRResult
 
     # CAPE adjustment
-    cape_adjustment: Optional[CAPEAdjustment]
+    cape_adjustment: CAPEAdjustment | None
 
     # Downside metrics
     downside: DownsideMetrics
@@ -378,7 +387,7 @@ def assess_portfolio_risk(
     final_balances: NDArray,
     returns: NDArray,
     initial_balance: float,
-    current_cape: Optional[float] = None,
+    current_cape: float | None = None,
     target_spending: float = 40000,
     base_withdrawal_rate: float = 0.04,
 ) -> ComprehensiveRiskAssessment:
@@ -410,9 +419,7 @@ def assess_portfolio_risk(
     # CAPE adjustment
     cape_adj = None
     if current_cape is not None:
-        cape_adj = calculate_cape_adjusted_withdrawal_rate(
-            base_withdrawal_rate, current_cape
-        )
+        cape_adj = calculate_cape_adjusted_withdrawal_rate(base_withdrawal_rate, current_cape)
 
     # Downside metrics (flatten returns if 2D)
     flat_returns = returns.flatten() if returns.ndim > 1 else returns
@@ -505,9 +512,11 @@ def assess_portfolio_risk(
 
 # SCENARIO STRESS TESTING
 
+
 @dataclass
 class StressScenario:
     """Definition of a stress scenario."""
+
     name: str
     description: str
     equity_shock: float  # e.g., -0.40 for 40% drop
@@ -611,8 +620,7 @@ def apply_stress_scenario(
 
     # Calculate portfolio shock (applied at start of stress period)
     portfolio_shock = (
-        equity_allocation * scenario.equity_shock +
-        bond_allocation * scenario.bond_shock
+        equity_allocation * scenario.equity_shock + bond_allocation * scenario.bond_shock
     )
 
     # Value after initial shock
@@ -644,9 +652,7 @@ def apply_stress_scenario(
     if survival:
         # Assume 7% recovery returns
         recovery_return = 0.07
-        recovered_value = balance * (
-            (1 + recovery_return) ** scenario.recovery_years
-        )
+        recovered_value = balance * ((1 + recovery_return) ** scenario.recovery_years)
     else:
         recovered_value = 0.0
 

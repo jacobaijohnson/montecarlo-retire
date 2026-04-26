@@ -25,12 +25,12 @@ Environment Variables:
   RETIRE_SCALE_INTERVAL — Check interval in seconds (default: 10)
 """
 
+import logging
 import os
 import signal
+import subprocess
 import sys
 import time
-import subprocess
-import logging
 
 # ---- Configuration ----
 MAX_WORKERS = int(os.environ.get("RETIRE_MAX_WORKERS", "4"))
@@ -164,8 +164,13 @@ def scale_down(master_pid: int, current_workers: int) -> bool:
 
 def main():
     """Main autoscaler loop."""
-    log.info("Starting autoscaler (max_workers=%d, up>%d%%, down<%d%%, interval=%ds)",
-             MAX_WORKERS, SCALE_UP_CPU, SCALE_DOWN_CPU, CHECK_INTERVAL)
+    log.info(
+        "Starting autoscaler (max_workers=%d, up>%d%%, down<%d%%, interval=%ds)",
+        MAX_WORKERS,
+        SCALE_UP_CPU,
+        SCALE_DOWN_CPU,
+        CHECK_INTERVAL,
+    )
 
     if MAX_WORKERS <= 1:
         log.info("Max workers is 1 — autoscaler has nothing to do. Sleeping.")
@@ -206,10 +211,13 @@ def main():
         # Log status every 6th check (~60s)
         if int(now) % 60 < CHECK_INTERVAL:
             log.info(
-                "Status: workers=%d/%d cpu=%.1f%% mem=%.1f%% "
-                "high_streak=%d low_streak=%d",
-                current_workers, MAX_WORKERS, cpu, mem,
-                high_load_count, low_load_count,
+                "Status: workers=%d/%d cpu=%.1f%% mem=%.1f%% high_streak=%d low_streak=%d",
+                current_workers,
+                MAX_WORKERS,
+                cpu,
+                mem,
+                high_load_count,
+                low_load_count,
             )
 
         # Check cooldown

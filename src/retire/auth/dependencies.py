@@ -16,13 +16,16 @@ from __future__ import annotations
 
 import logging
 from typing import Annotated, Optional
+from uuid import uuid4
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, OAuth2PasswordBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings, AuthMode
 from retire.db.engine import get_db
+from retire.db.models import UserORM
 from .service import get_auth_service, AuthService
 from .models import User, UserRole
 
@@ -64,57 +67,74 @@ async def _verify_jwt_token(
             verifier = get_jwks_verifier()
             claims = await verifier.verify_token(token)
             if claims:
+                # ----------------------------------------------------------------
+                # Token-type enforcement — only access tokens are valid as Bearer.
+                # ----------------------------------------------------------------
+                if claims.get("token_type") != "access":
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Bearer token must be an access token",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+
                 # Better Auth JWT verified successfully
                 user_id = claims.get("sub")
                 email = claims.get("email")
 
                 if user_id:
-                    # Try to find user by Better Auth user ID
-                    user_orm = await auth_service.get_user_by_id(db, user_id)
-                    if user_orm and user_orm.is_active:
-                        return User(
-                            id=user_orm.id,
-                            email=user_orm.email,
-                            display_name=user_orm.display_name,
-                            role=UserRole(user_orm.role),
-                            provider=user_orm.provider,
-                            is_active=user_orm.is_active,
-                            is_verified=user_orm.is_verified,
-                            created_at=user_orm.created_at,
-                        )
-
-                if email:
-                    # Fall back to email lookup (Better Auth user may have different ID)
-                    user_orm = await auth_service.get_user_by_email(db, email)
-                    if user_orm and user_orm.is_active:
-                        return User(
-                            id=user_orm.id,
-                            email=user_orm.email,
-                            display_name=user_orm.display_name,
-                            role=UserRole(user_orm.role),
-                            provider=user_orm.provider,
-                            is_active=user_orm.is_active,
-                            is_verified=user_orm.is_verified,
-                            created_at=user_orm.created_at,
-                        )
-
-                # If JWKS verified but user not in local DB, create a
-                # synthetic user from the JWT claims (Better Auth is the
-                # source of truth for user identity)
-                if user_id and email:
-                    return User(
-                        id=user_id,
-                        email=email,
-                        display_name=claims.get("name", email.split("@")[0]),
-                        role=UserRole.USER,
-                        provider="better_auth",
-                        is_active=True,
-                        is_verified=True,
-                        created_at=None,
+                    # Look up by provider_id (Better Auth subject) first.
+                    result = await db.execute(
+                        select(UserORM).where(UserORM.provider_id == user_id)
                     )
+                    user_orm = result.scalar_one_or_none()
+
+                    if user_orm is None and email:
+                        # Fall back: email lookup for rows that predate provider_id.
+                        result = await db.execute(
+                            select(UserORM).where(UserORM.email == email.lower())
+                        )
+                        user_orm = result.scalar_one_or_none()
+
+                    if user_orm is None:
+                        # --------------------------------------------------------
+                        # First JWKS-verified request for this subject: upsert a
+                        # local UserORM row keyed by provider_id = claims["sub"].
+                        # TODO(P2.1): switch to upsert once Alembic landed — the
+                        # provider_id UNIQUE constraint may not be in the live
+                        # schema yet; follow-up Alembic revision is needed.
+                        # --------------------------------------------------------
+                        from datetime import datetime, timezone
+                        async with db.begin_nested():
+                            user_orm = UserORM(
+                                id=str(uuid4()),
+                                provider_id=user_id,
+                                email=email.lower() if email else f"{user_id}@provider",
+                                display_name=claims.get("name"),
+                                role="user",
+                                provider="better_auth",
+                                is_active=True,
+                                is_verified=True,
+                                created_at=datetime.now(timezone.utc),
+                                updated_at=datetime.now(timezone.utc),
+                            )
+                            db.add(user_orm)
+
+                    if user_orm and user_orm.is_active:
+                        return User(
+                            id=user_orm.id,
+                            email=user_orm.email,
+                            display_name=user_orm.display_name,
+                            role=UserRole(user_orm.role),
+                            provider=user_orm.provider,
+                            is_active=user_orm.is_active,
+                            is_verified=user_orm.is_verified,
+                            created_at=user_orm.created_at,
+                        )
         except RuntimeError:
             # JWKS verifier not initialized — skip JWKS verification
             logger.debug("JWKS verifier not initialized, falling back to local JWT")
+        except HTTPException:
+            raise  # Propagate token_type rejection directly
         except Exception as e:
             logger.debug(f"JWKS verification failed: {e}, trying local JWT")
 

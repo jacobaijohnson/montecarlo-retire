@@ -10,7 +10,6 @@ These models support the FastAPI backend's own auth layer for direct API access.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 from enum import Enum
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -35,7 +34,7 @@ class UserBase(BaseModel):
     """Base user model with common fields."""
 
     email: EmailStr
-    display_name: Optional[str] = None
+    display_name: str | None = None
 
     @field_validator("display_name", mode="before")
     @classmethod
@@ -77,17 +76,17 @@ class UserInDB(UserBase):
     """User model as stored in database."""
 
     id: str
-    hashed_password: Optional[str] = None
+    hashed_password: str | None = None
     role: UserRole = UserRole.USER
     provider: AuthProvider = AuthProvider.LOCAL
-    provider_id: Optional[str] = None
+    provider_id: str | None = None
     is_active: bool = True
     is_verified: bool = False
     created_at: datetime
     updated_at: datetime
-    last_login: Optional[datetime] = None
+    last_login: datetime | None = None
     login_attempts: int = 0
-    locked_until: Optional[datetime] = None
+    locked_until: datetime | None = None
 
 
 class User(UserBase):
@@ -98,7 +97,7 @@ class User(UserBase):
     provider: str = "local"  # Accepts AuthProvider values + "better_auth"
     is_active: bool = True
     is_verified: bool = False
-    created_at: Optional[datetime] = None  # None for synthetic Better Auth users
+    created_at: datetime | None = None  # None for synthetic Better Auth users
 
     model_config = {"from_attributes": True}
 
@@ -107,7 +106,7 @@ class Token(BaseModel):
     """JWT token response."""
 
     access_token: str
-    refresh_token: Optional[str] = None
+    refresh_token: str | None = None
     token_type: str = "bearer"
     expires_in: int  # seconds
 
@@ -116,8 +115,8 @@ class TokenData(BaseModel):
     """Data encoded in JWT token."""
 
     user_id: str
-    email: Optional[str] = None
+    email: str | None = None
     role: UserRole = UserRole.USER
-    exp: Optional[datetime] = None
+    exp: datetime | None = None
     token_type: str = "access"  # access or refresh
     jti: Optional[str] = None  # JWT ID — used for refresh token rotation

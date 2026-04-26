@@ -25,24 +25,6 @@ from retire.api import (
 logger = logging.getLogger(__name__)
 
 
-def _validate_cors_origins(origins: list[str], allow_credentials: bool) -> list[str]:
-    """
-    Reject dangerous wildcard/null CORS origins when credentials are enabled.
-
-    Combining allow_credentials=True with origin="*" or origin="null" is
-    forbidden by the CORS spec and many browsers will reject it. Fail loudly
-    at startup rather than silently misconfigure the server.
-    """
-    if allow_credentials:
-        for o in origins:
-            if o in ("*", "null"):
-                raise ValueError(
-                    f"CORS origin {o!r} cannot be combined with allow_credentials=True. "
-                    "Set RETIRE_CORS_ORIGINS to explicit domain(s)."
-                )
-    return origins
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan handler."""
@@ -54,7 +36,6 @@ async def lifespan(app: FastAPI):
     db_url = settings.database_url
     try:
         from urllib.parse import urlparse
-
         parsed = urlparse(db_url)
         safe_url = f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 5432}/{parsed.path.lstrip('/')}"
         logger.info(f"Database: {safe_url}")
@@ -67,23 +48,10 @@ async def lifespan(app: FastAPI):
             raise RuntimeError(
                 "CRITICAL: RETIRE_AUTH_SECRET_KEY must be set in production. "
                 "Auto-generated keys invalidate all JWTs on restart. "
-                'Generate a key with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
+                "Generate a key with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
             )
-        # Exact set membership — substring match is too broad and can produce
-        # false positives (e.g. "notlocalhost.example.com" would match).
-        cors_origins_set = set(settings.cors_origins_list)
-        localhost_origins = {
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "http://localhost:8000",
-            "http://127.0.0.1:8000",
-            "http://localhost",
-            "http://127.0.0.1",
-        }
-        if cors_origins_set & localhost_origins:
-            logger.warning(
-                "CORS origins contain localhost in production - security risk!"
-            )
+        if "localhost" in settings.cors_origins:
+            logger.warning("CORS origins contain localhost in production - security risk!")
     else:
         if settings.auth_secret_key_is_auto_generated:
             logger.warning(
@@ -100,7 +68,6 @@ async def lifespan(app: FastAPI):
         db_url = settings.database_url
         if db_url.startswith("sqlite"):
             from retire.db.engine import engine as db_engine
-
             async with db_engine.connect() as conn:
                 await conn.execute(text("PRAGMA journal_mode=WAL"))
                 await conn.execute(text("PRAGMA synchronous=NORMAL"))
@@ -116,7 +83,6 @@ async def lifespan(app: FastAPI):
     try:
         from retire.auth.seed import seed_admin
         from retire.db.engine import get_async_session_factory
-
         factory = get_async_session_factory()
         async with factory() as session:
             await seed_admin(session)
@@ -129,14 +95,11 @@ async def lifespan(app: FastAPI):
     if settings.jwks_enabled:
         try:
             from retire.auth.jwks_verifier import init_jwks_verifier
-
             init_jwks_verifier(
                 frontend_url=settings.frontend_url,
                 issuer=settings.frontend_url,
             )
-            logger.info(
-                f"JWKS verifier initialized for frontend: {settings.frontend_url}"
-            )
+            logger.info(f"JWKS verifier initialized for frontend: {settings.frontend_url}")
         except Exception as e:
             logger.warning(f"Failed to initialize JWKS verifier: {e}")
 
@@ -150,24 +113,6 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Security guard check error: {e}")
 
-    # Recover any simulation jobs that were in-flight during the last shutdown
-    try:
-        from utils.background_simulation import (
-            recover_interrupted_jobs,
-            cleanup_old_jobs,
-        )
-
-        interrupted = await recover_interrupted_jobs()
-        if interrupted:
-            logger.info(
-                f"Marked {interrupted} orphaned simulation job(s) as interrupted"
-            )
-        cleaned = await cleanup_old_jobs()
-        if cleaned:
-            logger.info(f"Cleaned up {cleaned} old simulation job(s)")
-    except Exception as e:
-        logger.debug(f"Simulation job recovery skipped: {e}")
-
     yield
 
     # ---- Graceful Shutdown ----
@@ -176,7 +121,6 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down...")
     try:
         from retire.db.engine import engine as db_engine
-
         await db_engine.dispose()
         logger.info("Database connections closed")
     except Exception as e:
@@ -244,16 +188,11 @@ All endpoints are prefixed with `/api/v1/`
     openapi_url="/openapi.json",
 )
 
-# CORS middleware - uses environment-configured origins.
-# Validate before registering: wildcard + allow_credentials=True is forbidden.
-_cors_allow_credentials = True
-_cors_origins = _validate_cors_origins(
-    settings.cors_origins_list, allow_credentials=_cors_allow_credentials
-)
+# CORS middleware - uses environment-configured origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials=_cors_allow_credentials,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=["X-Request-ID"],
@@ -275,6 +214,7 @@ api_v1.include_router(advisor_router, prefix="/advisor", tags=["advisor"])
 app.include_router(api_v1)
 
 
+
 @app.get("/health", tags=["health"])
 async def health_check():
     """
@@ -285,7 +225,6 @@ async def health_check():
     """
     try:
         from retire.db.engine import engine as db_engine
-
         async with db_engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         return {"status": "healthy", "database": "connected", "version": "1.0.0"}
@@ -293,11 +232,7 @@ async def health_check():
         logger.error(f"Health check database connection failed: {e}")
         return JSONResponse(
             status_code=503,
-            content={
-                "status": "degraded",
-                "database": "unavailable",
-                "version": "1.0.0",
-            },
+            content={"status": "degraded", "database": "unavailable", "version": "1.0.0"}
         )
 
 
@@ -314,7 +249,7 @@ async def api_root():
         "message": "Monte Carlo Retire API",
         "version": "1.0.0",
         "docs": "/docs",
-        "v1": "/api/v1",
+        "v1": "/api/v1"
     }
 
 

@@ -15,7 +15,7 @@ import os
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Set test environment before imports
@@ -27,18 +27,6 @@ os.environ["RETIRE_AUTH_SECRET_KEY"] = "test-secret-key-for-testing-only"
 if "RETIRE_DATABASE_URL" not in os.environ:
     os.environ["RETIRE_DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 
-from tests.conftest_auth import (
-    async_engine,
-    db_session,
-    auth_service,
-    valid_user_create,
-    test_user,
-    owner_user,
-    second_user,
-    user_tokens,
-    owner_tokens,
-)
-
 
 # TEST CLIENT FIXTURE
 
@@ -46,10 +34,11 @@ from tests.conftest_auth import (
 @pytest_asyncio.fixture
 async def test_app(async_engine):
     """Create a test application with test database."""
-    from retire.main import app
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from retire.config import AuthMode, settings
     from retire.db.engine import get_db
-    from retire.config import settings, AuthMode
-    from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+    from retire.main import app
 
     # Override settings for auth tests — CI may set AUTH_MODE=local which
     # disables registration. Auth tests need optional mode and a proper key.
