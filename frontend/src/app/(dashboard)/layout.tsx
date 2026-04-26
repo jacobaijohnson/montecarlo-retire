@@ -14,6 +14,20 @@ export default function DashboardLayout({
   const { isAuthenticated, isLoading } = useAuthStore();
 
   useEffect(() => {
+    // Check first-boot setup before auth redirect
+    fetch("/api/setup/status")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.setupRequired) {
+          router.replace("/setup");
+        }
+      })
+      .catch(() => {
+        // If check fails, fall through to normal routing
+      });
+  }, [router]);
+
+  useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       router.replace("/login");
     }
