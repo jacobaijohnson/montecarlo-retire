@@ -805,37 +805,9 @@ def calculate_sequence_risk_score(
 
 
 # Antithetic Variates for Variance Reduction
-
-
-def generate_antithetic_returns(
-    base_returns: NDArray[np.float64],
-    mean: float,
-) -> NDArray[np.float64]:
-    """
-    Generate antithetic returns for variance reduction.
-
-    For each random return r, also use (2*mean - r) as its antithetic pair.
-    This ensures negative and positive deviations are balanced.
-
-    Args:
-        base_returns: Original random returns (n_sims, n_years)
-        mean: Expected mean return
-
-    Returns:
-        Combined array with original + antithetic returns (2*n_sims, n_years)
-    """
-    # Antithetic variates: for each random path Z, generate mirror path -Z.
-    # Variance reduction works when paths are negatively correlated.
-    # NOTE: If paths include non-linear transformations (e.g., option pricing),
-    # antithetic pairing may not achieve optimal variance reduction.
-
-    # Calculate antithetic pairs: reflect around the mean
-    antithetic = 2 * mean - base_returns
-
-    # Combine original and antithetic
-    combined = np.vstack([base_returns, antithetic])
-
-    return combined
+# Moved to retire.engine.sampling.antithetic (Phase 4.3b).
+# Re-exported below for backward compatibility.
+from retire.engine.sampling.antithetic import generate_antithetic_returns  # noqa: F401, E402
 
 
 # Correlated Returns and Inflation

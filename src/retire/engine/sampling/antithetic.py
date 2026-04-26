@@ -11,12 +11,23 @@ Hammersley & Morton (1956); Bratley, Fox, Schrage (1987).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Optional, Tuple
 
 import numpy as np
 from numpy.typing import NDArray
 
-from retire.engine.enhanced_monte_carlo import VarianceReductionStats
+
+@dataclass
+class VarianceReductionStats:
+    """Statistics from variance reduction techniques."""
+
+    method: str
+    raw_variance: float
+    reduced_variance: float
+    variance_reduction_percent: float
+    effective_sample_size: int
+    efficiency_gain: float
 
 
 class AntitheticVariates:

@@ -10,6 +10,7 @@ Public surface
 
 from retire.engine.sampling.simple import generate_simple_samples
 from retire.engine.sampling.antithetic import (
+    VarianceReductionStats,
     AntitheticVariates,
     generate_antithetic_returns,
 )
@@ -20,6 +21,7 @@ __all__ = [
     # simple
     "generate_simple_samples",
     # antithetic
+    "VarianceReductionStats",
     "AntitheticVariates",
     "generate_antithetic_returns",
     # lhs
