@@ -127,7 +127,9 @@ class ScenarioRepository:
                 contribution_end_age=account.contribution_end_age,
                 employer_match_percent=account.employer_match_percent,
                 employer_match_limit=float(account.employer_match_limit),
-
+                expense_ratio=account.expense_ratio,
+            )
+            orm_obj.accounts.append(account_orm)
         self.session.add(orm_obj)
         await self.session.flush()
         return orm_obj
@@ -230,6 +232,7 @@ class ScenarioRepository:
                     contribution_end_age=account.contribution_end_age,
                     employer_match_percent=account.employer_match_percent,
                     employer_match_limit=float(account.employer_match_limit),
+                    expense_ratio=account.expense_ratio,
                 )
             )
 
