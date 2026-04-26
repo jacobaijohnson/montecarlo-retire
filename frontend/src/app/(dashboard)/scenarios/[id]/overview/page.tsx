@@ -11,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { formatCurrency, formatPercent } from "@/lib/utils";
+import { formatCurrency, formatCurrencyCompact, formatPercent } from "@/lib/utils";
 import {
   Play,
   Edit,
@@ -32,8 +32,15 @@ export default function ScenarioOverviewPage() {
 
   if (loadingScenario || loadingResult) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      <div className="space-y-6">
+        <div className="rounded-lg border-2 p-8 space-y-4">
+          <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+          <div className="h-8 w-64 animate-pulse rounded bg-muted" />
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="h-10 w-40 animate-pulse rounded bg-muted" />
+            <div className="h-10 w-40 animate-pulse rounded bg-muted" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -73,12 +80,14 @@ export default function ScenarioOverviewPage() {
           <p className="mb-2 text-sm font-medium text-muted-foreground uppercase tracking-wide">
             Plan summary
           </p>
-          <p className="text-2xl font-semibold leading-snug">
-            Your plan succeeds{" "}
-            <span className={`font-bold ${successColor}`}>
+          <div className="flex items-baseline gap-3 mb-2">
+            <span className={`text-5xl font-bold ${successColor}`}>
               {formatPercent(successRate, 0)}
-            </span>{" "}
-            of the time.
+            </span>
+            <span className="text-sm text-muted-foreground font-medium">success rate</span>
+          </div>
+          <p className="text-xl font-semibold leading-snug text-muted-foreground">
+            of simulations end with money remaining.
           </p>
           <div className="mt-4 grid gap-6 md:grid-cols-2">
             <div>
@@ -86,7 +95,7 @@ export default function ScenarioOverviewPage() {
                 Median balance at life expectancy
               </p>
               <p className="text-3xl font-bold">
-                {formatCurrency(result.median_final_balance)}
+                {formatCurrencyCompact(result.median_final_balance)}
               </p>
             </div>
             <div>
@@ -94,7 +103,7 @@ export default function ScenarioOverviewPage() {
                 Worst-case (5th percentile)
               </p>
               <p className="text-3xl font-bold text-red-500">
-                {formatCurrency(result.percentile_5)}
+                {formatCurrencyCompact(result.percentile_5)}
               </p>
             </div>
           </div>
@@ -124,7 +133,7 @@ export default function ScenarioOverviewPage() {
             <div>
               <p className="text-xs text-muted-foreground">Median final</p>
               <p className="text-2xl font-bold">
-                {formatCurrency(result.median_final_balance)}
+                {formatCurrencyCompact(result.median_final_balance)}
               </p>
             </div>
           </CardContent>
@@ -137,7 +146,7 @@ export default function ScenarioOverviewPage() {
             <div>
               <p className="text-xs text-muted-foreground">5th percentile</p>
               <p className="text-2xl font-bold text-red-500">
-                {formatCurrency(result.percentile_5)}
+                {formatCurrencyCompact(result.percentile_5)}
               </p>
             </div>
           </CardContent>

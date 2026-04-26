@@ -11,7 +11,7 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { formatCurrency, formatPercent } from "@/lib/utils";
-import { Printer, FileText } from "lucide-react";
+import { Printer, FileText, Play } from "lucide-react";
 
 export default function ScenarioReportPage() {
   const params = useParams();
@@ -126,12 +126,16 @@ export default function ScenarioReportPage() {
           </div>
         </div>
       ) : (
-        <Card className="flex flex-col items-center justify-center p-12 text-center">
+      <Card className="flex flex-col items-center justify-center p-12 text-center">
           <FileText className="mb-4 h-12 w-12 text-muted-foreground" />
           <CardTitle className="mb-2">No simulation results yet</CardTitle>
-          <CardDescription>
+          <CardDescription className="mb-6">
             Run a simulation first to generate your retirement report.
           </CardDescription>
+          <Button onClick={() => (window.location.href = `/scenarios/${id}/simulate`)}>
+            <Play className="mr-2 h-4 w-4" />
+            Run Simulation
+          </Button>
         </Card>
       )}
     </div>
