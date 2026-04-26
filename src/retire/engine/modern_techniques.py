@@ -754,54 +754,9 @@ def calculate_expected_shortfall(
 
 
 # Sequence Risk Score
-
-
-def calculate_sequence_risk_score(
-    returns: NDArray[np.float64],
-    retirement_year: int,
-    withdrawal_rate: float,
-) -> float:
-    """
-    Calculate Sequence-of-Returns Risk Score (0-100).
-
-    Higher scores indicate more vulnerability to early retirement losses.
-
-    Args:
-        returns: Array of simulated returns (n_sims, n_years)
-        retirement_year: Year index when retirement starts
-        withdrawal_rate: Annual withdrawal rate
-
-    Returns:
-        Risk score 0-100 (higher = more risk)
-    """
-    n_sims, n_years = returns.shape
-
-    if retirement_year >= n_years:
-        return 0.0
-
-    # Look at first 5 years of retirement
-    early_retirement_years = min(5, n_years - retirement_year)
-    early_returns = returns[:, retirement_year:retirement_year + early_retirement_years]
-
-    # Calculate impact of bad early returns
-    # Simulations with negative average early returns
-    early_avg = np.mean(early_returns, axis=1)
-    bad_start_mask = early_avg < 0
-
-    if not np.any(bad_start_mask):
-        return 10.0  # Low risk if no bad starts
-
-    # How much worse do bad-start scenarios perform?
-    # This is a simplified metric
-    bad_start_pct = np.mean(bad_start_mask) * 100
-
-    # Withdrawal rate impact
-    wr_factor = withdrawal_rate / 0.04  # Normalize to 4% rule
-
-    # Score based on both factors
-    score = (bad_start_pct * 0.6 + wr_factor * 20) * 1.2
-
-    return max(0, min(100, score))
+# Canonical implementation is in retire.engine.sequence_risk.
+# Re-exported here for backward compatibility.
+from retire.engine.sequence_risk import calculate_sequence_risk_score  # noqa: F401, E402
 
 
 # Antithetic Variates for Variance Reduction
