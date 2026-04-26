@@ -12,8 +12,9 @@ import {
   CardFooter,
 } from "@/components/ui/card";
 import { MetricCard } from "@/components/ui/metric-card";
-import { formatCurrency, formatPercent, formatDate } from "@/lib/utils";
+import { formatCurrency, formatCurrencyCompact, formatPercent, formatDate } from "@/lib/utils";
 import { Plus, Play, TrendingUp, DollarSign, Target, Clock } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { ScenarioSummary } from "@/types";
 
 function ScenarioMiniCard({ scenario }: { scenario: ScenarioSummary }) {
@@ -47,7 +48,7 @@ function ScenarioMiniCard({ scenario }: { scenario: ScenarioSummary }) {
         <div className="flex items-center gap-4 text-sm">
           <div>
             <p className="text-muted-foreground">Balance</p>
-            <p className="font-semibold">{formatCurrency(scenario.total_balance)}</p>
+            <p className="font-semibold">{formatCurrencyCompact(scenario.total_balance)}</p>
           </div>
           <div>
             <p className="text-muted-foreground">Updated</p>
@@ -95,8 +96,31 @@ export default function HomePage() {
 
   if (isLoading) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      <div className="space-y-8">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <Skeleton className="h-9 w-40" />
+            <Skeleton className="h-4 w-56" />
+          </div>
+          <Skeleton className="h-9 w-32" />
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="rounded-lg border p-5 space-y-3">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-8 w-20" />
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="rounded-lg border p-4 space-y-3">
+              <Skeleton className="h-5 w-36" />
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -151,7 +175,7 @@ export default function HomePage() {
         />
         <MetricCard
           title="Combined Balance"
-          value={formatCurrency(totalBalance)}
+          value={formatCurrencyCompact(totalBalance)}
           icon={DollarSign}
         />
         <MetricCard
