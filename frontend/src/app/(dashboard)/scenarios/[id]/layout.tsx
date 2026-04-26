@@ -11,6 +11,7 @@ const WORKSPACE_TABS = [
   { label: "Inputs", slug: "inputs" },
   { label: "Simulation", slug: "simulate" },
   { label: "Stress Test", slug: "stress-test" },
+  { label: "Analytics", slug: "analytics" },
   { label: "Compare", slug: "compare" },
   { label: "Advisor", slug: "advisor" },
   { label: "Report", slug: "report" },
