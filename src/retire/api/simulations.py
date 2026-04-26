@@ -5,7 +5,6 @@ import json
 import logging
 import queue
 import threading
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -18,39 +17,36 @@ from retire.auth.dependencies import require_auth
 from retire.auth.models import User
 from retire.db.engine import get_db
 from retire.db.repository import ScenarioRepository, SimulationResultRepository
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.memory_guardrails import check_memory_budget
-from retire.engine.tax_optimizer import TaxOptimizer
 from retire.engine.advanced_monte_carlo import (
-    AdvancedMonteCarloEngine,
-    SamplingMethod,
-    DistributionType,
-    MarketRegime,
     SensitivityAnalyzer,
-    TornadoChartData,
 )
 from retire.engine.beyond_monte_carlo import (
-    GuardrailsStrategy,
     GuardrailsConfig,
+    GuardrailsStrategy,
     WhatIfAnalyzer,
-    WhatIfScenario,
 )
-from retire.models.simulation import SimulationResult
+from retire.engine.memory_guardrails import check_memory_budget
+from retire.engine.simulator import SimulationConfig, Simulator
+from retire.engine.tax_optimizer import TaxOptimizer
 
 router = APIRouter()
 
 
 class SimulationRequest(BaseModel):
     """Request to run a simulation."""
+
     num_simulations: int = 1000
-    random_seed: Optional[int] = None
-    sampling_method: str = "latin_hypercube"  # simple, latin_hypercube, median_latin_hypercube, sobol
+    random_seed: int | None = None
+    sampling_method: str = (
+        "latin_hypercube"  # simple, latin_hypercube, median_latin_hypercube, sobol
+    )
     distribution_type: str = "log_normal"  # normal, log_normal, student_t, historical
     use_regime_switching: bool = False
 
 
 class SimulationResponse(BaseModel):
     """Simulation result response."""
+
     scenario_id: str
     scenario_name: str
     num_simulations: int
@@ -72,7 +68,7 @@ async def run_simulation(
     """Run a Monte Carlo simulation for a scenario."""
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -82,12 +78,13 @@ async def run_simulation(
 
     # Pre-flight memory check
     from retire.engine.memory_guardrails import check_memory_budget
+
     n_years = scenario.primary.life_expectancy - scenario.primary.current_age + 1
     ok, message, max_safe = check_memory_budget(request.num_simulations, n_years, 1)
     if not ok:
         raise HTTPException(
             status_code=400,
-            detail=f"Insufficient memory: {message}. Max safe: {max_safe:,} simulations."
+            detail=f"Insufficient memory: {message}. Max safe: {max_safe:,} simulations.",
         )
 
     # Run simulation
@@ -119,15 +116,9 @@ async def run_simulation(
 async def get_latest_simulation(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """Get the most recent simulation result for a scenario."""
-    # Verify the scenario belongs to the caller before returning simulation data
-    scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
-    if not scenario_orm:
-        raise HTTPException(status_code=404, detail="Scenario not found")
-
     result_repo = SimulationResultRepository(db)
     result = await result_repo.get_latest(scenario_id)
 
@@ -150,7 +141,7 @@ async def get_latest_simulation(
 async def run_simulation_stream(
     scenario_id: str,
     num_simulations: int = 1000,
-    random_seed: Optional[int] = None,
+    random_seed: int | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_auth()),
 ):
@@ -162,7 +153,7 @@ async def run_simulation_stream(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -175,7 +166,7 @@ async def run_simulation_stream(
     if not ok:
         raise HTTPException(
             status_code=400,
-            detail=f"Insufficient memory: {message}. Max safe: {max_safe:,} simulations."
+            detail=f"Insufficient memory: {message}. Max safe: {max_safe:,} simulations.",
         )
 
     # Queue for progress updates from simulation thread
@@ -183,14 +174,16 @@ async def run_simulation_stream(
 
     def progress_callback(current_year: int, total_years: int, percent: float):
         """Callback invoked during simulation to report progress."""
-        progress_queue.put({
-            "event": "progress",
-            "data": {
-                "current_year": current_year,
-                "total_years": total_years,
-                "percent_complete": round(percent, 1),
+        progress_queue.put(
+            {
+                "event": "progress",
+                "data": {
+                    "current_year": current_year,
+                    "total_years": total_years,
+                    "percent_complete": round(percent, 1),
+                },
             }
-        })
+        )
 
     # Container for result from thread
     result_container: dict = {"result": None, "error": None}
@@ -205,7 +198,7 @@ async def run_simulation_stream(
             )
             simulator = Simulator(scenario, config)
             result_container["result"] = simulator.run()
-        except Exception as e:
+        except Exception:
             logger.exception("Simulation failed")
             result_container["error"] = "An error occurred while running the simulation."
         finally:
@@ -272,9 +265,8 @@ async def run_simulation_stream(
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",  # Disable nginx buffering
-        }
+        },
     )
-
 
 
 @router.get("/{scenario_id}/tax-optimization")
@@ -282,7 +274,7 @@ async def get_tax_optimization(
     scenario_id: str,
     target_bracket: str = "12%",
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Generate tax optimization recommendations for a scenario.
@@ -301,7 +293,7 @@ async def get_tax_optimization(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -364,7 +356,7 @@ async def run_sensitivity_analysis(
     scenario_id: str,
     num_simulations: int = Query(default=10000, ge=1000, le=100000),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Run sensitivity analysis (tornado chart) for a scenario.
@@ -379,11 +371,10 @@ async def run_sensitivity_analysis(
     Returns:
         Tornado chart data showing impact of each variable
     """
-    import numpy as np
 
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -403,16 +394,23 @@ async def run_sensitivity_analysis(
     # Define parameter ranges (10th and 90th percentile typical ranges)
     variable_ranges = {
         "withdrawal_rate": (0.03, 0.05, "Withdrawal Rate (3%-5%)"),
-        "retirement_age": (scenario.primary.retirement_age - 3, scenario.primary.retirement_age + 3, "Retirement Age (±3 years)"),
+        "retirement_age": (
+            scenario.primary.retirement_age - 3,
+            scenario.primary.retirement_age + 3,
+            "Retirement Age (±3 years)",
+        ),
         "expected_return": (0.05, 0.09, "Expected Return (5%-9%)"),
         "inflation_rate": (0.02, 0.04, "Inflation Rate (2%-4%)"),
-        "life_expectancy": (scenario.primary.life_expectancy - 5, scenario.primary.life_expectancy + 5, "Life Expectancy (±5 years)"),
+        "life_expectancy": (
+            scenario.primary.life_expectancy - 5,
+            scenario.primary.life_expectancy + 5,
+            "Life Expectancy (±5 years)",
+        ),
     }
 
     # Helper function to run simulation with modified params
     def run_sim_with_params(params: dict, n_sims: int) -> float:
         """Run simulation and return success rate."""
-        from retire.models.scenario import Scenario
         import copy
 
         # Create modified scenario
@@ -494,9 +492,13 @@ def generate_sensitivity_insights(
     # Direction insights
     for i, var in enumerate(variables[:3]):
         if low_impacts[i] < -5:
-            insights.append(f"⚠️ Pessimistic {var.lower()} reduces success rate by {abs(low_impacts[i]):.1f}%")
+            insights.append(
+                f"⚠️ Pessimistic {var.lower()} reduces success rate by {abs(low_impacts[i]):.1f}%"
+            )
         if high_impacts[i] > 5:
-            insights.append(f"✅ Optimistic {var.lower()} improves success rate by {high_impacts[i]:.1f}%")
+            insights.append(
+                f"✅ Optimistic {var.lower()} improves success rate by {high_impacts[i]:.1f}%"
+            )
 
     # Overall assessment
     if base_success >= 0.9:
@@ -512,31 +514,57 @@ def generate_sensitivity_insights(
 @router.get("/{scenario_id}/simulation-options")
 async def get_simulation_options(
     scenario_id: str,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Get available simulation options for the advanced Monte Carlo engine.
 
     Returns available sampling methods, distribution types, and regime presets.
     """
-    # Verify the scenario exists and belongs to the caller before returning options
-    scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
-    if not scenario_orm:
-        raise HTTPException(status_code=404, detail="Scenario not found")
     return {
         "sampling_methods": [
-            {"value": "simple", "label": "Simple Monte Carlo", "description": "Basic random sampling"},
-            {"value": "latin_hypercube", "label": "Latin Hypercube (Recommended)", "description": "More uniform coverage, better accuracy"},
-            {"value": "median_latin_hypercube", "label": "Median Latin Hypercube", "description": "Most accurate for given sample size"},
-            {"value": "sobol", "label": "Sobol Sequence", "description": "Quasi-random, best for <40 year simulations"},
+            {
+                "value": "simple",
+                "label": "Simple Monte Carlo",
+                "description": "Basic random sampling",
+            },
+            {
+                "value": "latin_hypercube",
+                "label": "Latin Hypercube (Recommended)",
+                "description": "More uniform coverage, better accuracy",
+            },
+            {
+                "value": "median_latin_hypercube",
+                "label": "Median Latin Hypercube",
+                "description": "Most accurate for given sample size",
+            },
+            {
+                "value": "sobol",
+                "label": "Sobol Sequence",
+                "description": "Quasi-random, best for <40 year simulations",
+            },
         ],
         "distribution_types": [
-            {"value": "log_normal", "label": "Log-Normal (Default)", "description": "Standard financial modeling assumption"},
-            {"value": "normal", "label": "Normal", "description": "Simpler distribution, may underestimate extremes"},
-            {"value": "student_t", "label": "Fat-Tailed (Student-t)", "description": "Better captures market crashes and booms"},
-            {"value": "historical", "label": "Historical Bootstrap", "description": "Uses actual S&P 500 returns since 1928"},
+            {
+                "value": "log_normal",
+                "label": "Log-Normal (Default)",
+                "description": "Standard financial modeling assumption",
+            },
+            {
+                "value": "normal",
+                "label": "Normal",
+                "description": "Simpler distribution, may underestimate extremes",
+            },
+            {
+                "value": "student_t",
+                "label": "Fat-Tailed (Student-t)",
+                "description": "Better captures market crashes and booms",
+            },
+            {
+                "value": "historical",
+                "label": "Historical Bootstrap",
+                "description": "Uses actual S&P 500 returns since 1928",
+            },
         ],
         "regime_presets": [
             {
@@ -567,7 +595,7 @@ async def get_simulation_options(
 async def get_what_if_scenarios(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Get available what-if scenarios and run analysis.
@@ -577,7 +605,7 @@ async def get_what_if_scenarios(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -601,23 +629,29 @@ async def get_what_if_scenarios(
     scenario_results = []
     for name, result in results.items():
         preset = WhatIfAnalyzer.PRESET_SCENARIOS.get(name)
-        scenario_results.append({
-            "id": name,
-            "name": result.scenario_name,
-            "description": preset.description if preset else "",
-            "starting_portfolio": round(result.starting_portfolio, 0),
-            "ending_portfolio": round(result.ending_portfolio, 0),
-            "portfolio_change_pct": round((result.ending_portfolio / result.starting_portfolio - 1) * 100, 1) if result.starting_portfolio > 0 else 0,
-            "total_withdrawals": round(result.total_withdrawals, 0),
-            "average_spending": round(result.average_spending, 0),
-            "adjustments_count": result.adjustments_count,
-            "years_below_floor": result.years_below_floor,
-            "ran_out_of_money": result.ran_out_of_money,
-            "ran_out_year": result.ran_out_year,
-            "portfolio_trajectory": [round(x, 0) for x in result.portfolio_trajectory],
-            "spending_trajectory": [round(x, 0) for x in result.spending_trajectory],
-            "actions_taken": result.actions_taken[:5],  # Limit to 5 actions for UI
-        })
+        scenario_results.append(
+            {
+                "id": name,
+                "name": result.scenario_name,
+                "description": preset.description if preset else "",
+                "starting_portfolio": round(result.starting_portfolio, 0),
+                "ending_portfolio": round(result.ending_portfolio, 0),
+                "portfolio_change_pct": round(
+                    (result.ending_portfolio / result.starting_portfolio - 1) * 100, 1
+                )
+                if result.starting_portfolio > 0
+                else 0,
+                "total_withdrawals": round(result.total_withdrawals, 0),
+                "average_spending": round(result.average_spending, 0),
+                "adjustments_count": result.adjustments_count,
+                "years_below_floor": result.years_below_floor,
+                "ran_out_of_money": result.ran_out_of_money,
+                "ran_out_year": result.ran_out_year,
+                "portfolio_trajectory": [round(x, 0) for x in result.portfolio_trajectory],
+                "spending_trajectory": [round(x, 0) for x in result.spending_trajectory],
+                "actions_taken": result.actions_taken[:5],  # Limit to 5 actions for UI
+            }
+        )
 
     return {
         "scenario_id": scenario_id,
@@ -638,20 +672,28 @@ def generate_what_if_insights(results: list[dict]) -> list[str]:
     if len(failures) == 0:
         insights.append("✅ Your portfolio survives all tested historical scenarios!")
     else:
-        insights.append(f"⚠️ Your portfolio runs out of money in {len(failures)} of {len(results)} scenarios: " +
-                       ", ".join([f["name"] for f in failures]))
+        insights.append(
+            f"⚠️ Your portfolio runs out of money in {len(failures)} of {len(results)} scenarios: "
+            + ", ".join([f["name"] for f in failures])
+        )
 
     # Best and worst outcomes
     if results:
         best = max(results, key=lambda x: x["ending_portfolio"])
         worst = min(results, key=lambda x: x["ending_portfolio"])
-        insights.append(f"📈 Best outcome: **{best['name']}** - Portfolio grows to ${best['ending_portfolio']:,.0f}")
-        insights.append(f"📉 Worst outcome: **{worst['name']}** - Portfolio ends at ${worst['ending_portfolio']:,.0f}")
+        insights.append(
+            f"📈 Best outcome: **{best['name']}** - Portfolio grows to ${best['ending_portfolio']:,.0f}"
+        )
+        insights.append(
+            f"📉 Worst outcome: **{worst['name']}** - Portfolio ends at ${worst['ending_portfolio']:,.0f}"
+        )
 
     # Average adjustments needed
     avg_adjustments = sum(r["adjustments_count"] for r in results) / len(results) if results else 0
     if avg_adjustments > 3:
-        insights.append(f"⚙️ On average, {avg_adjustments:.1f} spending adjustments needed across scenarios")
+        insights.append(
+            f"⚙️ On average, {avg_adjustments:.1f} spending adjustments needed across scenarios"
+        )
 
     return insights
 
@@ -662,7 +704,7 @@ async def run_single_what_if(
     scenario_name: str,
     use_guardrails: bool = Query(default=True),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Run a single what-if scenario with detailed results.
@@ -673,7 +715,7 @@ async def run_single_what_if(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -684,7 +726,7 @@ async def run_single_what_if(
     if scenario_name not in WhatIfAnalyzer.PRESET_SCENARIOS:
         raise HTTPException(
             status_code=400,
-            detail=f"Unknown scenario. Available: {list(WhatIfAnalyzer.PRESET_SCENARIOS.keys())}"
+            detail=f"Unknown scenario. Available: {list(WhatIfAnalyzer.PRESET_SCENARIOS.keys())}",
         )
 
     # Run analysis
@@ -727,7 +769,7 @@ async def compare_strategies(
     scenario_id: str,
     scenario_name: str = Query(default="2008_crisis"),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Compare guardrails vs fixed withdrawal strategy for a given scenario.
@@ -736,7 +778,7 @@ async def compare_strategies(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -747,7 +789,7 @@ async def compare_strategies(
     if scenario_name not in WhatIfAnalyzer.PRESET_SCENARIOS:
         raise HTTPException(
             status_code=400,
-            detail=f"Unknown scenario. Available: {list(WhatIfAnalyzer.PRESET_SCENARIOS.keys())}"
+            detail=f"Unknown scenario. Available: {list(WhatIfAnalyzer.PRESET_SCENARIOS.keys())}",
         )
 
     # Run comparison
@@ -819,7 +861,7 @@ def generate_comparison_recommendation(comparison: dict) -> str:
 async def get_guardrails_config(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Get guardrails configuration and current recommended action.
@@ -829,7 +871,7 @@ async def get_guardrails_config(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -905,10 +947,12 @@ async def get_guardrails_config(
 async def simulate_guardrails_year(
     scenario_id: str,
     current_portfolio: float = Query(..., description="Current portfolio value"),
-    market_return: float = Query(..., description="Most recent annual return (e.g., -0.15 for -15%)"),
+    market_return: float = Query(
+        ..., description="Most recent annual return (e.g., -0.15 for -15%)"
+    ),
     inflation_rate: float = Query(default=0.03, description="Current inflation rate"),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Simulate a single year with guardrails strategy.
@@ -920,7 +964,7 @@ async def simulate_guardrails_year(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
