@@ -2,35 +2,22 @@
 
 import enum
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
+from typing import Optional
 
-from sqlalchemy import (
-    JSON,
-    Boolean,
-    Column,
-    DateTime,
-    Float,
-    ForeignKey,
-    Index,
-    Integer,
-    String,
-    Text,
-)
-from sqlalchemy.orm import DeclarativeBase, relationship
+from sqlalchemy import Column, String, Float, Integer, DateTime, JSON, ForeignKey, Boolean, Text, Index
+from sqlalchemy.orm import relationship, DeclarativeBase
 
 
 class Base(DeclarativeBase):
     """Base class for all ORM models."""
-
     pass
 
 
 # SIMULATION JOB MODELS
 
-
 class SimulationJobStatus(str, enum.Enum):
     """Status values for simulation jobs persisted in the database."""
-
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -68,65 +55,63 @@ class SimulationJobORM(Base):
     progress_phase: str = Column(String(50), default="initializing")
     progress_message: str = Column(String(255), default="")
 
-    result: dict | None = Column(JSON, nullable=True)
-    error: str | None = Column(Text, nullable=True)
+    result: Optional[dict] = Column(JSON, nullable=True)
+    error: Optional[str] = Column(Text, nullable=True)
 
-    start_time: datetime | None = Column(DateTime(timezone=True), nullable=True)
-    end_time: datetime | None = Column(DateTime(timezone=True), nullable=True)
+    start_time: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
+    end_time: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
     created_at: datetime = Column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(UTC),
+        default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
     updated_at: datetime = Column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(UTC),
-        onupdate=lambda: datetime.now(UTC),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
 
 
 # AUTHENTICATION MODELS
 
-
 class UserORM(Base):
     """Database model for users."""
 
     __tablename__ = "users"
     # Add indexes for frequently queried columns
-    __table_args__ = (Index("ix_users_created_at", "created_at"),)
+    __table_args__ = (
+        Index('ix_users_created_at', 'created_at'),
+        # UNIQUE on provider_id supports atomic upsert keyed by JWT sub claim.
+        # NOTE: A follow-up Alembic revision is needed to apply this constraint
+        # to existing databases (see TODO(P2.1) in dependencies.py).
+    )
 
     id: str = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     email: str = Column(String(255), unique=True, nullable=False, index=True)
     display_name: str = Column(String(255), nullable=True)
-    hashed_password: str | None = Column(String(255), nullable=True)  # None for OAuth users
+    hashed_password: Optional[str] = Column(String(255), nullable=True)  # None for OAuth users
 
     # Role and status
     role: str = Column(String(20), default="user", nullable=False)  # user, admin, owner
     provider: str = Column(String(20), default="local", nullable=False)  # local, better_auth
-    provider_id: str | None = Column(String(255), nullable=True)  # External provider user ID
+    provider_id: Optional[str] = Column(String(255), unique=True, nullable=True, index=True)  # External provider user ID (UNIQUE for upsert keyed by JWT sub)
 
     is_active: bool = Column(Boolean, default=True, nullable=False)
     is_verified: bool = Column(Boolean, default=False, nullable=False)
 
     # Security
     login_attempts: int = Column(Integer, default=0)
-    locked_until: datetime | None = Column(DateTime(timezone=True), nullable=True)
+    locked_until: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
 
     # Timestamps
-    created_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
-    updated_at: datetime = Column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(UTC),
-        onupdate=lambda: datetime.now(UTC),
-    )
-    last_login: datetime | None = Column(DateTime(timezone=True), nullable=True)
+    created_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    last_login: Optional[datetime] = Column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     scenarios = relationship("ScenarioORM", back_populates="owner", cascade="all, delete-orphan")
-    refresh_tokens = relationship(
-        "RefreshTokenORM", back_populates="user", cascade="all, delete-orphan"
-    )
+    refresh_tokens = relationship("RefreshTokenORM", back_populates="user", cascade="all, delete-orphan")
 
 
 class RefreshTokenORM(Base):
@@ -138,7 +123,7 @@ class RefreshTokenORM(Base):
     user_id: str = Column(String(36), ForeignKey("users.id"), nullable=False)
 
     token_hash: str = Column(String(64), unique=True, nullable=False, index=True)  # SHA256 hash
-    created_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    created_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     expires_at: datetime = Column(DateTime(timezone=True), nullable=False)
     revoked: bool = Column(Boolean, default=False, nullable=False)
 
@@ -148,34 +133,29 @@ class RefreshTokenORM(Base):
 
 # SCENARIO MODELS
 
-
 class ScenarioORM(Base):
     """Database model for scenarios."""
 
     __tablename__ = "scenarios"
     # Add indexes for frequently queried columns
     __table_args__ = (
-        Index("ix_scenarios_updated_at", "updated_at"),
-        Index("ix_scenarios_owner_updated", "owner_id", "updated_at"),
+        Index('ix_scenarios_updated_at', 'updated_at'),
+        Index('ix_scenarios_owner_updated', 'owner_id', 'updated_at'),
     )
 
     id: str = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
 
     # Owner (nullable for backward compatibility, will be required in new scenarios)
-    owner_id: str | None = Column(String(36), ForeignKey("users.id"), nullable=True, index=True)
+    owner_id: Optional[str] = Column(String(36), ForeignKey("users.id"), nullable=True, index=True)
 
     name: str = Column(String(255), nullable=False)
     description: str = Column(Text, default="")
-    created_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
-    updated_at: datetime = Column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(UTC),
-        onupdate=lambda: datetime.now(UTC),
-    )
+    created_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     # Store complex nested data as JSON
     primary_person: dict = Column(JSON, nullable=False)
-    spouse_person: dict | None = Column(JSON, nullable=True)
+    spouse_person: Optional[dict] = Column(JSON, nullable=True)
 
     # Simulation parameters
     return_model: str = Column(String(50), default="monte_carlo")
@@ -189,16 +169,16 @@ class ScenarioORM(Base):
     annual_expenses: float = Column(Float, default=80000)
 
     # Target income goals
-    target_monthly_income: float | None = Column(Float, nullable=True, default=None)
-    target_annual_income: float | None = Column(Float, nullable=True, default=None)
+    target_monthly_income: Optional[float] = Column(Float, nullable=True, default=None)
+    target_annual_income: Optional[float] = Column(Float, nullable=True, default=None)
 
     # Tax settings
     filing_status: str = Column(String(50), default="married_filing_jointly")
     include_state_tax: bool = Column(Boolean, default=True)
     roth_conversion_strategy: bool = Column(Boolean, default=False)
     roth_conversion_limit: float = Column(Float, default=50000)
-    roth_conversion_start_age: int | None = Column(Integer, nullable=True, default=None)
-    roth_conversion_end_age: int | None = Column(Integer, nullable=True, default=None)
+    roth_conversion_start_age: Optional[int] = Column(Integer, nullable=True, default=None)
+    roth_conversion_end_age: Optional[int] = Column(Integer, nullable=True, default=None)
 
     # JSON fields for complex nested data
     income_streams = Column(JSON, nullable=True)  # list of IncomeStream dicts
@@ -235,8 +215,8 @@ class AccountORM(Base):
     balance: float = Column(Float, nullable=False)
     cost_basis: float = Column(Float, default=0.0)
     annual_contribution: float = Column(Float, default=0.0)
-    contribution_start_age: int | None = Column(Integer, nullable=True, default=None)
-    contribution_end_age: int | None = Column(Integer, nullable=True, default=None)
+    contribution_start_age: Optional[int] = Column(Integer, nullable=True, default=None)
+    contribution_end_age: Optional[int] = Column(Integer, nullable=True, default=None)
     employer_match_percent: float = Column(Float, default=0.0)
     employer_match_limit: float = Column(Float, default=0.0)
     expense_ratio: float = Column(Float, default=0.0)
@@ -250,11 +230,13 @@ class SimulationResultORM(Base):
 
     __tablename__ = "simulation_results"
     # Add indexes for frequently queried columns
-    __table_args__ = (Index("ix_simulation_results_scenario_run", "scenario_id", "run_at"),)
+    __table_args__ = (
+        Index('ix_simulation_results_scenario_run', 'scenario_id', 'run_at'),
+    )
 
     id: str = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     scenario_id: str = Column(String(36), ForeignKey("scenarios.id"), nullable=False, index=True)
-    run_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    run_at: datetime = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     num_simulations: int = Column(Integer, nullable=False)
 
     # Summary statistics

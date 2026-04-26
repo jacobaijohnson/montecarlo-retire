@@ -25,10 +25,9 @@ dependencies = [
     "python-multipart>=0.0.6,<1",  # Pre-1.0; bound to 0.x
     "httpx>=0.28.1,<1",              # Pre-1.0; bound to 0.x
     "bcrypt>=4.0,<6",              # Bound to bcrypt 4.x
-    "pyjwt>=2.8,<3",              # Bound to PyJWT 2.x
+    "pyjwt[crypto]>=2.8,<3",      # PyJWT with cryptography extras (RS256/ES256)
     "python-dateutil>=2.8,<3",    # Bound to dateutil 2.x
     "scipy>=1.11,<2",              # Bound to scipy 1.x
-    "python-jose[cryptography]>=3.3,<4",  # JOSE/JWT for JWKS verification
     "alembic>=1.13,<2",            # Schema migrations (upgrade head in entrypoint)
     "aiosqlite>=0.19,<1",          # Async SQLite driver (self-hosted / tests)
 ]

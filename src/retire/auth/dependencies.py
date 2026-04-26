@@ -15,17 +15,19 @@ Token verification supports two methods:
 from __future__ import annotations
 
 import logging
-from typing import Annotated
+from typing import Annotated, Optional
+from uuid import uuid4
 
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2PasswordBearer
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, OAuth2PasswordBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from retire.config import AuthMode, settings
+from retire.config import settings, AuthMode
 from retire.db.engine import get_db
-
+from retire.db.models import UserORM
+from .service import get_auth_service, AuthService
 from .models import User, UserRole
-from .service import AuthService, get_auth_service
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +37,9 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=Fals
 
 
 async def get_token_from_header(
-    bearer: HTTPAuthorizationCredentials | None = Depends(http_bearer),
-    oauth_token: str | None = Depends(oauth2_scheme),
-) -> str | None:
+    bearer: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
+    oauth_token: Optional[str] = Depends(oauth2_scheme),
+) -> Optional[str]:
     """Extract authentication token from request headers."""
     if bearer and bearer.credentials:
         return bearer.credentials
@@ -50,7 +52,7 @@ async def _verify_jwt_token(
     token: str,
     auth_service: AuthService,
     db: AsyncSession,
-) -> User | None:
+) -> Optional[User]:
     """
     Verify a JWT token using JWKS (Better Auth) first, then fall back to local HS256.
 
@@ -62,61 +64,77 @@ async def _verify_jwt_token(
     if settings.jwks_enabled:
         try:
             from .jwks_verifier import get_jwks_verifier
-
             verifier = get_jwks_verifier()
             claims = await verifier.verify_token(token)
             if claims:
+                # ----------------------------------------------------------------
+                # Token-type enforcement — only access tokens are valid as Bearer.
+                # ----------------------------------------------------------------
+                if claims.get("token_type") != "access":
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Bearer token must be an access token",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+
                 # Better Auth JWT verified successfully
                 user_id = claims.get("sub")
                 email = claims.get("email")
 
                 if user_id:
-                    # Try to find user by Better Auth user ID
-                    user_orm = await auth_service.get_user_by_id(db, user_id)
-                    if user_orm and user_orm.is_active:
-                        return User(
-                            id=user_orm.id,
-                            email=user_orm.email,
-                            display_name=user_orm.display_name,
-                            role=UserRole(user_orm.role),
-                            provider=user_orm.provider,
-                            is_active=user_orm.is_active,
-                            is_verified=user_orm.is_verified,
-                            created_at=user_orm.created_at,
-                        )
-
-                if email:
-                    # Fall back to email lookup (Better Auth user may have different ID)
-                    user_orm = await auth_service.get_user_by_email(db, email)
-                    if user_orm and user_orm.is_active:
-                        return User(
-                            id=user_orm.id,
-                            email=user_orm.email,
-                            display_name=user_orm.display_name,
-                            role=UserRole(user_orm.role),
-                            provider=user_orm.provider,
-                            is_active=user_orm.is_active,
-                            is_verified=user_orm.is_verified,
-                            created_at=user_orm.created_at,
-                        )
-
-                # If JWKS verified but user not in local DB, create a
-                # synthetic user from the JWT claims (Better Auth is the
-                # source of truth for user identity)
-                if user_id and email:
-                    return User(
-                        id=user_id,
-                        email=email,
-                        display_name=claims.get("name", email.split("@")[0]),
-                        role=UserRole.USER,
-                        provider="better_auth",
-                        is_active=True,
-                        is_verified=True,
-                        created_at=None,
+                    # Look up by provider_id (Better Auth subject) first.
+                    result = await db.execute(
+                        select(UserORM).where(UserORM.provider_id == user_id)
                     )
+                    user_orm = result.scalar_one_or_none()
+
+                    if user_orm is None and email:
+                        # Fall back: email lookup for rows that predate provider_id.
+                        result = await db.execute(
+                            select(UserORM).where(UserORM.email == email.lower())
+                        )
+                        user_orm = result.scalar_one_or_none()
+
+                    if user_orm is None:
+                        # --------------------------------------------------------
+                        # First JWKS-verified request for this subject: upsert a
+                        # local UserORM row keyed by provider_id = claims["sub"].
+                        # TODO(P2.1): switch to upsert once Alembic landed — the
+                        # provider_id UNIQUE constraint may not be in the live
+                        # schema yet; follow-up Alembic revision is needed.
+                        # --------------------------------------------------------
+                        from datetime import datetime, timezone
+                        async with db.begin_nested():
+                            user_orm = UserORM(
+                                id=str(uuid4()),
+                                provider_id=user_id,
+                                email=email.lower() if email else f"{user_id}@provider",
+                                display_name=claims.get("name"),
+                                role="user",
+                                provider="better_auth",
+                                is_active=True,
+                                is_verified=True,
+                                created_at=datetime.now(timezone.utc),
+                                updated_at=datetime.now(timezone.utc),
+                            )
+                            db.add(user_orm)
+
+                    if user_orm and user_orm.is_active:
+                        return User(
+                            id=user_orm.id,
+                            email=user_orm.email,
+                            display_name=user_orm.display_name,
+                            role=UserRole(user_orm.role),
+                            provider=user_orm.provider,
+                            is_active=user_orm.is_active,
+                            is_verified=user_orm.is_verified,
+                            created_at=user_orm.created_at,
+                        )
         except RuntimeError:
             # JWKS verifier not initialized — skip JWKS verification
             logger.debug("JWKS verifier not initialized, falling back to local JWT")
+        except HTTPException:
+            raise  # Propagate token_type rejection directly
         except Exception as e:
             logger.debug(f"JWKS verification failed: {e}, trying local JWT")
 
@@ -140,7 +158,7 @@ async def _verify_jwt_token(
 
 
 async def get_current_user(
-    token: str | None = Depends(get_token_from_header),
+    token: Optional[str] = Depends(get_token_from_header),
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
 ) -> User:
@@ -183,10 +201,10 @@ async def get_current_user(
 
 
 async def get_current_user_optional(
-    token: str | None = Depends(get_token_from_header),
+    token: Optional[str] = Depends(get_token_from_header),
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-) -> User | None:
+) -> Optional[User]:
     """
     Get the current user if authenticated, None otherwise.
 
@@ -236,12 +254,11 @@ def require_auth(
         async def protected_endpoint(user: User = Depends(require_auth())):
             ...
     """
-
     async def dependency(
-        token: str | None = Depends(get_token_from_header),
+        token: Optional[str] = Depends(get_token_from_header),
         db: AsyncSession = Depends(get_db),
         auth_service: AuthService = Depends(get_auth_service),
-    ) -> User | None:
+    ) -> Optional[User]:
         # In LOCAL mode, always return mock user regardless of required setting
         if settings.auth_mode == AuthMode.LOCAL:
             return User(
@@ -298,7 +315,6 @@ def require_role(
         ):
             ...
     """
-
     async def dependency(
         current_user: User = Depends(get_current_user),
     ) -> User:
@@ -314,5 +330,5 @@ def require_role(
 
 # Type aliases for cleaner endpoint signatures
 CurrentUser = Annotated[User, Depends(get_current_user)]
-OptionalUser = Annotated[User | None, Depends(get_current_user_optional)]
+OptionalUser = Annotated[Optional[User], Depends(get_current_user_optional)]
 ActiveUser = Annotated[User, Depends(get_current_active_user)]
