@@ -13,14 +13,54 @@ logger = logging.getLogger(__name__)
 # Used for most RMD calculations (account owner's sole beneficiary is not
 # a spouse more than 10 years younger)
 UNIFORM_LIFETIME_TABLE = {
-    72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9,
-    78: 22.0, 79: 21.1, 80: 20.2, 81: 19.4, 82: 18.5, 83: 17.7,
-    84: 16.8, 85: 16.0, 86: 15.2, 87: 14.4, 88: 13.7, 89: 12.9,
-    90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9,
-    96: 8.4, 97: 7.8, 98: 7.3, 99: 6.8, 100: 6.4, 101: 6.0,
-    102: 5.6, 103: 5.2, 104: 4.9, 105: 4.6, 106: 4.3, 107: 4.1,
-    108: 3.9, 109: 3.7, 110: 3.5, 111: 3.4, 112: 3.3, 113: 3.1,
-    114: 3.0, 115: 2.9, 116: 2.8, 117: 2.7, 118: 2.5, 119: 2.3,
+    72: 27.4,
+    73: 26.5,
+    74: 25.5,
+    75: 24.6,
+    76: 23.7,
+    77: 22.9,
+    78: 22.0,
+    79: 21.1,
+    80: 20.2,
+    81: 19.4,
+    82: 18.5,
+    83: 17.7,
+    84: 16.8,
+    85: 16.0,
+    86: 15.2,
+    87: 14.4,
+    88: 13.7,
+    89: 12.9,
+    90: 12.2,
+    91: 11.5,
+    92: 10.8,
+    93: 10.1,
+    94: 9.5,
+    95: 8.9,
+    96: 8.4,
+    97: 7.8,
+    98: 7.3,
+    99: 6.8,
+    100: 6.4,
+    101: 6.0,
+    102: 5.6,
+    103: 5.2,
+    104: 4.9,
+    105: 4.6,
+    106: 4.3,
+    107: 4.1,
+    108: 3.9,
+    109: 3.7,
+    110: 3.5,
+    111: 3.4,
+    112: 3.3,
+    113: 3.1,
+    114: 3.0,
+    115: 2.9,
+    116: 2.8,
+    117: 2.7,
+    118: 2.5,
+    119: 2.3,
     120: 2.0,
 }
 
@@ -247,7 +287,11 @@ def _lookup_joint_life_factor(owner_age: int, spouse_age: int) -> Optional[float
         return exact
 
     # Find entries for this owner age and interpolate
-    entries = {s_age: factor for (o_age, s_age), factor in JOINT_LIFE_TABLE.items() if o_age == owner_age}
+    entries = {
+        s_age: factor
+        for (o_age, s_age), factor in JOINT_LIFE_TABLE.items()
+        if o_age == owner_age
+    }
     if not entries:
         return None
 
@@ -266,6 +310,21 @@ def _lookup_joint_life_factor(owner_age: int, spouse_age: int) -> Optional[float
 
     fraction = (spouse_age - lower_age) / (upper_age - lower_age)
     return entries[lower_age] + fraction * (entries[upper_age] - entries[lower_age])
+
+
+def get_rmd_start_age(birth_year: int) -> int:
+    """Return the RMD start age based on birth year (SECURE 2.0 Act).
+
+    - Born 1950 or earlier: age 72 (original SECURE Act)
+    - Born 1951–1959: age 73 (SECURE 2.0 first phase)
+    - Born 1960 or later: age 75 (SECURE 2.0 second phase)
+    """
+    if birth_year >= 1960:
+        return 75
+    elif birth_year >= 1951:
+        return 73
+    else:
+        return 72
 
 
 class RMDCalculator:
@@ -333,6 +392,7 @@ class RMDCalculator:
             RMDCalculator configured with scenario values
         """
         from datetime import date
+
         current_year = date.today().year
         birth_year = current_year - scenario.primary.age
 
@@ -469,9 +529,17 @@ class RMDCalculator:
         """
         # Use explicit value -> instance value -> class default
         if annual_return is None:
-            annual_return = self.expected_return if self.expected_return is not None else self.DEFAULT_ANNUAL_RETURN
+            annual_return = (
+                self.expected_return
+                if self.expected_return is not None
+                else self.DEFAULT_ANNUAL_RETURN
+            )
         if inflation_rate is None:
-            inflation_rate = self.inflation_rate if self.inflation_rate is not None else self.DEFAULT_INFLATION_RATE
+            inflation_rate = (
+                self.inflation_rate
+                if self.inflation_rate is not None
+                else self.DEFAULT_INFLATION_RATE
+            )
 
         from retire.utils.money import to_decimal, to_float, money_round, Decimal
 
@@ -488,13 +556,15 @@ class RMDCalculator:
             rmd_d = to_decimal(rmd)
             real_rmd = to_float(money_round(rmd_d / cumulative_inflation_d))
 
-            projections.append({
-                "age": age,
-                "balance": balance_f,
-                "rmd": rmd,
-                "rmd_real": real_rmd,
-                "rmd_rate": to_float(rmd_d / balance_d) if balance_d > 0 else 0,
-            })
+            projections.append(
+                {
+                    "age": age,
+                    "balance": balance_f,
+                    "rmd": rmd,
+                    "rmd_real": real_rmd,
+                    "rmd_rate": to_float(rmd_d / balance_d) if balance_d > 0 else 0,
+                }
+            )
 
             balance_d = (balance_d - rmd_d) * return_rate
             cumulative_inflation_d *= infl_rate

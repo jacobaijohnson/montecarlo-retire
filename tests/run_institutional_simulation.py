@@ -7,15 +7,18 @@ Demonstrates the integrated Vanguard/BlackRock/Fidelity models.
 import sys
 from datetime import date
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parent.parent / 'src'))
 
-from retire.models.scenario import (
-    Scenario,
-    GlidePathPhilosophy, RiskToleranceLevel, AnnuityStrategy
-)
-from retire.models.person import Person
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+
+from retire.engine.simulator import SimulationConfig, Simulator
 from retire.models.account import Account, AccountType
-from retire.engine.simulator import Simulator, SimulationConfig
+from retire.models.person import Person
+from retire.models.scenario import (
+    AnnuityStrategy,
+    GlidePathPhilosophy,
+    RiskToleranceLevel,
+    Scenario,
+)
 
 
 def create_institutional_scenario():
@@ -61,25 +64,20 @@ def create_institutional_scenario():
         ],
         annual_expenses=80_000,
         inflation_rate=0.025,
-
         # === Institutional Features ===
         use_institutional_glide_path=True,
         glide_path_philosophy=GlidePathPhilosophy.THROUGH,  # Vanguard style
         risk_tolerance=RiskToleranceLevel.MODERATE,
-
         # CAPE-based adjustment
         use_cape_adjustment=True,
         current_cape_ratio=32.0,  # Above historical average (elevated)
-
         # Risk metrics
         calculate_risk_metrics=True,
         run_stress_tests=True,
-
         # Annuity/Income floor
         annuity_strategy=AnnuityStrategy.INCOME_FLOOR,
         essential_expenses_ratio=0.6,
         target_floor_coverage=0.8,
-
         # Human capital consideration
         include_human_capital=True,
         human_capital_discount_rate=0.04,
@@ -88,14 +86,14 @@ def create_institutional_scenario():
 
 def print_results(result):
     """Print simulation results with institutional metrics."""
-    print("\n" + "="*70)
+    print("\n" + "=" * 70)
     print("INSTITUTIONAL SIMULATION RESULTS")
-    print("="*70)
+    print("=" * 70)
 
     # Core metrics
     print("\n📊 CORE METRICS")
-    print("-"*40)
-    print(f"  Success Rate:           {result.success_rate*100:.1f}%")
+    print("-" * 40)
+    print(f"  Success Rate:           {result.success_rate * 100:.1f}%")
     print(f"  Median Final Balance:   ${result.median_final_balance:,.0f}")
     print(f"  Mean Final Balance:     ${result.mean_final_balance:,.0f}")
     print(f"  10th Percentile:        ${result.percentile_10_balance:,.0f}")
@@ -103,13 +101,17 @@ def print_results(result):
 
     # Glide path info
     print("\n📉 GLIDE PATH")
-    print("-"*40)
+    print("-" * 40)
     print(f"  Philosophy:             {result.glide_path_philosophy or 'N/A'}")
-    print(f"  Equity at Retirement:   {result.equity_at_retirement*100:.1f}%" if result.equity_at_retirement else "  Equity at Retirement:   N/A")
+    print(
+        f"  Equity at Retirement:   {result.equity_at_retirement * 100:.1f}%"
+        if result.equity_at_retirement
+        else "  Equity at Retirement:   N/A"
+    )
 
     # Risk metrics (VaR/CVaR)
     print("\n⚠️  RISK METRICS (Value at Risk)")
-    print("-"*40)
+    print("-" * 40)
     print(f"  VaR 95%:                ${result.var_95_amount:,.0f}")
     print(f"  VaR 99%:                ${result.var_99_amount:,.0f}")
     print(f"  CVaR 95% (Exp.Short.):  ${result.cvar_95_amount:,.0f}")
@@ -117,39 +119,39 @@ def print_results(result):
 
     # Downside metrics
     print("\n📉 DOWNSIDE RISK")
-    print("-"*40)
-    print(f"  Max Drawdown:           {result.max_drawdown*100:.1f}%")
+    print("-" * 40)
+    print(f"  Max Drawdown:           {result.max_drawdown * 100:.1f}%")
     print(f"  Sortino Ratio:          {result.sortino_ratio:.2f}")
-    print(f"  Downside Deviation:     {result.downside_deviation*100:.2f}%")
+    print(f"  Downside Deviation:     {result.downside_deviation * 100:.2f}%")
 
     # Risk score/grade
     print("\n🏆 OVERALL RISK ASSESSMENT")
-    print("-"*40)
+    print("-" * 40)
     print(f"  Risk Score:             {result.risk_score:.1f}/100")
     print(f"  Risk Grade:             {result.risk_grade or 'N/A'}")
 
     # CAPE adjustment
     if result.cape_adjusted_withdrawal_rate:
         print("\n📈 CAPE ADJUSTMENT")
-        print("-"*40)
-        print(f"  Adjusted Withdrawal:    {result.cape_adjusted_withdrawal_rate*100:.2f}%")
+        print("-" * 40)
+        print(f"  Adjusted Withdrawal:    {result.cape_adjusted_withdrawal_rate * 100:.2f}%")
         print(f"  Reason:                 {result.cape_adjustment_reason}")
 
     # Stress tests
     if result.stress_test_survival:
         print("\n🔥 STRESS TEST SURVIVAL RATES")
-        print("-"*40)
+        print("-" * 40)
         for scenario_name, survival in result.stress_test_survival.items():
-            print(f"  {scenario_name:25} {survival*100:.1f}%")
+            print(f"  {scenario_name:25} {survival * 100:.1f}%")
 
-    print("\n" + "="*70)
+    print("\n" + "=" * 70)
 
 
 def main():
     print("Creating institutional scenario...")
     scenario = create_institutional_scenario()
 
-    print(f"\nScenario Configuration:")
+    print("\nScenario Configuration:")
     print(f"  - Total Portfolio:  ${scenario.total_balance:,.0f}")
     print(f"  - Glide Path:       {scenario.glide_path_philosophy.value}")
     print(f"  - Risk Tolerance:   {scenario.risk_tolerance.value}")
@@ -166,9 +168,9 @@ def main():
     print_results(result)
 
     # Also test different glide path philosophies
-    print("\n\n" + "="*70)
+    print("\n\n" + "=" * 70)
     print("GLIDE PATH COMPARISON (Quick 200 sim runs)")
-    print("="*70)
+    print("=" * 70)
 
     philosophies = [
         (GlidePathPhilosophy.TO, "BlackRock 'To' Target"),
@@ -188,11 +190,11 @@ def main():
         sim = Simulator(test_scenario, test_config)
         res = sim.run()
         print(f"\n{name}:")
-        print(f"  Success Rate:       {res.success_rate*100:.1f}%")
+        print(f"  Success Rate:       {res.success_rate * 100:.1f}%")
         print(f"  Median Balance:     ${res.median_final_balance:,.0f}")
         print(f"  Risk Score:         {res.risk_score:.1f}/100")
         if res.equity_at_retirement:
-            print(f"  Equity at Retire:   {res.equity_at_retirement*100:.1f}%")
+            print(f"  Equity at Retire:   {res.equity_at_retirement * 100:.1f}%")
 
     print("\n✅ Institutional simulation completed successfully!")
 

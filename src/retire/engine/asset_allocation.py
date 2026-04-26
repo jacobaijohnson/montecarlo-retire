@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
 import numpy as np
 from numpy.typing import NDArray
@@ -25,6 +24,7 @@ from numpy.typing import NDArray
 
 class MarketRegime(Enum):
     """Market regime for correlation selection."""
+
     NORMAL = "normal"  # Standard market conditions
     HIGH_INFLATION = "high_inflation"  # >4% inflation (stock-bond correlation flips)
     CRISIS = "crisis"  # Market stress (correlations spike)
@@ -56,46 +56,52 @@ ASSET_CLASS_PARAMS: dict[str, dict[str, float]] = {
 _CORR_ORDER = list(ASSET_CLASS_PARAMS.keys())
 
 # Normal regime correlation matrix (standard market conditions)
-_CORR_MATRIX_NORMAL = np.array([
-    #  us_eq  intl_eq  us_bnd  tips   cash   reit   commod  hy_bnd
-    [  1.00,  0.85,   -0.10,  -0.05,  0.00,  0.60,   0.15,   0.55],   # us_equity
-    [  0.85,  1.00,   -0.05,  -0.03,  0.00,  0.55,   0.20,   0.50],   # intl_equity
-    [ -0.10, -0.05,    1.00,   0.70,  0.30, -0.10,  -0.15,   0.20],   # us_bond
-    [ -0.05, -0.03,    0.70,   1.00,  0.25, -0.05,   0.30,   0.15],   # tips
-    [  0.00,  0.00,    0.30,   0.25,  1.00,  0.00,   0.00,   0.10],   # cash
-    [  0.60,  0.55,   -0.10,  -0.05,  0.00,  1.00,   0.15,   0.45],   # reit
-    [  0.15,  0.20,   -0.15,   0.30,  0.00,  0.15,   1.00,   0.10],   # commodities
-    [  0.55,  0.50,    0.20,   0.15,  0.10,  0.45,   0.10,   1.00],   # high_yield
-])
+_CORR_MATRIX_NORMAL = np.array(
+    [
+        #  us_eq  intl_eq  us_bnd  tips   cash   reit   commod  hy_bnd
+        [1.00, 0.85, -0.10, -0.05, 0.00, 0.60, 0.15, 0.55],  # us_equity
+        [0.85, 1.00, -0.05, -0.03, 0.00, 0.55, 0.20, 0.50],  # intl_equity
+        [-0.10, -0.05, 1.00, 0.70, 0.30, -0.10, -0.15, 0.20],  # us_bond
+        [-0.05, -0.03, 0.70, 1.00, 0.25, -0.05, 0.30, 0.15],  # tips
+        [0.00, 0.00, 0.30, 0.25, 1.00, 0.00, 0.00, 0.10],  # cash
+        [0.60, 0.55, -0.10, -0.05, 0.00, 1.00, 0.15, 0.45],  # reit
+        [0.15, 0.20, -0.15, 0.30, 0.00, 0.15, 1.00, 0.10],  # commodities
+        [0.55, 0.50, 0.20, 0.15, 0.10, 0.45, 0.10, 1.00],  # high_yield
+    ]
+)
 
 # HIGH INFLATION regime (>4% inflation)
 # Key insight from Vanguard's 2022-2023 research: stock-bond correlation
 # flips POSITIVE during high inflation, destroying the diversification benefit
-_CORR_MATRIX_HIGH_INFLATION = np.array([
-    #  us_eq  intl_eq  us_bnd  tips   cash   reit   commod  hy_bnd
-    [  1.00,  0.88,    0.30,   0.10,  0.00,  0.65,   0.35,   0.60],   # us_equity (bond corr +)
-    [  0.88,  1.00,    0.25,   0.08,  0.00,  0.60,   0.40,   0.55],   # intl_equity
-    [  0.30,  0.25,    1.00,   0.75,  0.35, -0.05,  -0.10,   0.30],   # us_bond (equity corr +)
-    [  0.10,  0.08,    0.75,   1.00,  0.30,  0.05,   0.50,   0.25],   # tips (commodity corr +)
-    [  0.00,  0.00,    0.35,   0.30,  1.00,  0.00,   0.05,   0.15],   # cash
-    [  0.65,  0.60,   -0.05,   0.05,  0.00,  1.00,   0.30,   0.50],   # reit
-    [  0.35,  0.40,   -0.10,   0.50,  0.05,  0.30,   1.00,   0.20],   # commodities (inflation hedge)
-    [  0.60,  0.55,    0.30,   0.25,  0.15,  0.50,   0.20,   1.00],   # high_yield
-])
+_CORR_MATRIX_HIGH_INFLATION = np.array(
+    [
+        #  us_eq  intl_eq  us_bnd  tips   cash   reit   commod  hy_bnd
+        [1.00, 0.88, 0.30, 0.10, 0.00, 0.65, 0.35, 0.60],  # us_equity (bond corr +)
+        [0.88, 1.00, 0.25, 0.08, 0.00, 0.60, 0.40, 0.55],  # intl_equity
+        [0.30, 0.25, 1.00, 0.75, 0.35, -0.05, -0.10, 0.30],  # us_bond (equity corr +)
+        [0.10, 0.08, 0.75, 1.00, 0.30, 0.05, 0.50, 0.25],  # tips (commodity corr +)
+        [0.00, 0.00, 0.35, 0.30, 1.00, 0.00, 0.05, 0.15],  # cash
+        [0.65, 0.60, -0.05, 0.05, 0.00, 1.00, 0.30, 0.50],  # reit
+        [0.35, 0.40, -0.10, 0.50, 0.05, 0.30, 1.00, 0.20],  # commodities (inflation hedge)
+        [0.60, 0.55, 0.30, 0.25, 0.15, 0.50, 0.20, 1.00],  # high_yield
+    ]
+)
 
 # CRISIS regime (market stress)
 # Correlations spike toward 1.0 - "in a crisis, all correlations go to 1"
-_CORR_MATRIX_CRISIS = np.array([
-    #  us_eq  intl_eq  us_bnd  tips   cash   reit   commod  hy_bnd
-    [  1.00,  0.95,    0.20,   0.15,  0.00,  0.85,   0.50,   0.80],   # us_equity
-    [  0.95,  1.00,    0.15,   0.12,  0.00,  0.82,   0.55,   0.78],   # intl_equity
-    [  0.20,  0.15,    1.00,   0.80,  0.40,  0.10,   0.00,   0.40],   # us_bond (flight to safety)
-    [  0.15,  0.12,    0.80,   1.00,  0.35,  0.08,   0.25,   0.35],   # tips
-    [  0.00,  0.00,    0.40,   0.35,  1.00,  0.00,   0.00,   0.20],   # cash
-    [  0.85,  0.82,    0.10,   0.08,  0.00,  1.00,   0.45,   0.75],   # reit (crisis sensitive)
-    [  0.50,  0.55,    0.00,   0.25,  0.00,  0.45,   1.00,   0.40],   # commodities
-    [  0.80,  0.78,    0.40,   0.35,  0.20,  0.75,   0.40,   1.00],   # high_yield (credit risk)
-])
+_CORR_MATRIX_CRISIS = np.array(
+    [
+        #  us_eq  intl_eq  us_bnd  tips   cash   reit   commod  hy_bnd
+        [1.00, 0.95, 0.20, 0.15, 0.00, 0.85, 0.50, 0.80],  # us_equity
+        [0.95, 1.00, 0.15, 0.12, 0.00, 0.82, 0.55, 0.78],  # intl_equity
+        [0.20, 0.15, 1.00, 0.80, 0.40, 0.10, 0.00, 0.40],  # us_bond (flight to safety)
+        [0.15, 0.12, 0.80, 1.00, 0.35, 0.08, 0.25, 0.35],  # tips
+        [0.00, 0.00, 0.40, 0.35, 1.00, 0.00, 0.00, 0.20],  # cash
+        [0.85, 0.82, 0.10, 0.08, 0.00, 1.00, 0.45, 0.75],  # reit (crisis sensitive)
+        [0.50, 0.55, 0.00, 0.25, 0.00, 0.45, 1.00, 0.40],  # commodities
+        [0.80, 0.78, 0.40, 0.35, 0.20, 0.75, 0.40, 1.00],  # high_yield (credit risk)
+    ]
+)
 
 # Backward compatibility alias
 _CORR_MATRIX = _CORR_MATRIX_NORMAL
@@ -169,14 +175,15 @@ class AssetAllocation:
             raise ValueError(f"Asset allocation weights must sum to 1.0, got {total:.4f}")
         for key in self.weights:
             if key not in ASSET_CLASS_PARAMS:
-                raise ValueError(f"Unknown asset class: {key}. Valid: {list(ASSET_CLASS_PARAMS.keys())}")
+                raise ValueError(
+                    f"Unknown asset class: {key}. Valid: {list(ASSET_CLASS_PARAMS.keys())}"
+                )
 
     @property
     def expected_return(self) -> float:
         """Weighted expected return."""
         return sum(
-            self.weights.get(ac, 0.0) * ASSET_CLASS_PARAMS[ac]["mean"]
-            for ac in ASSET_CLASS_PARAMS
+            self.weights.get(ac, 0.0) * ASSET_CLASS_PARAMS[ac]["mean"] for ac in ASSET_CLASS_PARAMS
         )
 
     @property
@@ -189,9 +196,15 @@ class AssetAllocation:
 
 
 # Common allocation presets
-ALLOCATION_AGGRESSIVE = AssetAllocation(weights={"us_equity": 0.70, "intl_equity": 0.15, "us_bond": 0.10, "reit": 0.05})
-ALLOCATION_MODERATE = AssetAllocation(weights={"us_equity": 0.45, "intl_equity": 0.10, "us_bond": 0.35, "tips": 0.05, "reit": 0.05})
-ALLOCATION_CONSERVATIVE = AssetAllocation(weights={"us_equity": 0.25, "intl_equity": 0.05, "us_bond": 0.50, "tips": 0.15, "cash": 0.05})
+ALLOCATION_AGGRESSIVE = AssetAllocation(
+    weights={"us_equity": 0.70, "intl_equity": 0.15, "us_bond": 0.10, "reit": 0.05}
+)
+ALLOCATION_MODERATE = AssetAllocation(
+    weights={"us_equity": 0.45, "intl_equity": 0.10, "us_bond": 0.35, "tips": 0.05, "reit": 0.05}
+)
+ALLOCATION_CONSERVATIVE = AssetAllocation(
+    weights={"us_equity": 0.25, "intl_equity": 0.05, "us_bond": 0.50, "tips": 0.15, "cash": 0.05}
+)
 ALLOCATION_CASH = AssetAllocation(weights={"cash": 1.0})
 
 
@@ -202,7 +215,7 @@ class CorrelatedReturnGenerator:
     correlations from ``_CORR_MATRIX``.
     """
 
-    def __init__(self, seed: Optional[int] = None) -> None:
+    def __init__(self, seed: int | None = None) -> None:
         self.rng = np.random.default_rng(seed)
         # Cholesky decomposition of the correlation matrix
         try:
@@ -210,6 +223,7 @@ class CorrelatedReturnGenerator:
         except np.linalg.LinAlgError:
             # Fallback: use nearest positive-definite matrix
             import warnings
+
             warnings.warn("Correlation matrix not positive-definite. Using diagonal fallback.")
             cholesky = np.eye(len(_CORR_MATRIX))
         self._cholesky = cholesky
@@ -235,7 +249,7 @@ class CorrelatedReturnGenerator:
             sigma = params["std"]
             # Convert standard normal to log-normal returns
             # log(1+r) ~ N(mu - sigma²/2, sigma²)
-            log_mean = np.log(1 + mu) - 0.5 * sigma ** 2
+            log_mean = np.log(1 + mu) - 0.5 * sigma**2
             returns = np.exp(log_mean + sigma * correlated[:, :, i]) - 1
             results[ac] = returns
 
@@ -326,9 +340,11 @@ def glide_path(
     us_bond = bond_pct * 0.70
     tips = bond_pct * 0.30
 
-    return AssetAllocation(weights={
-        "us_equity": round(us_eq, 4),
-        "intl_equity": round(intl_eq, 4),
-        "us_bond": round(us_bond, 4),
-        "tips": round(tips, 4),
-    })
+    return AssetAllocation(
+        weights={
+            "us_equity": round(us_eq, 4),
+            "intl_equity": round(intl_eq, 4),
+            "us_bond": round(us_bond, 4),
+            "tips": round(tips, 4),
+        }
+    )

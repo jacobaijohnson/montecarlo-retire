@@ -1,22 +1,21 @@
 """Repository pattern for data access."""
 
-from typing import Optional
-from datetime import datetime, timezone
 import uuid
+from datetime import UTC, datetime
 
-from sqlalchemy import select, delete, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from retire.db.models import ScenarioORM, AccountORM, SimulationResultORM
-from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy
+from retire.db.models import AccountORM, ScenarioORM, SimulationResultORM
 from retire.models.account import Account, AccountType
-from retire.models.person import Person
-from retire.models.simulation import SimulationResult
-from retire.models.income import IncomeStream
-from retire.models.real_estate import RealEstateAsset
 from retire.models.debt import Debt
 from retire.models.healthcare import HealthcareConfig
+from retire.models.income import IncomeStream
+from retire.models.person import Person
+from retire.models.real_estate import RealEstateAsset
+from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
+from retire.models.simulation import SimulationResult
 
 
 class ScenarioRepository:
@@ -29,7 +28,7 @@ class ScenarioRepository:
         self,
         limit: int = 100,
         offset: int = 0,
-        search: Optional[str] = None,
+        search: str | None = None,
         sort_by: str = "updated_at",
         sort_order: str = "desc",
     ) -> list[ScenarioORM]:
@@ -67,7 +66,7 @@ class ScenarioRepository:
         result = await self.session.execute(query)
         return list(result.scalars().all())
 
-    async def get_by_id(self, scenario_id: str) -> Optional[ScenarioORM]:
+    async def get_by_id(self, scenario_id: str) -> ScenarioORM | None:
         """Get a scenario by ID."""
         result = await self.session.execute(
             select(ScenarioORM)
@@ -100,10 +99,16 @@ class ScenarioRepository:
             roth_conversion_limit=float(scenario.roth_conversion_limit),
             roth_conversion_start_age=scenario.roth_conversion_start_age,
             roth_conversion_end_age=scenario.roth_conversion_end_age,
-            income_streams=[s.model_dump(mode="json") for s in scenario.income_streams] if scenario.income_streams else None,
-            real_estate=[r.model_dump(mode="json") for r in scenario.real_estate] if scenario.real_estate else None,
+            income_streams=[s.model_dump(mode="json") for s in scenario.income_streams]
+            if scenario.income_streams
+            else None,
+            real_estate=[r.model_dump(mode="json") for r in scenario.real_estate]
+            if scenario.real_estate
+            else None,
             debts=[d.model_dump(mode="json") for d in scenario.debts] if scenario.debts else None,
-            healthcare_config=scenario.healthcare_config.model_dump(mode="json") if scenario.healthcare_config else None,
+            healthcare_config=scenario.healthcare_config.model_dump(mode="json")
+            if scenario.healthcare_config
+            else None,
         )
 
         # Add accounts
@@ -130,7 +135,7 @@ class ScenarioRepository:
         await self.session.flush()
         return orm_obj
 
-    async def update(self, scenario_id: str, scenario: Scenario) -> Optional[ScenarioORM]:
+    async def update(self, scenario_id: str, scenario: Scenario) -> ScenarioORM | None:
         """
         Update an existing scenario using upsert pattern for accounts.
 
@@ -167,11 +172,25 @@ class ScenarioRepository:
         orm_obj.roth_conversion_limit = float(scenario.roth_conversion_limit)
         orm_obj.roth_conversion_start_age = scenario.roth_conversion_start_age
         orm_obj.roth_conversion_end_age = scenario.roth_conversion_end_age
-        orm_obj.income_streams = [s.model_dump(mode="json") for s in scenario.income_streams] if scenario.income_streams else None
-        orm_obj.real_estate = [r.model_dump(mode="json") for r in scenario.real_estate] if scenario.real_estate else None
-        orm_obj.debts = [d.model_dump(mode="json") for d in scenario.debts] if scenario.debts else None
-        orm_obj.healthcare_config = scenario.healthcare_config.model_dump(mode="json") if scenario.healthcare_config else None
-        orm_obj.updated_at = datetime.now(timezone.utc)
+        orm_obj.income_streams = (
+            [s.model_dump(mode="json") for s in scenario.income_streams]
+            if scenario.income_streams
+            else None
+        )
+        orm_obj.real_estate = (
+            [r.model_dump(mode="json") for r in scenario.real_estate]
+            if scenario.real_estate
+            else None
+        )
+        orm_obj.debts = (
+            [d.model_dump(mode="json") for d in scenario.debts] if scenario.debts else None
+        )
+        orm_obj.healthcare_config = (
+            scenario.healthcare_config.model_dump(mode="json")
+            if scenario.healthcare_config
+            else None
+        )
+        orm_obj.updated_at = datetime.now(UTC)
 
         # Upsert pattern for accounts
         # Get existing account IDs
@@ -274,7 +293,7 @@ class ScenarioRepository:
         await self.session.flush()
         return True
 
-    async def clone(self, scenario_id: str, new_name: str) -> Optional[ScenarioORM]:
+    async def clone(self, scenario_id: str, new_name: str) -> ScenarioORM | None:
         """Clone a scenario with a new name."""
         original = await self.get_by_id(scenario_id)
         if not original:
@@ -310,19 +329,22 @@ class ScenarioRepository:
                 cost_basis=acc.cost_basis,
                 annual_contribution=acc.annual_contribution,
                 contribution_end_age=acc.contribution_end_age,
-                contribution_start_age=getattr(acc, 'contribution_start_age', None),
+                contribution_start_age=getattr(acc, "contribution_start_age", None),
                 employer_match_percent=acc.employer_match_percent,
                 employer_match_limit=acc.employer_match_limit,
-                expense_ratio=getattr(acc, 'expense_ratio', 0.0),
+                expense_ratio=getattr(acc, "expense_ratio", 0.0),
             )
             for acc in orm.accounts
         ]
 
         # Defensive deserialization for JSON fields stored in DB
         try:
-            income_streams = [IncomeStream(**s) for s in orm.income_streams] if orm.income_streams else []
+            income_streams = (
+                [IncomeStream(**s) for s in orm.income_streams] if orm.income_streams else []
+            )
         except (TypeError, ValueError) as e:
             import logging
+
             logging.getLogger(__name__).warning(f"Invalid income stream data: {e}")
             income_streams = []
 
@@ -330,6 +352,7 @@ class ScenarioRepository:
             real_estate = [RealEstateAsset(**r) for r in orm.real_estate] if orm.real_estate else []
         except (TypeError, ValueError) as e:
             import logging
+
             logging.getLogger(__name__).warning(f"Invalid real estate data: {e}")
             real_estate = []
 
@@ -337,13 +360,17 @@ class ScenarioRepository:
             debts = [Debt(**d) for d in orm.debts] if orm.debts else []
         except (TypeError, ValueError) as e:
             import logging
+
             logging.getLogger(__name__).warning(f"Invalid debt data: {e}")
             debts = []
 
         try:
-            healthcare_config = HealthcareConfig(**orm.healthcare_config) if orm.healthcare_config else None
+            healthcare_config = (
+                HealthcareConfig(**orm.healthcare_config) if orm.healthcare_config else None
+            )
         except (TypeError, ValueError) as e:
             import logging
+
             logging.getLogger(__name__).warning(f"Invalid healthcare config data: {e}")
             healthcare_config = None
 
@@ -385,7 +412,7 @@ class SimulationResultRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_latest(self, scenario_id: str) -> Optional[SimulationResultORM]:
+    async def get_latest(self, scenario_id: str) -> SimulationResultORM | None:
         """Get the most recent simulation result for a scenario."""
         result = await self.session.execute(
             select(SimulationResultORM)
@@ -436,5 +463,7 @@ class SimulationResultRepository:
         )
 
         self.session.add(orm_obj)
-        await self.session.flush()  # Use flush() like other repository methods for transaction consistency
+        await (
+            self.session.flush()
+        )  # Use flush() like other repository methods for transaction consistency
         return orm_obj

@@ -1,7 +1,6 @@
 """Scenario comparison API endpoints."""
 
 import asyncio
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -11,26 +10,29 @@ from retire.auth.dependencies import require_auth
 from retire.auth.models import User
 from retire.db.engine import get_db
 from retire.db.repository import ScenarioRepository, SimulationResultRepository
+from retire.engine.parallel import ParallelConfig, ParallelSimulator
 from retire.engine.simulator import SimulationConfig
-from retire.engine.parallel import ParallelSimulator, ParallelConfig
 
 router = APIRouter()
 
 
 class ComparisonResponse(BaseModel):
     """Comparison of multiple scenarios."""
+
     scenarios: list[dict]
 
 
 class BatchRunRequest(BaseModel):
     """Request to run multiple scenarios in parallel."""
+
     scenario_ids: list[str]
     num_simulations: int = 1000
-    random_seed: Optional[int] = None
+    random_seed: int | None = None
 
 
 class BatchRunResponse(BaseModel):
     """Response from batch run."""
+
     scenarios: list[dict]
 
 
@@ -38,7 +40,7 @@ class BatchRunResponse(BaseModel):
 async def compare_scenarios(
     scenario_ids: list[str] = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """Compare multiple scenarios side by side."""
     if len(scenario_ids) < 2:
@@ -73,15 +75,17 @@ async def compare_scenarios(
                 detail=f"No simulation results for scenario {scenario_id}",
             )
 
-        scenarios_data.append({
-            "id": scenario.id,
-            "name": scenario.name,
-            "success_rate": result.success_rate,
-            "median_final_balance": result.median_final_balance,
-            "percentile_5_balance": result.percentile_5_balance,
-            "percentile_95_balance": result.percentile_95_balance,
-            "detailed_results": result.detailed_results,
-        })
+        scenarios_data.append(
+            {
+                "id": scenario.id,
+                "name": scenario.name,
+                "success_rate": result.success_rate,
+                "median_final_balance": result.median_final_balance,
+                "percentile_5_balance": result.percentile_5_balance,
+                "percentile_95_balance": result.percentile_95_balance,
+                "detailed_results": result.detailed_results,
+            }
+        )
 
     return ComparisonResponse(
         scenarios=scenarios_data,
@@ -92,7 +96,7 @@ async def compare_scenarios(
 async def compare_metrics(
     scenario_ids: list[str] = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """Get comparison metrics table for scenarios."""
     scenario_repo = ScenarioRepository(db)
@@ -111,18 +115,20 @@ async def compare_metrics(
 
         pydantic_scenario = scenario_repo.orm_to_pydantic(scenario)
 
-        metrics.append({
-            "id": scenario.id,
-            "name": scenario.name,
-            "total_balance": sum(a.balance for a in scenario.accounts),
-            "withdrawal_rate": pydantic_scenario.withdrawal_rate,
-            "expected_return": pydantic_scenario.expected_return,
-            "success_rate": result.success_rate,
-            "median_final_balance": result.median_final_balance,
-            "percentile_5_balance": result.percentile_5_balance,
-            "average_withdrawal": result.detailed_results.get("average_withdrawal", 0),
-            "average_tax_rate": result.detailed_results.get("average_tax_rate", 0),
-        })
+        metrics.append(
+            {
+                "id": scenario.id,
+                "name": scenario.name,
+                "total_balance": sum(a.balance for a in scenario.accounts),
+                "withdrawal_rate": pydantic_scenario.withdrawal_rate,
+                "expected_return": pydantic_scenario.expected_return,
+                "success_rate": result.success_rate,
+                "median_final_balance": result.median_final_balance,
+                "percentile_5_balance": result.percentile_5_balance,
+                "average_withdrawal": result.detailed_results.get("average_withdrawal", 0),
+                "average_tax_rate": result.detailed_results.get("average_tax_rate", 0),
+            }
+        )
 
     return {"metrics": metrics}
 
@@ -176,8 +182,7 @@ async def batch_run_scenarios(
     # Run in executor to not block the event loop
     loop = asyncio.get_event_loop()
     results = await loop.run_in_executor(
-        None,
-        lambda: runner.run_scenarios_threaded(scenarios, sim_config)
+        None, lambda: runner.run_scenarios_threaded(scenarios, sim_config)
     )
 
     # Save results and build response
@@ -188,22 +193,24 @@ async def batch_run_scenarios(
         # Save to database
         await result_repo.save(scenario.id, result)
 
-        scenarios_data.append({
-            "id": scenario.id,
-            "name": scenario.name,
-            "success_rate": result.success_rate,
-            "median_final_balance": result.median_final_balance,
-            "percentile_5_balance": result.percentile_5_balance,
-            "percentile_95_balance": result.percentile_95_balance,
-            "detailed_results": {
-                "years": result.years,
-                "balance_p25": result.balance_p25,
-                "balance_p50": result.balance_p50,
-                "balance_p75": result.balance_p75,
-                "average_withdrawal": result.average_withdrawal,
-                "average_tax_rate": result.average_effective_tax_rate,
-            },
-        })
+        scenarios_data.append(
+            {
+                "id": scenario.id,
+                "name": scenario.name,
+                "success_rate": result.success_rate,
+                "median_final_balance": result.median_final_balance,
+                "percentile_5_balance": result.percentile_5_balance,
+                "percentile_95_balance": result.percentile_95_balance,
+                "detailed_results": {
+                    "years": result.years,
+                    "balance_p25": result.balance_p25,
+                    "balance_p50": result.balance_p50,
+                    "balance_p75": result.balance_p75,
+                    "average_withdrawal": result.average_withdrawal,
+                    "average_tax_rate": result.average_effective_tax_rate,
+                },
+            }
+        )
 
     return BatchRunResponse(
         scenarios=scenarios_data,

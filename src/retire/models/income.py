@@ -2,7 +2,6 @@
 
 from decimal import Decimal
 from enum import Enum
-from typing import Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -62,7 +61,7 @@ class IncomeStream(BaseModel):
 
     # Timing
     start_age: int = Field(ge=0, le=120, description="Age when income starts")
-    end_age: Optional[int] = Field(
+    end_age: int | None = Field(
         default=None, ge=0, le=120, description="Age when income ends (None for lifetime)"
     )
 
@@ -114,14 +113,12 @@ class IncomeStream(BaseModel):
 
     @field_validator("end_age")
     @classmethod
-    def validate_end_age(cls, v: Optional[int], info) -> Optional[int]:
+    def validate_end_age(cls, v: int | None, info) -> int | None:
         """Validate end_age is after start_age if provided."""
         if v is not None:
             start_age = info.data.get("start_age")
             if start_age is not None and v <= start_age:
-                raise ValueError(
-                    f"end_age ({v}) must be greater than start_age ({start_age})"
-                )
+                raise ValueError(f"end_age ({v}) must be greater than start_age ({start_age})")
         return v
 
     @model_validator(mode="after")
@@ -130,9 +127,7 @@ class IncomeStream(BaseModel):
         if self.cola_type == COLAType.NONE and self.cola_rate > 0:
             raise ValueError("cola_rate should be 0 when cola_type is NONE")
         if self.cola_type in (COLAType.FIXED, COLAType.PARTIAL_CPI) and self.cola_rate == 0:
-            raise ValueError(
-                f"cola_rate must be > 0 when cola_type is {self.cola_type.value}"
-            )
+            raise ValueError(f"cola_rate must be > 0 when cola_type is {self.cola_type.value}")
         return self
 
     def get_amount_at_age(self, age: int, cumulative_inflation: float = 0.0) -> float:
@@ -200,17 +195,21 @@ class PensionDetails(BaseModel):
 
     # Service and salary info
     years_of_service: float = Field(ge=0, description="Years of credited service")
-    final_average_salary: float = Field(ge=0, description="Final average salary (often 3-5 year avg)")
+    final_average_salary: float = Field(
+        ge=0, description="Final average salary (often 3-5 year avg)"
+    )
     multiplier: float = Field(
         default=0.02, ge=0, le=0.05, description="Benefit multiplier per year (typically 1.5-2.5%)"
     )
 
     # Lump sum option
-    lump_sum_available: bool = Field(default=False, description="Whether lump sum option is available")
-    lump_sum_amount: Optional[float] = Field(
+    lump_sum_available: bool = Field(
+        default=False, description="Whether lump sum option is available"
+    )
+    lump_sum_amount: float | None = Field(
         default=None, ge=0, description="Lump sum amount if available"
     )
-    lump_sum_interest_rate: Optional[float] = Field(
+    lump_sum_interest_rate: float | None = Field(
         default=None,
         ge=0,
         le=0.15,
@@ -219,7 +218,7 @@ class PensionDetails(BaseModel):
 
     # Survivor options and their monthly amounts
     survivor_option: SurvivorOption = SurvivorOption.SINGLE_LIFE
-    custom_survivor_factor: Optional[float] = Field(
+    custom_survivor_factor: float | None = Field(
         default=None,
         ge=0,
         le=1.0,
@@ -234,11 +233,11 @@ class PensionDetails(BaseModel):
         description="Reduction per year for early retirement (e.g., 5%)",
     )
     normal_retirement_age: int = Field(default=65, ge=50, le=75)
-    actual_retirement_age: Optional[int] = Field(default=None, ge=50, le=75)
+    actual_retirement_age: int | None = Field(default=None, ge=50, le=75)
 
     @field_validator("lump_sum_amount")
     @classmethod
-    def validate_lump_sum(cls, v: Optional[float], info) -> Optional[float]:
+    def validate_lump_sum(cls, v: float | None, info) -> float | None:
         """Validate lump sum amount is provided if available."""
         lump_sum_available = info.data.get("lump_sum_available", False)
         if lump_sum_available and v is None:
@@ -335,7 +334,7 @@ class IncomeProjector:
         self,
         age: int,
         cumulative_inflation: float = 0.0,
-        owner: Optional[str] = None,
+        owner: str | None = None,
     ) -> float:
         """
         Get total income at a specific age.
@@ -359,7 +358,7 @@ class IncomeProjector:
         self,
         age: int,
         cumulative_inflation: float = 0.0,
-        owner: Optional[str] = None,
+        owner: str | None = None,
     ) -> float:
         """Get only guaranteed income at a specific age."""
         total = 0.0
@@ -375,8 +374,8 @@ class IncomeProjector:
         start_age: int,
         end_age: int,
         start_year: int,
-        annual_inflation_rates: Optional[list[float]] = None,
-        owner: Optional[str] = None,
+        annual_inflation_rates: list[float] | None = None,
+        owner: str | None = None,
     ) -> list[IncomeProjection]:
         """
         Project income over a range of years.

@@ -15,9 +15,9 @@ import random
 from contextlib import asynccontextmanager
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
-from typing import AsyncGenerator, Optional, Callable, Any
+from typing import AsyncGenerator, Optional
 
-from sqlalchemy import event, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.exc import OperationalError
 
@@ -205,8 +205,9 @@ class LedgerTransaction:
     floating-point rounding errors in financial operations.
     """
 
-    # Precision for money comparisons (0.001 = tenth of a cent)
-    MONEY_PRECISION = Decimal('0.001')
+    # Precision for money amounts: 0.01 = one cent (canonical for USD, EUR, etc.).
+    # The validator (_to_decimal) also quantizes to 0.01 — keep in sync.
+    MONEY_PRECISION = Decimal('0.01')
 
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -252,7 +253,11 @@ class LedgerTransaction:
         Validate that debits equal credits (fundamental accounting equation).
 
         Uses Decimal arithmetic for exact comparison to avoid floating-point errors.
+        An empty transaction (no entries) is never considered balanced.
         """
+        if not self.entries:
+            return False
+
         total_debits = sum(
             (e['amount'] for e in self.entries if e['entry_type'] == 'debit'),
             start=Decimal('0')
@@ -293,17 +298,11 @@ class LedgerTransaction:
         if not self.entries:
             raise ValueError("Cannot commit empty ledger transaction")
 
-        import uuid
-        transaction_id = str(uuid.uuid4())
-
-        # Note: Actual ledger entry table would be needed in production
-        # This is the structure for the commit
-        logger.info(
-            f"Committing ledger transaction {transaction_id} with {len(self.entries)} entries"
+        raise NotImplementedError(
+            "Ledger persistence not implemented; tracked under #TODO. "
+            "commit() returns the transaction id but does not persist entries "
+            "— use scenario.update_balances() for now."
         )
-
-        self._committed = True
-        return transaction_id
 
 
 # Factory function for creating transaction manager
