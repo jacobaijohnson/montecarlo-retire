@@ -1,28 +1,16 @@
 """Scenario model - the main configuration for a retirement simulation."""
 
 from datetime import datetime
-from decimal import Decimal
 from enum import Enum
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from retire.models.person import Person
 from retire.models.account import Account
-from retire.models.income import IncomeStream
-from retire.models.real_estate import RealEstateAsset
 from retire.models.debt import Debt
 from retire.models.healthcare import HealthcareConfig
-
-_DECIMAL_ZERO = Decimal("0")
-_D = Decimal  # shorthand for inline literals
-
-
-def _coerce_decimal(v: object) -> Decimal:
-    """Coerce float/int/str to Decimal via str() to avoid float artefacts."""
-    if isinstance(v, Decimal):
-        return v
-    return Decimal(str(v))  # type: ignore[arg-type]
+from retire.models.income import IncomeStream
+from retire.models.person import Person
+from retire.models.real_estate import RealEstateAsset
 
 
 class FilingStatus(str, Enum):
@@ -74,6 +62,7 @@ class GlidePathPhilosophy(str, Enum):
     - RISING_EQUITY: Kitces/Pfau research - equity rises AFTER retirement
     - STATIC: No glide path - maintain constant allocation
     """
+
     TO = "to"
     THROUGH = "through"
     EXTENDED_THROUGH = "extended_through"
@@ -83,6 +72,7 @@ class GlidePathPhilosophy(str, Enum):
 
 class RiskToleranceLevel(str, Enum):
     """Risk tolerance levels for glide path selection."""
+
     CONSERVATIVE = "conservative"
     MODERATE = "moderate"
     AGGRESSIVE = "aggressive"
@@ -91,6 +81,7 @@ class RiskToleranceLevel(str, Enum):
 
 class AnnuityStrategy(str, Enum):
     """Annuity integration strategies."""
+
     NONE = "none"
     INCOME_FLOOR = "income_floor"
     LIFEPATH_PAYCHECK = "lifepath_paycheck"
@@ -101,20 +92,20 @@ class Scenario(BaseModel):
     """A complete retirement scenario configuration."""
 
     # Identity
-    id: Optional[str] = None
+    id: str | None = None
     name: str
     description: str = ""
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     # People
     primary: Person
-    spouse: Optional[Person] = None
+    spouse: Person | None = None
 
     # Accounts
     accounts: list[Account] = Field(default_factory=list)
 
-    # Return assumptions — rates stay float (used directly in NumPy vectorised math)
+    # Return assumptions
     return_model: ReturnModel = ReturnModel.MONTE_CARLO
     expected_return: float = Field(default=0.07)
     return_std_dev: float = Field(default=0.15, ge=0, le=0.5)
@@ -123,17 +114,14 @@ class Scenario(BaseModel):
     # Withdrawal configuration
     withdrawal_strategy: WithdrawalStrategy = WithdrawalStrategy.FIXED_PERCENTAGE
     withdrawal_rate: float = Field(default=0.04)
-    # Dollar amounts use Decimal; accept float/int/str at input via coercion validator.
-    annual_expenses: Decimal = Field(default=Decimal("80000"))  # In today's dollars
+    annual_expenses: float = Field(default=80000, ge=0)  # In today's dollars
 
     # Target income settings (optional goals)
-    target_monthly_income: Optional[Decimal] = Field(
-        default=None,
-        description="Target monthly retirement income in today's dollars",
+    target_monthly_income: float | None = Field(
+        default=None, description="Target monthly retirement income in today's dollars"
     )
-    target_annual_income: Optional[Decimal] = Field(
-        default=None,
-        description="Target annual retirement income in today's dollars",
+    target_annual_income: float | None = Field(
+        default=None, description="Target annual retirement income in today's dollars"
     )
 
     # Tax settings
@@ -142,14 +130,12 @@ class Scenario(BaseModel):
 
     # Roth conversion strategy
     roth_conversion_strategy: bool = False
-    roth_conversion_limit: Decimal = Field(default=Decimal("50000"))  # Annual limit
-    roth_conversion_start_age: Optional[int] = Field(
-        default=None,
-        description="Age to start Roth conversions. If None, uses retirement age."
+    roth_conversion_limit: float = Field(default=50000, ge=0)  # Annual limit
+    roth_conversion_start_age: int | None = Field(
+        default=None, description="Age to start Roth conversions. If None, uses retirement age."
     )
-    roth_conversion_end_age: Optional[int] = Field(
-        default=None,
-        description="Age to stop Roth conversions. If None, uses RMD start age."
+    roth_conversion_end_age: int | None = Field(
+        default=None, description="Age to stop Roth conversions. If None, uses RMD start age."
     )
 
     # Income streams (pension, annuities, part-time work, rental, etc.)
@@ -162,66 +148,59 @@ class Scenario(BaseModel):
     debts: list[Debt] = Field(default_factory=list)
 
     # Healthcare cost configuration
-    healthcare_config: Optional[HealthcareConfig] = None
+    healthcare_config: HealthcareConfig | None = None
 
     # INSTITUTIONAL MODEL CONFIGURATION
 
     # Glide Path Configuration
     glide_path_philosophy: GlidePathPhilosophy = Field(
         default=GlidePathPhilosophy.STATIC,
-        description="Which institutional glide path philosophy to use"
+        description="Which institutional glide path philosophy to use",
     )
     risk_tolerance: RiskToleranceLevel = Field(
         default=RiskToleranceLevel.MODERATE,
-        description="Risk tolerance for glide path asset allocation"
+        description="Risk tolerance for glide path asset allocation",
     )
     use_institutional_glide_path: bool = Field(
         default=False,
-        description="Whether to use institutional glide paths instead of static allocation"
+        description="Whether to use institutional glide paths instead of static allocation",
     )
 
     # CAPE-Based Withdrawal Adjustment
     use_cape_adjustment: bool = Field(
-        default=False,
-        description="Adjust withdrawal rate based on current CAPE valuation"
+        default=False, description="Adjust withdrawal rate based on current CAPE valuation"
     )
-    current_cape_ratio: Optional[float] = Field(
-        default=None,
-        description="Current Shiller CAPE ratio for withdrawal adjustment"
+    current_cape_ratio: float | None = Field(
+        default=None, description="Current Shiller CAPE ratio for withdrawal adjustment"
     )
 
     # Annuity Integration
     annuity_strategy: AnnuityStrategy = Field(
         default=AnnuityStrategy.NONE,
-        description="Strategy for incorporating guaranteed lifetime income"
+        description="Strategy for incorporating guaranteed lifetime income",
     )
     essential_expenses_ratio: float = Field(
-        default=0.60,
-        description="Fraction of spending that is 'essential' (non-negotiable)"
+        default=0.60, description="Fraction of spending that is 'essential' (non-negotiable)"
     )
     target_floor_coverage: float = Field(
         default=0.30,
-        description="Target % of spending to cover with guaranteed income (for LifePath strategy)"
+        description="Target % of spending to cover with guaranteed income (for LifePath strategy)",
     )
 
     # Human Capital Configuration
     include_human_capital: bool = Field(
-        default=False,
-        description="Include human capital in total wealth calculation"
+        default=False, description="Include human capital in total wealth calculation"
     )
     human_capital_discount_rate: float = Field(
-        default=0.03,
-        description="Discount rate for human capital NPV calculation"
+        default=0.03, description="Discount rate for human capital NPV calculation"
     )
 
     # Risk Metrics Configuration
     calculate_risk_metrics: bool = Field(
-        default=True,
-        description="Calculate CVaR, VaR, and other institutional risk metrics"
+        default=True, description="Calculate CVaR, VaR, and other institutional risk metrics"
     )
     run_stress_tests: bool = Field(
-        default=False,
-        description="Run historical stress scenario tests"
+        default=False, description="Run historical stress scenario tests"
     )
 
     # Thread-safe balance cache using threading.Lock()
@@ -229,42 +208,14 @@ class Scenario(BaseModel):
     _balance_cache: dict = {}
     _cache_lock: object = None  # Will be initialized in model_post_init
 
-    model_config = ConfigDict(
-        validate_assignment=True,
-        arbitrary_types_allowed=True,
-    )
-
-    # ── Decimal coercion validators ──────────────────────────────────────
-    @field_validator(
-        "annual_expenses",
-        "roth_conversion_limit",
-        mode="before",
-    )
-    @classmethod
-    def _coerce_dollar_fields(cls, v: object) -> Decimal:
-        """Accept float/int/str; coerce to Decimal."""
-        return _coerce_decimal(v)
-
-    @field_validator("annual_expenses", "roth_conversion_limit")
-    @classmethod
-    def _validate_nonneg_dollar(cls, v: Decimal) -> Decimal:
-        if v < _DECIMAL_ZERO:
-            raise ValueError(f"Value must be non-negative (>= 0). Received: {v}")
-        return v
-
-    @field_validator("target_monthly_income", "target_annual_income", mode="before")
-    @classmethod
-    def _coerce_optional_dollar_fields(cls, v: object) -> Optional[Decimal]:
-        """Accept None or numeric; coerce numeric to Decimal."""
-        if v is None:
-            return None
-        return _coerce_decimal(v)
+    model_config = ConfigDict(validate_assignment=True)
 
     def model_post_init(self, __context) -> None:
         """Initialize cache and lock after model creation."""
         import threading
-        object.__setattr__(self, '_balance_cache', {})
-        object.__setattr__(self, '_cache_lock', threading.Lock())
+
+        object.__setattr__(self, "_balance_cache", {})
+        object.__setattr__(self, "_cache_lock", threading.Lock())
 
     def _clear_cache(self) -> None:
         """Clear the balance cache when accounts change."""
@@ -302,9 +253,7 @@ class Scenario(BaseModel):
         """Sum of pre-tax account balances (cached)."""
         cache_key = "pretax"
         if cache_key not in self._balance_cache:
-            self._balance_cache[cache_key] = sum(
-                a.balance for a in self.accounts if a.is_pretax
-            )
+            self._balance_cache[cache_key] = sum(a.balance for a in self.accounts if a.is_pretax)
         return self._balance_cache[cache_key]
 
     @property
@@ -312,9 +261,7 @@ class Scenario(BaseModel):
         """Sum of Roth account balances (cached)."""
         cache_key = "roth"
         if cache_key not in self._balance_cache:
-            self._balance_cache[cache_key] = sum(
-                a.balance for a in self.accounts if a.is_roth
-            )
+            self._balance_cache[cache_key] = sum(a.balance for a in self.accounts if a.is_roth)
         return self._balance_cache[cache_key]
 
     @property
@@ -325,9 +272,7 @@ class Scenario(BaseModel):
         cache_key = "taxable"
         if cache_key not in self._balance_cache:
             self._balance_cache[cache_key] = sum(
-                a.balance
-                for a in self.accounts
-                if a.account_type == AccountType.TAXABLE_BROKERAGE
+                a.balance for a in self.accounts if a.account_type == AccountType.TAXABLE_BROKERAGE
             )
         return self._balance_cache[cache_key]
 
@@ -339,28 +284,21 @@ class Scenario(BaseModel):
         cache_key = "hsa"
         if cache_key not in self._balance_cache:
             self._balance_cache[cache_key] = sum(
-                a.balance
-                for a in self.accounts
-                if a.account_type == AccountType.HSA
+                a.balance for a in self.accounts if a.account_type == AccountType.HSA
             )
         return self._balance_cache[cache_key]
 
     @property
     def weighted_expense_ratio(self) -> float:
-        """Portfolio-weighted average expense ratio (cached).
-
-        expense_ratio is a dimensionless rate (float); cast Decimal balance to
-        float for this mixed-type multiplication so we don't hit TypeError.
-        """
+        """Portfolio-weighted average expense ratio (cached)."""
         cache_key = "expense_ratio"
         if cache_key not in self._balance_cache:
-            total = float(self.total_balance)
+            total = self.total_balance
             if total <= 0:
                 self._balance_cache[cache_key] = 0.0
             else:
                 weighted_sum = sum(
-                    float(a.balance) * getattr(a, "expense_ratio", 0.0)
-                    for a in self.accounts
+                    a.balance * getattr(a, "expense_ratio", 0.0) for a in self.accounts
                 )
                 self._balance_cache[cache_key] = weighted_sum / total
         return self._balance_cache[cache_key]
@@ -391,8 +329,7 @@ class Scenario(BaseModel):
         """Validate expected return is within reasonable bounds."""
         if not -0.5 <= v <= 0.5:
             raise ValueError(
-                f"Expected return must be between -0.5 and 0.5 (-50% to 50%). "
-                f"Received: {v:.2%}"
+                f"Expected return must be between -0.5 and 0.5 (-50% to 50%). Received: {v:.2%}"
             )
         return v
 

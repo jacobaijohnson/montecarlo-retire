@@ -1,17 +1,6 @@
 """Simulation result models."""
 
-from decimal import Decimal
-from typing import Optional
-
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-
-_DECIMAL_ZERO = Decimal("0")
-
-
-def _coerce_decimal(v: object) -> Decimal:
-    if isinstance(v, Decimal):
-        return v
-    return Decimal(str(v))  # type: ignore[arg-type]
+from pydantic import BaseModel, Field
 
 
 class YearlySnapshot(BaseModel):
@@ -19,7 +8,7 @@ class YearlySnapshot(BaseModel):
 
     year: int
     age: int
-    spouse_age: Optional[int] = None
+    spouse_age: int | None = None
 
     # Account balances at end of year
     pretax_balance: float = 0
@@ -30,12 +19,7 @@ class YearlySnapshot(BaseModel):
     @property
     def total_balance(self) -> float:
         """Total portfolio balance."""
-        return (
-            self.pretax_balance
-            + self.roth_balance
-            + self.taxable_balance
-            + self.hsa_balance
-        )
+        return self.pretax_balance + self.roth_balance + self.taxable_balance + self.hsa_balance
 
     # Cash flows during year
     contributions: float = 0
@@ -62,9 +46,7 @@ class YearlySnapshot(BaseModel):
     @property
     def total_tax(self) -> float:
         """Total taxes paid."""
-        return (
-            self.federal_tax + self.state_tax + self.capital_gains_tax + self.fica_tax
-        )
+        return self.federal_tax + self.state_tax + self.capital_gains_tax + self.fica_tax
 
     # Market performance
     investment_return_rate: float = 0
@@ -89,50 +71,28 @@ class SimulationRun(BaseModel):
 class SimulationResult(BaseModel):
     """Aggregated results from many simulation runs."""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    scenario_id: Optional[str] = None
+    scenario_id: str | None = None
     scenario_name: str = ""
     num_simulations: int
     simulation_years: int
 
-    # Success metrics — probabilities are dimensionless, stay float.
+    # Success metrics
     success_rate: float = Field(ge=0, le=1)  # % of runs where money lasted
     median_years_lasted: float = 0
 
-    # Final balance statistics — dollar amounts use Decimal.
-    # Accepts float/int/str at input for back-compat with engine float64 output.
-    median_final_balance: Decimal = _DECIMAL_ZERO
-    mean_final_balance: Decimal = _DECIMAL_ZERO
-    percentile_5_balance: Decimal = _DECIMAL_ZERO
-    percentile_10_balance: Decimal = _DECIMAL_ZERO
-    percentile_25_balance: Decimal = _DECIMAL_ZERO
-    percentile_75_balance: Decimal = _DECIMAL_ZERO
-    percentile_90_balance: Decimal = _DECIMAL_ZERO
-    percentile_95_balance: Decimal = _DECIMAL_ZERO
+    # Final balance statistics
+    median_final_balance: float = 0
+    mean_final_balance: float = 0
+    percentile_5_balance: float = 0
+    percentile_10_balance: float = 0
+    percentile_25_balance: float = 0
+    percentile_75_balance: float = 0
+    percentile_90_balance: float = 0
+    percentile_95_balance: float = 0
 
     # Legacy statistics
-    median_legacy: Decimal = _DECIMAL_ZERO
-    mean_legacy: Decimal = _DECIMAL_ZERO
-
-    # ── Decimal coercion: accept float/int/str for all dollar-amount fields ──
-    @field_validator(
-        "median_final_balance",
-        "mean_final_balance",
-        "percentile_5_balance",
-        "percentile_10_balance",
-        "percentile_25_balance",
-        "percentile_75_balance",
-        "percentile_90_balance",
-        "percentile_95_balance",
-        "median_legacy",
-        "mean_legacy",
-        mode="before",
-    )
-    @classmethod
-    def _coerce_balance_fields(cls, v: object) -> Decimal:
-        """Accept float64 from the engine; coerce to Decimal via str()."""
-        return _coerce_decimal(v)
+    median_legacy: float = 0
+    mean_legacy: float = 0
 
     # Yearly percentile bands for charts
     years: list[int] = Field(default_factory=list)
@@ -204,7 +164,7 @@ class SimulationResult(BaseModel):
     cvar_99_amount: float = 0  # Average portfolio value in worst 1%
 
     # CAPE-adjusted withdrawal rate
-    cape_adjusted_withdrawal_rate: Optional[float] = None  # Adjusted based on CAPE ratio
+    cape_adjusted_withdrawal_rate: float | None = None  # Adjusted based on CAPE ratio
     cape_adjustment_reason: str = ""  # Explanation for the adjustment
 
     # Comprehensive risk assessment
