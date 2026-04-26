@@ -13,9 +13,8 @@ from __future__ import annotations
 import json
 import logging
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +29,7 @@ class ScenarioVersionManager:
     timestamped JSON files that can be listed and restored.
     """
 
-    def __init__(self, backup_dir: Optional[Path] = None) -> None:
+    def __init__(self, backup_dir: Path | None = None) -> None:
         self.backup_dir = backup_dir or DEFAULT_BACKUP_DIR
         self.backup_dir.mkdir(parents=True, exist_ok=True)
 
@@ -58,13 +57,13 @@ class ScenarioVersionManager:
         scenario_dir = self._scenario_dir(scenario_id)
         scenario_dir.mkdir(parents=True, exist_ok=True)
 
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+        timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
         version_file = scenario_dir / f"v_{timestamp}.json"
 
         version_data = {
             "version": timestamp,
             "description": description,
-            "saved_at": datetime.now(timezone.utc).isoformat(),
+            "saved_at": datetime.now(UTC).isoformat(),
             "scenario": scenario_data,
         }
 
@@ -90,12 +89,14 @@ class ScenarioVersionManager:
         for f in sorted(scenario_dir.glob("v_*.json"), reverse=True):
             try:
                 data = json.loads(f.read_text())
-                versions.append({
-                    "version": data.get("version", f.stem),
-                    "description": data.get("description", ""),
-                    "saved_at": data.get("saved_at", ""),
-                    "file": f.name,
-                })
+                versions.append(
+                    {
+                        "version": data.get("version", f.stem),
+                        "description": data.get("description", ""),
+                        "saved_at": data.get("saved_at", ""),
+                        "file": f.name,
+                    }
+                )
             except (json.JSONDecodeError, OSError) as e:
                 logger.warning("Skipping corrupt version file %s: %s", f, e)
 
@@ -105,7 +106,7 @@ class ScenarioVersionManager:
         self,
         scenario_id: str,
         version: str,
-    ) -> Optional[dict]:
+    ) -> dict | None:
         """Restore scenario data from a specific version.
 
         Args:
@@ -129,7 +130,7 @@ class ScenarioVersionManager:
             logger.error("Failed to restore version %s: %s", version, e)
             return None
 
-    def get_latest_version(self, scenario_id: str) -> Optional[dict]:
+    def get_latest_version(self, scenario_id: str) -> dict | None:
         """Get the most recent version of a scenario.
 
         Returns:
@@ -172,7 +173,7 @@ class ScenarioVersionManager:
         self,
         scenario_id: str,
         output_path: Path,
-        version: Optional[str] = None,
+        version: str | None = None,
     ) -> bool:
         """Export a scenario version to a standalone JSON file.
 
@@ -200,7 +201,7 @@ class ScenarioVersionManager:
         scenario_id: str,
         import_path: Path,
         description: str = "imported",
-    ) -> Optional[str]:
+    ) -> str | None:
         """Import a scenario from a JSON file.
 
         Args:

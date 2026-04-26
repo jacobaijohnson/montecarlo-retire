@@ -5,8 +5,8 @@ identifying potential issues and suggesting optimizations to improve
 retirement outcomes.
 """
 
+from collections.abc import Callable
 from enum import Enum
-from typing import Callable, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -65,7 +65,9 @@ class Recommendation(BaseModel):
         description="Implementation effort level",
         pattern="^(easy|medium|hard)$",
     )
-    dismissed: bool = Field(default=False, description="Whether user has dismissed this recommendation")
+    dismissed: bool = Field(
+        default=False, description="Whether user has dismissed this recommendation"
+    )
 
 
 class ComparisonResult(BaseModel):
@@ -75,7 +77,7 @@ class ComparisonResult(BaseModel):
     to help users understand trade-offs.
     """
 
-    base_scenario_id: Optional[str] = None
+    base_scenario_id: str | None = None
     base_scenario_name: str
     base_success_rate: float
     comparisons: list[dict] = Field(default_factory=list)
@@ -147,44 +149,28 @@ class RecommendationEngine:
         recommendations: list[Recommendation] = []
 
         # Check success rate
-        recommendations.extend(
-            self._check_success_rate(simulation_result)
-        )
+        recommendations.extend(self._check_success_rate(simulation_result))
 
         # Check withdrawal rate
-        recommendations.extend(
-            self._check_withdrawal_rate(scenario, simulation_result)
-        )
+        recommendations.extend(self._check_withdrawal_rate(scenario, simulation_result))
 
         # Check Social Security claiming age
-        recommendations.extend(
-            self._check_social_security(scenario)
-        )
+        recommendations.extend(self._check_social_security(scenario))
 
         # Check Roth conversion opportunity
-        recommendations.extend(
-            self._check_roth_conversions(scenario)
-        )
+        recommendations.extend(self._check_roth_conversions(scenario))
 
         # Check expense ratios
-        recommendations.extend(
-            self._check_expense_ratio(scenario)
-        )
+        recommendations.extend(self._check_expense_ratio(scenario))
 
         # Check emergency fund
-        recommendations.extend(
-            self._check_emergency_fund(scenario)
-        )
+        recommendations.extend(self._check_emergency_fund(scenario))
 
         # Check healthcare planning
-        recommendations.extend(
-            self._check_healthcare(scenario)
-        )
+        recommendations.extend(self._check_healthcare(scenario))
 
         # Check asset concentration
-        recommendations.extend(
-            self._check_asset_allocation(scenario)
-        )
+        recommendations.extend(self._check_asset_allocation(scenario))
 
         # Sort by priority (critical first)
         priority_order = {
@@ -392,7 +378,7 @@ class RecommendationEngine:
         has_expense_data = False
 
         for account in scenario.accounts:
-            if hasattr(account, 'expense_ratio') and account.expense_ratio is not None:
+            if hasattr(account, "expense_ratio") and account.expense_ratio is not None:
                 has_expense_data = True
                 weighted_expense += account.balance * account.expense_ratio
 
@@ -580,7 +566,7 @@ class WhatIfAnalyzer:
         >>> print(f"New success rate: {result.success_rate:.0%}")
     """
 
-    def __init__(self, simulator_factory: Optional[Callable] = None) -> None:
+    def __init__(self, simulator_factory: Callable | None = None) -> None:
         """
         Initialize the what-if analyzer.
 
@@ -594,7 +580,7 @@ class WhatIfAnalyzer:
         self,
         base_scenario: Scenario,
         variations: list[tuple[str, Scenario]],
-        simulation_config: Optional[dict] = None,
+        simulation_config: dict | None = None,
     ) -> ComparisonResult:
         """
         Compare a base scenario against multiple variations.
@@ -610,7 +596,7 @@ class WhatIfAnalyzer:
         Returns:
             ComparisonResult with detailed comparison data
         """
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         config = SimulationConfig(**(simulation_config or {}))
 
@@ -671,7 +657,7 @@ class WhatIfAnalyzer:
         scenario: Scenario,
         change_type: str,
         change_value: float,
-        simulation_config: Optional[dict] = None,
+        simulation_config: dict | None = None,
     ) -> SimulationResult:
         """
         Quickly evaluate the impact of a single change to a scenario.
@@ -694,7 +680,7 @@ class WhatIfAnalyzer:
         Raises:
             ValueError: If change_type is not recognized
         """
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         # Create a modified copy of the scenario
         modified = scenario.model_copy(deep=True)
@@ -714,9 +700,7 @@ class WhatIfAnalyzer:
             new_ss_age = modified.primary.ss_claiming_age + int(change_value)
             # Cap at 70 (maximum SS benefit age)
             new_ss_age = min(new_ss_age, 70)
-            modified.primary = modified.primary.model_copy(
-                update={"ss_claiming_age": new_ss_age}
-            )
+            modified.primary = modified.primary.model_copy(update={"ss_claiming_age": new_ss_age})
 
         elif change_type == "lower_returns":
             reduction = change_value / 100
@@ -738,7 +722,7 @@ class WhatIfAnalyzer:
         scenario: Scenario,
         change_type: str,
         values: list[float],
-        simulation_config: Optional[dict] = None,
+        simulation_config: dict | None = None,
     ) -> list[dict]:
         """
         Run sensitivity analysis across a range of values.
@@ -765,15 +749,19 @@ class WhatIfAnalyzer:
                     value,
                     simulation_config,
                 )
-                results.append({
-                    "value": value,
-                    "success_rate": result.success_rate,
-                    "median_final_balance": result.median_final_balance,
-                })
+                results.append(
+                    {
+                        "value": value,
+                        "success_rate": result.success_rate,
+                        "median_final_balance": result.median_final_balance,
+                    }
+                )
             except Exception as e:
-                results.append({
-                    "value": value,
-                    "error": str(e),
-                })
+                results.append(
+                    {
+                        "value": value,
+                        "error": str(e),
+                    }
+                )
 
         return results

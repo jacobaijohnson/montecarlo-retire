@@ -9,11 +9,8 @@ differentiated by retirement phase.
 
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 from numpy.typing import NDArray
-
 
 # The "risk zone" — years where sequence risk has the highest impact
 # Research (Kitces, Pfau) shows the 5 years before and 10 years after

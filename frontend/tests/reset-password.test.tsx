@@ -72,7 +72,7 @@ describe("ResetPasswordPage", () => {
     // Need to use native input value setter for controlled components
     const pwInput = screen.getByLabelText(/^new password$/i);
     const confirmInput = screen.getByLabelText(/confirm new password/i);
-    
+
     fireEvent.change(pwInput, { target: { value: "short" } });
     fireEvent.change(confirmInput, { target: { value: "short" } });
     fireEvent.click(screen.getByRole("button", { name: /reset password/i }));

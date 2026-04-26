@@ -21,11 +21,10 @@ References:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Optional, Callable
+
 import numpy as np
-from numpy.typing import NDArray
 
 
 class GlidePathPhilosophy(Enum):
@@ -49,6 +48,7 @@ class GlidePathPhilosophy(Enum):
 
 class GlidePathShape(Enum):
     """Shape of the de-risking curve."""
+
     LINEAR = "linear"  # Constant rate of change
     CONVEX = "convex"  # Faster de-risking early (aggressive early)
     CONCAVE = "concave"  # Faster de-risking late (aggressive late)
@@ -92,6 +92,7 @@ class GlidePathParams:
 @dataclass
 class GlidePathAllocation:
     """Asset allocation at a specific point on the glide path."""
+
     age: int
     year_offset: int
 
@@ -202,6 +203,7 @@ RISING_EQUITY_PARAMS = GlidePathParams(
 
 # GLIDE PATH CALCULATOR
 
+
 class GlidePathCalculator:
     """Calculate asset allocations along a glide path.
 
@@ -244,8 +246,10 @@ class GlidePathCalculator:
         total_equity = self._calculate_equity(age)
 
         # Apply rising equity if applicable
-        if (self.params.philosophy == GlidePathPhilosophy.RISING_EQUITY and
-            years_since_retirement >= self.params.rising_start_years_post_retirement):
+        if (
+            self.params.philosophy == GlidePathPhilosophy.RISING_EQUITY
+            and years_since_retirement >= self.params.rising_start_years_post_retirement
+        ):
             total_equity = self._apply_rising_equity(age, years_since_retirement)
 
         # Split equity between US and international (75/25 default)
@@ -264,7 +268,9 @@ class GlidePathCalculator:
             else:
                 # Taper down in retirement
                 retirement_progress = min(1.0, years_since_retirement / 15)
-                commodities = self.params.commodities_max_allocation * (1 - retirement_progress * 0.5)
+                commodities = self.params.commodities_max_allocation * (
+                    1 - retirement_progress * 0.5
+                )
 
         # TIPS allocation increases with age
         tips_ratio = self._calculate_tips_ratio(age)
@@ -343,7 +349,7 @@ class GlidePathCalculator:
 
         elif self.params.shape == GlidePathShape.CONCAVE:
             # Faster de-risking late (squared)
-            return progress ** 2
+            return progress**2
 
         elif self.params.shape == GlidePathShape.STEP:
             # Step function at 10-year intervals
@@ -367,7 +373,9 @@ class GlidePathCalculator:
         1. Maintaining purchasing power against inflation
         2. Providing recovery potential after early-retirement drawdowns
         """
-        years_of_rise = age - (self.params.retirement_age + self.params.rising_start_years_post_retirement)
+        years_of_rise = age - (
+            self.params.retirement_age + self.params.rising_start_years_post_retirement
+        )
         rise_duration = 15  # Years over which equity rises
 
         if years_of_rise <= 0:
@@ -378,8 +386,9 @@ class GlidePathCalculator:
 
         # Linear rise from floor to target
         progress = years_of_rise / rise_duration
-        return (self.params.equity_floor_at_retirement +
-                progress * (self.params.rising_equity_target - self.params.equity_floor_at_retirement))
+        return self.params.equity_floor_at_retirement + progress * (
+            self.params.rising_equity_target - self.params.equity_floor_at_retirement
+        )
 
     def _calculate_tips_ratio(self, age: int) -> float:
         """Calculate TIPS ratio within fixed income.
@@ -442,10 +451,11 @@ class GlidePathCalculator:
 
 # GLIDE PATH SELECTION HELPER
 
+
 def select_glide_path(
     investor_profile: str = "moderate",
     retirement_age: int = 65,
-    custom_params: Optional[GlidePathParams] = None,
+    custom_params: GlidePathParams | None = None,
 ) -> GlidePathCalculator:
     """Factory function to select appropriate glide path.
 
@@ -474,6 +484,7 @@ def select_glide_path(
     # Adjust retirement age if different from default
     if retirement_age != 65:
         from dataclasses import replace
+
         offset = retirement_age - 65
         params = replace(
             params,

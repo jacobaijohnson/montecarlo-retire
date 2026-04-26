@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
 
 from retire.models.retirement_extras.retirement_timing import (
-    RULE_OF_55_AGE,
-    PENALTY_FREE_AGE,
     MEDICARE_AGE,
+    PENALTY_FREE_AGE,
+    RULE_OF_55_AGE,
 )
 
 
@@ -82,25 +81,29 @@ def calculate_early_retirement_roadmap(
 
         if has_rule_of_55_access and retire_age >= RULE_OF_55_AGE:
             accessible += projected_pretax
-            phases.append({
-                "name": "Phase 1: Rule of 55 Access",
-                "ages": f"{retire_age}-{PENALTY_FREE_AGE}",
-                "years": phase1_years,
-                "funding": "401k (Rule of 55) + Taxable + Roth contributions",
-                "expenses": round(phase1_expenses, 2),
-                "accessible_balance": round(accessible, 2),
-                "funded": accessible >= phase1_expenses,
-            })
+            phases.append(
+                {
+                    "name": "Phase 1: Rule of 55 Access",
+                    "ages": f"{retire_age}-{PENALTY_FREE_AGE}",
+                    "years": phase1_years,
+                    "funding": "401k (Rule of 55) + Taxable + Roth contributions",
+                    "expenses": round(phase1_expenses, 2),
+                    "accessible_balance": round(accessible, 2),
+                    "funded": accessible >= phase1_expenses,
+                }
+            )
         else:
-            phases.append({
-                "name": "Phase 1: Pre-59½ Bridge",
-                "ages": f"{retire_age}-{PENALTY_FREE_AGE}",
-                "years": phase1_years,
-                "funding": "Taxable brokerage + Roth contributions + SEPP/72(t)",
-                "expenses": round(phase1_expenses, 2),
-                "accessible_balance": round(accessible, 2),
-                "funded": accessible >= phase1_expenses,
-            })
+            phases.append(
+                {
+                    "name": "Phase 1: Pre-59½ Bridge",
+                    "ages": f"{retire_age}-{PENALTY_FREE_AGE}",
+                    "years": phase1_years,
+                    "funding": "Taxable brokerage + Roth contributions + SEPP/72(t)",
+                    "expenses": round(phase1_expenses, 2),
+                    "accessible_balance": round(accessible, 2),
+                    "funded": accessible >= phase1_expenses,
+                }
+            )
             if accessible < phase1_expenses:
                 shortfall = phase1_expenses - accessible
                 challenges.append(
@@ -115,14 +118,16 @@ def calculate_early_retirement_roadmap(
         if phase2_years > 0:
             healthcare_annual = 12_000  # ACA estimate
             phase2_expenses = (annual_expenses + healthcare_annual) * phase2_years
-            phases.append({
-                "name": "Phase 2: Pre-Medicare",
-                "ages": f"{phase2_start}-{MEDICARE_AGE}",
-                "years": phase2_years,
-                "funding": "All accounts + ACA marketplace healthcare",
-                "expenses": round(phase2_expenses, 2),
-                "healthcare_cost": round(healthcare_annual * phase2_years, 2),
-            })
+            phases.append(
+                {
+                    "name": "Phase 2: Pre-Medicare",
+                    "ages": f"{phase2_start}-{MEDICARE_AGE}",
+                    "years": phase2_years,
+                    "funding": "All accounts + ACA marketplace healthcare",
+                    "expenses": round(phase2_expenses, 2),
+                    "healthcare_cost": round(healthcare_annual * phase2_years, 2),
+                }
+            )
             challenges.append(
                 f"Healthcare coverage gap: ~${healthcare_annual:,}/yr for {phase2_years} years on ACA."
             )
@@ -132,22 +137,28 @@ def calculate_early_retirement_roadmap(
         phase3_start = max(retire_age, MEDICARE_AGE)
         phase3_years = ss_claiming_age - phase3_start
         if phase3_years > 0:
-            phases.append({
-                "name": "Phase 3: Medicare, Pre-SS",
-                "ages": f"{phase3_start}-{ss_claiming_age}",
-                "years": phase3_years,
-                "funding": "Portfolio withdrawals, Medicare healthcare",
-            })
+            phases.append(
+                {
+                    "name": "Phase 3: Medicare, Pre-SS",
+                    "ages": f"{phase3_start}-{ss_claiming_age}",
+                    "years": phase3_years,
+                    "funding": "Portfolio withdrawals, Medicare healthcare",
+                }
+            )
 
     # Phase 4: SS claiming onward
     ss_annual = (ss_benefit_monthly + spouse_ss_benefit) * 12
-    phases.append({
-        "name": "Phase 4: Social Security",
-        "ages": f"{ss_claiming_age}+",
-        "years": life_expectancy - ss_claiming_age,
-        "funding": f"SS (${ss_annual:,.0f}/yr) + portfolio withdrawals",
-        "ss_covers_pct": round(min(100, ss_annual / annual_expenses * 100), 1) if annual_expenses > 0 else 0,
-    })
+    phases.append(
+        {
+            "name": "Phase 4: Social Security",
+            "ages": f"{ss_claiming_age}+",
+            "years": life_expectancy - ss_claiming_age,
+            "funding": f"SS (${ss_annual:,.0f}/yr) + portfolio withdrawals",
+            "ss_covers_pct": round(min(100, ss_annual / annual_expenses * 100), 1)
+            if annual_expenses > 0
+            else 0,
+        }
+    )
 
     # Timeline events
     timeline = [
@@ -156,12 +167,14 @@ def calculate_early_retirement_roadmap(
     ]
     if retire_age <= RULE_OF_55_AGE and has_rule_of_55_access:
         timeline.append({"age": RULE_OF_55_AGE, "event": "🔓 Rule of 55", "type": "milestone"})
-    timeline.extend([
-        {"age": PENALTY_FREE_AGE, "event": "🔓 59½ Penalty-Free", "type": "milestone"},
-        {"age": 62, "event": "📋 SS Earliest Claiming", "type": "milestone"},
-        {"age": MEDICARE_AGE, "event": "🏥 Medicare", "type": "milestone"},
-        {"age": ss_claiming_age, "event": "💰 SS Claiming", "type": "income"},
-    ])
+    timeline.extend(
+        [
+            {"age": PENALTY_FREE_AGE, "event": "🔓 59½ Penalty-Free", "type": "milestone"},
+            {"age": 62, "event": "📋 SS Earliest Claiming", "type": "milestone"},
+            {"age": MEDICARE_AGE, "event": "🏥 Medicare", "type": "milestone"},
+            {"age": ss_claiming_age, "event": "💰 SS Claiming", "type": "income"},
+        ]
+    )
     timeline.sort(key=lambda t: t["age"])
 
     # Milestones dict
@@ -180,6 +193,7 @@ def calculate_early_retirement_roadmap(
     real_return = expected_return - inflation_rate
     if real_return > 0 and annual_expenses > 0:
         import math
+
         ratio = projected_total * real_return / annual_expenses
         if ratio >= 1.0:
             years_funded = 100
@@ -195,14 +209,24 @@ def calculate_early_retirement_roadmap(
 
     # Recommendations
     if score < 70:
-        recommendations.append("⚠️ Early retirement at this age carries significant risk. Consider delaying 2-3 years.")
+        recommendations.append(
+            "⚠️ Early retirement at this age carries significant risk. Consider delaying 2-3 years."
+        )
     if not has_rule_of_55_access and retire_age < PENALTY_FREE_AGE:
-        recommendations.append("Build taxable brokerage to at least 5 years of expenses for the pre-59½ bridge.")
+        recommendations.append(
+            "Build taxable brokerage to at least 5 years of expenses for the pre-59½ bridge."
+        )
     if retire_age < MEDICARE_AGE:
-        recommendations.append("Budget $800-1,500/month for ACA healthcare premiums in the pre-Medicare gap.")
+        recommendations.append(
+            "Budget $800-1,500/month for ACA healthcare premiums in the pre-Medicare gap."
+        )
     if projected_pretax / max(1, projected_total) > 0.6:
-        recommendations.append("Consider Roth conversions during gap years to reduce future RMD tax burden.")
-    recommendations.append("Maintain 1-2 years of expenses in cash/short-term bonds for sequence-of-returns protection.")
+        recommendations.append(
+            "Consider Roth conversions during gap years to reduce future RMD tax burden."
+        )
+    recommendations.append(
+        "Maintain 1-2 years of expenses in cash/short-term bonds for sequence-of-returns protection."
+    )
 
     return EarlyRetirementRoadmap(
         feasibility_score=score,

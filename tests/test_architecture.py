@@ -4,15 +4,13 @@ import ast
 import inspect
 import re
 from pathlib import Path
-from typing import Set
 
 from fastapi.routing import APIRoute
 from starlette.testclient import TestClient
 
 from retire.main import app
 
-
-AUTH_EXEMPT_PATHS: Set[str] = {
+AUTH_EXEMPT_PATHS: set[str] = {
     "/",
     "/health",
     "/docs",
@@ -28,9 +26,9 @@ AUTH_EXEMPT_PATHS: Set[str] = {
     "/api/v1/auth/setup/create-admin",
 }
 
-MUTATING_METHODS: Set[str] = {"POST", "PUT", "DELETE", "PATCH"}
+MUTATING_METHODS: set[str] = {"POST", "PUT", "DELETE", "PATCH"}
 
-RATE_LIMITED_PATHS: Set[str] = {
+RATE_LIMITED_PATHS: set[str] = {
     "/api/v1/auth/login",
     "/api/v1/auth/login/json",
     "/api/v1/auth/register",
@@ -51,8 +49,15 @@ def _has_auth_dependency(route: APIRoute) -> bool:
     """Check if a route requires authentication via any supported pattern."""
     for dep in route.dependencies:
         dep_repr = repr(dep.dependency)
-        if any(name in dep_repr for name in ("require_auth", "get_current_user",
-                                              "get_current_active_user", "require_role")):
+        if any(
+            name in dep_repr
+            for name in (
+                "require_auth",
+                "get_current_user",
+                "get_current_active_user",
+                "require_role",
+            )
+        ):
             return True
 
     if hasattr(route, "dependant") and hasattr(route.dependant, "dependencies"):
@@ -62,14 +67,25 @@ def _has_auth_dependency(route: APIRoute) -> bool:
             name = getattr(dep_fn, "__name__", "")
             dep_repr = repr(dep_fn)
 
-            if any(tok in qualname for tok in ("require_auth", "require_role",
-                                               "get_current_user", "get_current_active_user")):
+            if any(
+                tok in qualname
+                for tok in (
+                    "require_auth",
+                    "require_role",
+                    "get_current_user",
+                    "get_current_active_user",
+                )
+            ):
                 return True
-            if any(tok in name for tok in ("require_auth", "get_current_user",
-                                           "get_current_active_user")):
+            if any(
+                tok in name
+                for tok in ("require_auth", "get_current_user", "get_current_active_user")
+            ):
                 return True
-            if any(tok in dep_repr for tok in ("require_auth", "get_current_user",
-                                               "get_current_active_user")):
+            if any(
+                tok in dep_repr
+                for tok in ("require_auth", "get_current_user", "get_current_active_user")
+            ):
                 return True
 
     endpoint = route.endpoint
@@ -168,13 +184,11 @@ class TestRouteSecurityArchitecture:
 
     def test_health_check_does_not_leak_errors(self):
         """Health check must not expose internal error details on failure."""
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import MagicMock, patch
 
         # Build a mock async engine whose .connect() raises a detailed error
         mock_engine = MagicMock()
-        mock_engine.connect.side_effect = RuntimeError(
-            "Connection refused to postgres:5432/retire"
-        )
+        mock_engine.connect.side_effect = RuntimeError("Connection refused to postgres:5432/retire")
 
         with patch("retire.db.engine.engine", mock_engine):
             client = TestClient(app, raise_server_exceptions=False)
@@ -203,10 +217,7 @@ class TestCodeConsistency:
 
         assert not matches, (
             f"Found {len(matches)} substring-based filing status check(s):\n"
-            + "\n".join(
-                f"  - {m[0].relative_to(PROJECT_ROOT)}:{m[1]}: {m[2]}"
-                for m in matches
-            )
+            + "\n".join(f"  - {m[0].relative_to(PROJECT_ROOT)}:{m[1]}: {m[2]}" for m in matches)
             + "\n\nUse equality checks instead: status == 'married_filing_jointly'"
         )
 
@@ -224,17 +235,11 @@ class TestCodeConsistency:
             all_matches.extend(matches)
 
         # Exclude this file's own scan_python_files call and config constants
-        all_matches = [
-            m for m in all_matches
-            if m[0].name != "test_architecture.py"
-        ]
+        all_matches = [m for m in all_matches if m[0].name != "test_architecture.py"]
 
         assert not all_matches, (
             f"Found {len(all_matches)} hardcoded path(s) in tests:\n"
-            + "\n".join(
-                f"  - {m[0].relative_to(PROJECT_ROOT)}:{m[1]}: {m[2]}"
-                for m in all_matches
-            )
+            + "\n".join(f"  - {m[0].relative_to(PROJECT_ROOT)}:{m[1]}: {m[2]}" for m in all_matches)
             + "\n\nUse tmp_path fixture or pathlib.Path(__file__).parent"
         )
 

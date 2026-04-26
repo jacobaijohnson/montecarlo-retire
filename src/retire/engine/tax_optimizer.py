@@ -11,18 +11,15 @@ from dataclasses import dataclass
 from typing import Optional
 from datetime import date
 
-import numpy as np
 
 from retire.models.scenario import Scenario
 from retire.engine.rmd import RMDCalculator
 from retire.engine.withdrawal import (
-    get_irmaa_threshold,
-    get_irmaa_surcharge,
     get_irmaa_impact_analysis,
     IRMAA_LOOKBACK_YEARS,
     MEDICARE_AGE,
 )
-from retire.engine.tax_year_config import get_tax_year_config
+from retire.engine.tax_year_config import get_tax_year_config, get_standard_deduction
 
 
 def _convert_brackets_to_optimizer_format(
@@ -356,9 +353,13 @@ class TaxOptimizer:
         )
 
     def _calculate_tax(self, income: float) -> float:
-        """Calculate federal tax on income using progressive brackets."""
-        tax = 0
-        remaining = income
+        """Calculate federal tax on income using progressive brackets with standard deduction."""
+        assert income >= 0, f"income must be >= 0, got {income}"
+        std_deduction = get_standard_deduction(self.scenario.filing_status)
+        taxable = max(0.0, income - std_deduction)
+
+        tax = 0.0
+        remaining = taxable
 
         for lower, upper, rate in self.tax_brackets:
             if remaining <= 0:
@@ -367,7 +368,7 @@ class TaxOptimizer:
             tax += bracket_income * rate
             remaining -= bracket_income
 
-        return tax
+        return max(0.0, tax)
 
     def _generate_conversion_rationale(
         self,
