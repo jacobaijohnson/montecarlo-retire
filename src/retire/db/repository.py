@@ -20,13 +20,21 @@ from retire.models.healthcare import HealthcareConfig
 
 
 class ScenarioRepository:
-    """Repository for scenario CRUD operations."""
+    """Repository for scenario CRUD operations.
+
+    Every mutating/reading method that touches a specific scenario or list of
+    scenarios requires a ``user_id`` keyword argument.  The WHERE clause always
+    includes ``ScenarioORM.owner_id == user_id`` so that users can only ever
+    see or modify their own scenarios (IDOR prevention).
+    """
 
     def __init__(self, session: AsyncSession):
         self.session = session
 
     async def get_all(
         self,
+        *,
+        user_id: str,
         limit: int = 100,
         offset: int = 0,
         search: Optional[str] = None,
@@ -34,9 +42,10 @@ class ScenarioRepository:
         sort_order: str = "desc",
     ) -> list[ScenarioORM]:
         """
-        Get all scenarios with pagination, filtering, and sorting.
+        Get all scenarios owned by *user_id* with pagination, filtering, and sorting.
 
         Args:
+            user_id: Owning user — only their scenarios are returned.
             limit: Maximum number of scenarios to return (default 100)
             offset: Number of scenarios to skip (default 0)
             search: Optional case-insensitive search on scenario name
@@ -48,7 +57,11 @@ class ScenarioRepository:
         """
         from sqlalchemy import func
 
-        query = select(ScenarioORM).options(selectinload(ScenarioORM.accounts))
+        query = (
+            select(ScenarioORM)
+            .options(selectinload(ScenarioORM.accounts))
+            .where(ScenarioORM.owner_id == user_id)
+        )
 
         # Apply search filter if provided
         if search:
@@ -67,19 +80,28 @@ class ScenarioRepository:
         result = await self.session.execute(query)
         return list(result.scalars().all())
 
-    async def get_by_id(self, scenario_id: str) -> Optional[ScenarioORM]:
-        """Get a scenario by ID."""
+    async def get_by_id(self, scenario_id: str, *, user_id: str) -> Optional[ScenarioORM]:
+        """Get a scenario by ID, scoped to *user_id*.
+
+        Returns None both when the scenario doesn't exist AND when it exists but
+        belongs to a different user — callers should raise HTTP 404 in either case
+        to avoid leaking existence information.
+        """
         result = await self.session.execute(
             select(ScenarioORM)
             .options(selectinload(ScenarioORM.accounts))
-            .where(ScenarioORM.id == scenario_id)
+            .where(
+                ScenarioORM.id == scenario_id,
+                ScenarioORM.owner_id == user_id,
+            )
         )
         return result.scalar_one_or_none()
 
-    async def create(self, scenario: Scenario) -> ScenarioORM:
-        """Create a new scenario."""
+    async def create(self, scenario: Scenario, *, user_id: str) -> ScenarioORM:
+        """Create a new scenario owned by *user_id*."""
         orm_obj = ScenarioORM(
             id=scenario.id or str(uuid.uuid4()),
+            owner_id=user_id,
             name=scenario.name,
             description=scenario.description,
             primary_person=scenario.primary.model_dump(mode="json"),
@@ -127,9 +149,12 @@ class ScenarioRepository:
         await self.session.flush()
         return orm_obj
 
-    async def update(self, scenario_id: str, scenario: Scenario) -> Optional[ScenarioORM]:
+    async def update(self, scenario_id: str, scenario: Scenario, *, user_id: str) -> Optional[ScenarioORM]:
         """
         Update an existing scenario using upsert pattern for accounts.
+
+        Only updates scenarios owned by *user_id*; returns None if not found
+        or owned by a different user.
 
         This uses an efficient upsert pattern instead of delete-then-insert:
         1. Identifies accounts to delete (existed before but not in new list)
@@ -141,7 +166,7 @@ class ScenarioRepository:
         - Fewer database operations
         - More efficient for scenarios with many accounts
         """
-        orm_obj = await self.get_by_id(scenario_id)
+        orm_obj = await self.get_by_id(scenario_id, user_id=user_id)
         if not orm_obj:
             return None
 
@@ -260,9 +285,9 @@ class ScenarioRepository:
         await self.session.flush()
         return orm_obj
 
-    async def delete(self, scenario_id: str) -> bool:
-        """Delete a scenario."""
-        orm_obj = await self.get_by_id(scenario_id)
+    async def delete(self, scenario_id: str, *, user_id: str) -> bool:
+        """Delete a scenario owned by *user_id*."""
+        orm_obj = await self.get_by_id(scenario_id, user_id=user_id)
         if not orm_obj:
             return False
 
@@ -270,9 +295,12 @@ class ScenarioRepository:
         await self.session.flush()
         return True
 
-    async def clone(self, scenario_id: str, new_name: str) -> Optional[ScenarioORM]:
-        """Clone a scenario with a new name."""
-        original = await self.get_by_id(scenario_id)
+    async def clone(self, scenario_id: str, new_name: str, *, user_id: str) -> Optional[ScenarioORM]:
+        """Clone a scenario with a new name, re-owning the clone to *user_id*.
+
+        The source scenario must also belong to *user_id*.
+        """
+        original = await self.get_by_id(scenario_id, user_id=user_id)
         if not original:
             return None
 
@@ -285,7 +313,7 @@ class ScenarioRepository:
         for account in scenario.accounts:
             account.id = None
 
-        return await self.create(scenario)
+        return await self.create(scenario, user_id=user_id)
 
     def orm_to_pydantic(self, orm: ScenarioORM) -> Scenario:
         """Convert ORM model to Pydantic model."""
