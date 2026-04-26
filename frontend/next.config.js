@@ -6,8 +6,14 @@ const nextConfig = {
   async rewrites() {
     return [
       {
-        source: "/api/:path*",
-        destination: `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/:path*`,
+        // Only proxy FastAPI v1 paths through to the backend.
+        // All BFF routes (/api/admin, /api/auth, /api/profile, /api/setup,
+        // /api/invites, /api/runtime-config, /api/demo) stay handled by
+        // Next.js and are NOT forwarded here.
+        //
+        // Refs: Frontend review §Critical 2
+        source: "/api/v1/:path*",
+        destination: `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/v1/:path*`,
       },
     ];
   },
@@ -15,6 +21,13 @@ const nextConfig = {
   /**
    * Security headers applied to all responses.
    * These protect against clickjacking, MIME sniffing, XSS, and data leaks.
+   *
+   * Note: Content-Security-Policy is intentionally omitted here for page
+   * responses — it is emitted per-request with a nonce by src/middleware.ts
+   * to avoid 'unsafe-eval' and 'unsafe-inline' in script-src.
+   *
+   * The static headers below are still applied to all routes as a baseline.
+   * Refs: Frontend review §Critical 3
    */
   async headers() {
     return [
@@ -42,18 +55,26 @@ const nextConfig = {
             value: "camera=(), microphone=(), geolocation=()",
           },
           {
-            // Content-Security-Policy: allow self, inline styles (Tailwind),
-            // and connections to the backend API.
+            // Fallback CSP for static assets and API routes not covered by
+            // middleware.ts (which emits a nonce-based CSP for page requests).
+            // 'unsafe-inline' in style-src is intentional: Tailwind v4 emits
+            // inline styles for utility classes and this cannot be avoided
+            // without a separate CSS extraction step. (Known relaxation.)
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              // script-src: no unsafe-eval, no unsafe-inline; nonce injected
+              // by middleware.ts for page responses.
+              "script-src 'self'",
+              // style-src: unsafe-inline kept for Tailwind v4 inline styles.
+              // Known relaxation — see above comment.
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob:",
               "font-src 'self' data:",
               `connect-src 'self' ${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}`,
               "frame-ancestors 'none'",
               "base-uri 'self'",
+              "object-src 'none'",
               "form-action 'self'",
             ].join("; "),
           },
