@@ -206,9 +206,8 @@ class ScenarioORM(Base):
 
     id: str = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
 
-    # Owner (nullable for backward compatibility, will be required in new scenarios)
     owner_id: Optional[str] = Column(
-        String(36), ForeignKey("users.id"), nullable=True, index=True
+        String(36), ForeignKey("users.id"), nullable=False, index=True
     )
 
     name: str = Column(String(255), nullable=False)
