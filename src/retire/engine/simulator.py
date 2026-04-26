@@ -102,7 +102,7 @@ def clear_engine_caches() -> None:
 from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy
 from retire.models.simulation import SimulationResult, SimulationRun, YearlySnapshot
 from retire.models.account import AccountType
-from retire.engine.monte_carlo import MonteCarloEngine
+from retire.engine.returns.lognormal import MonteCarloEngine
 from retire.engine.historical import HistoricalEngine
 from retire.engine.return_generation import (
     ReturnGenerator,
