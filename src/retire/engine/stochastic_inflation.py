@@ -135,7 +135,11 @@ def adjust_brackets_for_stochastic_inflation(
 
     Args:
         bracket_amounts: Base-year bracket thresholds
-        inflation_path: Cumulative inflation factors (from generate_cumulative)
+        inflation_path: 1-D cumulative inflation factors for a *single*
+            simulation path, as returned by ``generate_cumulative`` for one
+            row (shape ``(n_years,)``).  Callers that hold a 2-D array
+            ``(n_sims, n_years)`` must pass a single row:
+            ``inflation_path[sim_idx]``.
         year_idx: Which year's factor to use
 
     Returns:
@@ -143,6 +147,13 @@ def adjust_brackets_for_stochastic_inflation(
     """
     if year_idx <= 0:
         return bracket_amounts
+    # Ensure we received a 1-D path; if 2-D was passed by mistake, raise early.
+    path_1d = np.asarray(inflation_path)
+    if path_1d.ndim != 1:
+        raise ValueError(
+            f"inflation_path must be 1-D (shape (n_years,)); got shape {path_1d.shape}. "
+            "Pass a single simulation row, e.g. inflation_cumulative[sim_idx]."
+        )
     # inflation_path is 1-based cumulative, so year_idx-1 gives the factor
-    factor = float(inflation_path[min(year_idx - 1, len(inflation_path) - 1)])
+    factor = float(path_1d[min(year_idx - 1, len(path_1d) - 1)])
     return [amount * factor for amount in bracket_amounts]

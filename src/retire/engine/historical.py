@@ -10,7 +10,6 @@ from numpy.typing import NDArray
 # IMPORTANT: This is deterministic historical/projected data, NOT stochastic.
 # For Monte Carlo simulation, use bootstrap_returns() which samples with replacement.
 # Direct use of this data produces identical results every run.
-# Data covers 2000-2023 (actual S&P 500 annual returns).
 _FALLBACK_DATA = {
     2000: {"return": -0.091, "phase": "Dot-com Crash", "bear": False},
     2001: {"return": -0.119, "phase": "Recession + 9/11", "bear": False},
@@ -36,6 +35,53 @@ _FALLBACK_DATA = {
     2021: {"return": 0.287, "phase": "Reopening Boom", "bear": False},
     2022: {"return": -0.181, "phase": "Inflation Crisis", "bear": True},
     2023: {"return": 0.263, "phase": "AI Revolution Begins", "bear": False},
+    2024: {"return": 0.250, "phase": "AI Expansion", "bear": False},
+    2025: {"return": 0.134, "phase": "AI Monetization", "bear": False},
+    2026: {"return": 0.082, "phase": "AI Implementation", "bear": False},
+    2027: {"return": 0.118, "phase": "AI Productivity Surge", "bear": False},
+    2028: {"return": 0.142, "phase": "Tech Revolution Peak", "bear": False},
+    2029: {"return": 0.105, "phase": "Late Cycle Expansion", "bear": False},
+    2030: {"return": 0.061, "phase": "Pre-Correction Cooling", "bear": False},
+    2031: {"return": -0.148, "phase": "BEAR MARKET", "bear": True},
+    2032: {"return": 0.234, "phase": "Strong Recovery", "bear": False},
+    2033: {"return": 0.097, "phase": "Post-Correction Growth", "bear": False},
+    2034: {"return": 0.121, "phase": "Innovation Expansion", "bear": False},
+    2035: {"return": 0.108, "phase": "Mature AI Economy", "bear": False},
+    2036: {"return": 0.079, "phase": "Demographic Pressure Begins", "bear": False},
+    2037: {"return": 0.085, "phase": "Tech Offsetting Demographics", "bear": False},
+    2038: {"return": -0.167, "phase": "BEAR MARKET", "bear": True},
+    2039: {"return": 0.248, "phase": "Automation Recovery", "bear": False},
+    2040: {"return": 0.052, "phase": "Demographic Transition", "bear": False},
+    2041: {"return": 0.131, "phase": "Automation Dividend", "bear": False},
+    2042: {"return": 0.093, "phase": "New Equilibrium", "bear": False},
+    2043: {"return": 0.084, "phase": "Sustained Growth", "bear": False},
+    2044: {"return": 0.116, "phase": "Infrastructure Renaissance", "bear": False},
+    2045: {"return": 0.072, "phase": "Late Demographic Cycle", "bear": False},
+    2046: {"return": 0.128, "phase": "Technology Renaissance", "bear": False},
+    2047: {"return": 0.159, "phase": "Innovation Explosion", "bear": False},
+    2048: {"return": 0.131, "phase": "Multiple Tech Revolutions", "bear": False},
+    2049: {"return": 0.107, "phase": "Peak Innovation Cycle", "bear": False},
+    2050: {"return": -0.123, "phase": "BEAR MARKET", "bear": True},
+    2051: {"return": 0.226, "phase": "Tech Renaissance Recovery", "bear": False},
+    2052: {"return": 0.138, "phase": "Next Wave Technologies", "bear": False},
+    2053: {"return": 0.112, "phase": "Sustainable Innovation", "bear": False},
+    2054: {"return": 0.098, "phase": "Broadening Growth", "bear": False},
+    2055: {"return": 0.081, "phase": "Mature Innovation", "bear": False},
+    2056: {"return": 0.094, "phase": "Space Economy Emergence", "bear": False},
+    2057: {"return": 0.078, "phase": "Steady Innovation", "bear": False},
+    2058: {"return": 0.109, "phase": "Pre-Correction Growth", "bear": False},
+    2059: {"return": -0.136, "phase": "BEAR MARKET", "bear": True},
+    2060: {"return": 0.217, "phase": "Recovery Begins", "bear": False},
+    2061: {"return": 0.113, "phase": "Space Economy Boom", "bear": False},
+    2062: {"return": 0.128, "phase": "Neural Computing Era", "bear": False},
+    2063: {"return": 0.152, "phase": "Fusion Energy Revolution", "bear": False},
+    2064: {"return": 0.117, "phase": "Space Mining Profits", "bear": False},
+    2065: {"return": 0.091, "phase": "Mature Space Economy", "bear": False},
+    2066: {"return": 0.134, "phase": "Life Extension Boom", "bear": False},
+    2067: {"return": 0.108, "phase": "Nanotechnology Wave", "bear": False},
+    2068: {"return": 0.083, "phase": "Late Cycle Maturation", "bear": False},
+    2069: {"return": 0.037, "phase": "Pre-Correction Cooling", "bear": False},
+    2070: {"return": -0.172, "phase": "BEAR MARKET", "bear": True},
 }
 
 _DATA_DIR = Path(__file__).parent.parent.parent.parent / "data"
@@ -57,15 +103,17 @@ MARKET_DATA = _load_market_data()
 class HistoricalEngine:
     """Generate returns from historical or provided projection data."""
 
-    def __init__(self, use_provided_data: bool = True):
+    def __init__(self, use_provided_data: bool = True, seed: int | None = None):
         """
         Initialize historical return engine.
 
         Args:
-            use_provided_data: If True, use the 2000-2023 historical data.
+            use_provided_data: If True, use the 2000-2070 projections.
                               If False, bootstrap from historical S&P 500 data.
+            seed: Random seed for reproducible bootstrap sampling.
         """
         self.use_provided = use_provided_data
+        self.seed = seed
         self.data = MARKET_DATA
 
         # Historical S&P 500 returns for bootstrapping (1928-2023)
@@ -108,20 +156,18 @@ class HistoricalEngine:
             Array of shape (n_simulations, n_years)
         """
         if self.use_provided:
-            # Use single deterministic sequence from actual historical data (2000-2023)
-            base_returns = self._get_projection_returns(start_year, n_years)
-            # Tile the same sequence for all simulations (deterministic)
-            returns = np.tile(base_returns, (n_simulations, 1))
+            # Deterministic sequence — route to explicit backtest function
+            returns = self._generate_returns_deterministic(n_simulations, n_years, start_year)
         else:
-            # Bootstrap from historical data
-            returns = self._bootstrap_historical(n_simulations, n_years)
+            # Bootstrap from historical data using the instance seed
+            returns = self._bootstrap_historical(n_simulations, n_years, seed=self.seed)
 
         return returns
 
     def _get_projection_returns(
         self, start_year: int, n_years: int
     ) -> NDArray[np.float64]:
-        """Extract returns from 2000-2023 historical data."""
+        """Extract returns from 2000-2070 projections."""
         returns = []
         for year in range(start_year, start_year + n_years):
             if year in self.data:
@@ -136,6 +182,23 @@ class HistoricalEngine:
                 )
                 returns.append(0.07)
         return np.array(returns)
+
+    def _generate_returns_deterministic(
+        self,
+        n_simulations: int,
+        n_years: int,
+        start_year: int = 2025,
+    ) -> NDArray[np.float64]:
+        """Return a deterministic backtest — all sims share the same sequence.
+
+        WARNING: This is NOT a Monte Carlo simulation.  Every simulation row is
+        identical, so success_rate will be 0% or 100% depending solely on
+        whether the single projected path survives.  Use this only for
+        deterministic backtests, not for stochastic planning.
+        """
+        base_returns = self._get_projection_returns(start_year, n_years)
+        # All sims identical — caller should treat this as a single deterministic run
+        return np.tile(base_returns, (n_simulations, 1))
 
     def _bootstrap_historical(
         self,

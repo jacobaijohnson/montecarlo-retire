@@ -123,8 +123,10 @@ class ParallelSimulator:
                     logging.getLogger(__name__).error(f"Simulation batch failed: {e}")
                     # Continue with remaining futures instead of aborting
 
-        # Type assertion - all should be filled
-        return [r for r in results if r is not None]
+        # Return the full aligned list (keeping Nones for failed sims).
+        # The caller is responsible for filtering (scenario, result) pairs where
+        # result is not None, preserving scenario-to-result correspondence.
+        return results
 
     def run_scenarios_threaded(
         self,
@@ -194,15 +196,22 @@ def compare_scenarios(
 
     if parallel and len(scenarios) > 1:
         runner = ParallelSimulator()
-        results = runner.run_scenarios(scenarios, sim_config)
+        aligned_results = runner.run_scenarios(scenarios, sim_config)
     else:
-        # Run sequentially
-        results = []
+        # Run sequentially; align as (scenario, result) pairs with None placeholders
+        aligned_results = []
         for scenario in scenarios:
-            simulator = Simulator(scenario, sim_config)
-            results.append(simulator.run())
+            try:
+                simulator = Simulator(scenario, sim_config)
+                aligned_results.append(simulator.run())
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).error(f"Sequential simulation failed: {e}")
+                aligned_results.append(None)
 
+    # Build dict, skipping failed (None) results to preserve scenario-ID alignment
     return {
         scenario.id or f"scenario_{i}": result
-        for i, (scenario, result) in enumerate(zip(scenarios, results))
+        for i, (scenario, result) in enumerate(zip(scenarios, aligned_results))
+        if result is not None
     }

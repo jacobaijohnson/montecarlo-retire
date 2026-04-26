@@ -124,17 +124,17 @@ vine.fit(historical_multi_asset_data)
 returns = vine.generate_return_paths(1000, 30, marginal_means, marginal_stds)
 """
 
-import warnings
-from collections.abc import Callable
+import math
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
-
+from typing import Callable, Optional, Tuple, List, Dict, Any
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats
-from scipy.optimize import minimize
+from scipy import special, stats
 from scipy.stats import qmc
+from scipy.optimize import minimize
+import warnings
+
 
 # CONFIGURATION AND DATA CLASSES
 
@@ -189,10 +189,10 @@ class RegimeSwitchingConfig:
     """Configuration for enhanced regime-switching model."""
 
     n_regimes: int = 3
-    regime_means: list[float] = field(default_factory=lambda: [0.12, -0.02, -0.25])
-    regime_stds: list[float] = field(default_factory=lambda: [0.12, 0.18, 0.30])
-    transition_matrix: NDArray | None = None
-    initial_regime_probs: NDArray | None = None
+    regime_means: List[float] = field(default_factory=lambda: [0.12, -0.02, -0.25])
+    regime_stds: List[float] = field(default_factory=lambda: [0.12, 0.18, 0.30])
+    transition_matrix: Optional[NDArray] = None
+    initial_regime_probs: Optional[NDArray] = None
 
 
 @dataclass
@@ -218,7 +218,7 @@ class AntitheticVariates:
     For monotonic f and symmetric Z, Cov < 0, so variance is reduced.
     """
 
-    def __init__(self, seed: int | None = None):
+    def __init__(self, seed: Optional[int] = None):
         self.rng = np.random.default_rng(seed)
 
     def generate_pairs(
@@ -227,7 +227,7 @@ class AntitheticVariates:
         n_years: int,
         mean: float = 0.0,
         std: float = 1.0,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Generate antithetic pairs of standard normal samples."""
         z = self.rng.standard_normal((n_simulations, n_years))
         z_anti = -z
@@ -243,14 +243,16 @@ class AntitheticVariates:
         std: float = 1.0,
     ) -> NDArray[np.float64]:
         """Generate combined samples (original + antithetic)."""
-        original, antithetic = self.generate_pairs(n_simulations // 2, n_years, mean, std)
+        original, antithetic = self.generate_pairs(
+            n_simulations // 2, n_years, mean, std
+        )
         return np.vstack([original, antithetic])
 
     def apply_to_returns(
         self,
         base_returns: NDArray[np.float64],
         mean_return: float,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Apply antithetic transformation to pre-generated returns."""
         antithetic = 2 * mean_return - base_returns
         return base_returns, antithetic
@@ -259,7 +261,7 @@ class AntitheticVariates:
     def compute_antithetic_estimate(
         results_original: NDArray[np.float64],
         results_antithetic: NDArray[np.float64],
-    ) -> tuple[float, VarianceReductionStats]:
+    ) -> Tuple[float, VarianceReductionStats]:
         """Compute estimate and variance reduction statistics."""
         paired_estimates = (results_original + results_antithetic) / 2
         estimate = np.mean(paired_estimates)
@@ -295,7 +297,7 @@ class ControlVariates:
     where β = Cov(θ̂, C) / Var(C) is the optimal coefficient.
     """
 
-    def __init__(self, seed: int | None = None):
+    def __init__(self, seed: Optional[int] = None):
         self.rng = np.random.default_rng(seed)
 
     @staticmethod
@@ -313,8 +315,8 @@ class ControlVariates:
         estimates: NDArray[np.float64],
         controls: NDArray[np.float64],
         expected_control: float,
-        beta: float | None = None,
-    ) -> tuple[float, VarianceReductionStats]:
+        beta: Optional[float] = None,
+    ) -> Tuple[float, VarianceReductionStats]:
         """Apply control variate correction."""
         if beta is None:
             beta = ControlVariates.compute_optimal_beta(estimates, controls)
@@ -346,7 +348,7 @@ class ControlVariates:
         returns: NDArray[np.float64],
         mean_return: float,
         n_years: int,
-    ) -> tuple[NDArray[np.float64], float]:
+    ) -> Tuple[NDArray[np.float64], float]:
         """Create control variate from geometric Brownian motion."""
         cumulative_returns = np.cumprod(1 + returns, axis=1)
         terminal_values = initial_value * cumulative_returns[:, -1]
@@ -357,7 +359,7 @@ class ControlVariates:
     def average_return_control(
         returns: NDArray[np.float64],
         mean_return: float,
-    ) -> tuple[NDArray[np.float64], float]:
+    ) -> Tuple[NDArray[np.float64], float]:
         """Create control variate from average return."""
         avg_returns = np.mean(returns, axis=1)
         return avg_returns, mean_return
@@ -372,11 +374,11 @@ class NeymanAllocation:
     n_h ∝ N_h * σ_h
     """
 
-    def __init__(self, n_strata: int = 10, seed: int | None = None):
+    def __init__(self, n_strata: int = 10, seed: Optional[int] = None):
         self.n_strata = n_strata
         self.rng = np.random.default_rng(seed)
-        self.strata_boundaries: NDArray | None = None
-        self.strata_weights: NDArray | None = None
+        self.strata_boundaries: Optional[NDArray] = None
+        self.strata_weights: Optional[NDArray] = None
 
     def estimate_strata_variances(
         self,
@@ -391,7 +393,9 @@ class NeymanAllocation:
             low, high = self.strata_boundaries[i], self.strata_boundaries[i + 1]
             mask = (pilot_samples >= low) & (pilot_samples < high)
             strata_stds[i] = (
-                np.std(pilot_results[mask]) if np.sum(mask) > 1 else np.std(pilot_results)
+                np.std(pilot_results[mask])
+                if np.sum(mask) > 1
+                else np.std(pilot_results)
             )
         return strata_stds
 
@@ -399,7 +403,7 @@ class NeymanAllocation:
         self,
         n_total: int,
         strata_stds: NDArray[np.float64],
-        strata_sizes: NDArray[np.float64] | None = None,
+        strata_sizes: Optional[NDArray[np.float64]] = None,
     ) -> NDArray[np.int64]:
         """Compute optimal Neyman allocation."""
         if strata_sizes is None:
@@ -452,7 +456,11 @@ class ImportanceSampling:
     - Portfolio depletion paths
     """
 
-    def __init__(self, config: ImportanceSamplingConfig | None = None, seed: int | None = None):
+    def __init__(
+        self,
+        config: Optional[ImportanceSamplingConfig] = None,
+        seed: Optional[int] = None,
+    ):
         self.config = config or ImportanceSamplingConfig()
         self.rng = np.random.default_rng(seed)
 
@@ -462,7 +470,7 @@ class ImportanceSampling:
         n_years: int,
         target_mean: float = 0.07,
         target_std: float = 0.15,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Generate returns from proposal distribution that oversamples bad scenarios."""
         returns = np.zeros((n_simulations, n_years))
         log_weights = np.zeros(n_simulations)
@@ -493,7 +501,7 @@ class ImportanceSampling:
         target_mean: float = 0.07,
         target_std: float = 0.15,
         failure_oversample_factor: float = 3.0,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Generate samples with extra focus on portfolio failure scenarios."""
         n_bad = int(n_simulations * 0.3)
         n_regular = n_simulations - n_bad
@@ -520,7 +528,7 @@ class ImportanceSampling:
     def compute_importance_weighted_estimate(
         results: NDArray[np.float64],
         weights: NDArray[np.float64],
-    ) -> tuple[float, float, VarianceReductionStats]:
+    ) -> Tuple[float, float, VarianceReductionStats]:
         """Compute importance-weighted estimate."""
         normalized_weights = weights / weights.sum()
         estimate = np.sum(normalized_weights * results)
@@ -556,7 +564,7 @@ class EnhancedSobol:
     Convergence: O((log N)^d / N) vs O(N^(-1/2)) for standard MC
     """
 
-    def __init__(self, d: int, scramble: bool = True, seed: int | None = None):
+    def __init__(self, d: int, scramble: bool = True, seed: Optional[int] = None):
         self.d = min(d, 21201)
         self.original_d = d
         self.scramble = scramble
@@ -576,7 +584,9 @@ class EnhancedSobol:
             samples = np.hstack([samples, extra_samples])
         return samples
 
-    def generate_normal(self, n: int, mean: float = 0.0, std: float = 1.0) -> NDArray[np.float64]:
+    def generate_normal(
+        self, n: int, mean: float = 0.0, std: float = 1.0
+    ) -> NDArray[np.float64]:
         """Generate quasi-random normal samples using Sobol + inverse CDF."""
         uniform = self.generate(n)
         uniform = np.clip(uniform, 1e-10, 1 - 1e-10)
@@ -592,7 +602,9 @@ class EnhancedSobol:
         distribution: str = "lognormal",
     ) -> NDArray[np.float64]:
         """Generate return samples using enhanced Sobol."""
-        sampler = qmc.Sobol(d=min(n_years, 21201), scramble=self.scramble, seed=self.seed)
+        sampler = qmc.Sobol(
+            d=min(n_years, 21201), scramble=self.scramble, seed=self.seed
+        )
         uniform = sampler.random(n_simulations)
 
         if n_years > 21201:
@@ -605,9 +617,9 @@ class EnhancedSobol:
         uniform = np.clip(uniform, 1e-10, 1 - 1e-10)
 
         if distribution == "lognormal":
-            variance = std**2
-            mu = np.log(1 + mean) - variance / 2
-            sigma = np.sqrt(np.log(1 + variance / (1 + mean) ** 2))
+            from retire.engine._lognormal import compute_lognormal_params
+
+            mu, sigma = compute_lognormal_params(mean, std)
             z = stats.norm.ppf(uniform)
             returns = np.exp(mu + sigma * z) - 1
         else:
@@ -634,7 +646,7 @@ class MixtureDistribution:
     def __init__(
         self,
         mixture_type: DistributionMixture = DistributionMixture.NORMAL_T_MIXTURE,
-        seed: int | None = None,
+        seed: Optional[int] = None,
     ):
         self.mixture_type = mixture_type
         self.rng = np.random.default_rng(seed)
@@ -665,7 +677,9 @@ class MixtureDistribution:
             )
         elif self.mixture_type == DistributionMixture.REGIME_MIXTURE:
             return self._generate_regime_mixture(
-                n_simulations, n_years, kwargs.get("regime_config", RegimeSwitchingConfig())
+                n_simulations,
+                n_years,
+                kwargs.get("regime_config", RegimeSwitchingConfig()),
             )
         else:
             raise ValueError(f"Unknown mixture type: {self.mixture_type}")
@@ -674,7 +688,9 @@ class MixtureDistribution:
         returns = self.rng.normal(mean, std, (n, d))
         return np.maximum(returns, -0.99)
 
-    def _generate_student_t(self, n: int, d: int, mean: float, std: float, df: int) -> NDArray:
+    def _generate_student_t(
+        self, n: int, d: int, mean: float, std: float, df: int
+    ) -> NDArray:
         scale = std * np.sqrt((df - 2) / df) if df > 2 else std
         t_samples = self.rng.standard_t(df, (n, d))
         returns = mean + scale * t_samples
@@ -720,7 +736,9 @@ class MixtureDistribution:
         else:
             initial_probs = config.initial_regime_probs
 
-        current_regime = self.rng.choice(config.n_regimes, size=n_simulations, p=initial_probs)
+        current_regime = self.rng.choice(
+            config.n_regimes, size=n_simulations, p=initial_probs
+        )
 
         for year in range(n_years):
             for regime_idx in range(config.n_regimes):
@@ -728,7 +746,9 @@ class MixtureDistribution:
                 n_in_regime = np.sum(mask)
                 if n_in_regime > 0:
                     returns[mask, year] = self.rng.normal(
-                        config.regime_means[regime_idx], config.regime_stds[regime_idx], n_in_regime
+                        config.regime_means[regime_idx],
+                        config.regime_stds[regime_idx],
+                        n_in_regime,
                     )
 
             transitions = self.rng.random(n_simulations)
@@ -753,7 +773,9 @@ class EnhancedRegimeSwitching:
     - Smooth transition probabilities
     """
 
-    def __init__(self, config: RegimeSwitchingConfig | None = None, seed: int | None = None):
+    def __init__(
+        self, config: Optional[RegimeSwitchingConfig] = None, seed: Optional[int] = None
+    ):
         self.config = config or RegimeSwitchingConfig()
         self.rng = np.random.default_rng(seed)
         self._setup_transition_matrix()
@@ -789,7 +811,7 @@ class EnhancedRegimeSwitching:
         n_simulations: int,
         n_years: int,
         duration_effect: float = 0.05,
-    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.int64]]:
         """
         Generate returns with duration-dependent transition probabilities.
 
@@ -804,7 +826,9 @@ class EnhancedRegimeSwitching:
         initial_probs = np.maximum(initial_probs, 0)
         initial_probs = initial_probs / initial_probs.sum()
 
-        current_regime = self.rng.choice(self.config.n_regimes, size=n_simulations, p=initial_probs)
+        current_regime = self.rng.choice(
+            self.config.n_regimes, size=n_simulations, p=initial_probs
+        )
         duration_in_regime = np.ones(n_simulations)
 
         for year in range(n_years):
@@ -846,8 +870,8 @@ class EnhancedRegimeSwitching:
         self,
         n_simulations: int,
         n_years: int,
-        economic_indicator: NDArray[np.float64] | None = None,
-    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+        economic_indicator: Optional[NDArray[np.float64]] = None,
+    ) -> Tuple[NDArray[np.float64], NDArray[np.int64]]:
         """Generate returns with economic indicator influence on regimes."""
         if economic_indicator is None:
             economic_indicator = self.rng.normal(0, 1, n_years)
@@ -861,7 +885,9 @@ class EnhancedRegimeSwitching:
         initial_probs = np.maximum(initial_probs, 0)
         initial_probs = initial_probs / initial_probs.sum()
 
-        current_regime = self.rng.choice(self.config.n_regimes, size=n_simulations, p=initial_probs)
+        current_regime = self.rng.choice(
+            self.config.n_regimes, size=n_simulations, p=initial_probs
+        )
 
         for year in range(n_years):
             regime_history[:, year] = current_regime
@@ -877,7 +903,9 @@ class EnhancedRegimeSwitching:
                 mask = current_regime == regime_idx
                 n_in_regime = np.sum(mask)
                 if n_in_regime > 0:
-                    adjusted_mean = self.config.regime_means[regime_idx] + indicator * 0.02
+                    adjusted_mean = (
+                        self.config.regime_means[regime_idx] + indicator * 0.02
+                    )
                     returns[mask, year] = self.rng.normal(
                         adjusted_mean, self.config.regime_stds[regime_idx], n_in_regime
                     )
@@ -909,7 +937,7 @@ class HamiltonianMonteCarlo:
     - High-dimensional parameter spaces
     """
 
-    def __init__(self, config: HMCConfig | None = None, seed: int | None = None):
+    def __init__(self, config: Optional[HMCConfig] = None, seed: Optional[int] = None):
         self.config = config or HMCConfig()
         self.rng = np.random.default_rng(seed)
 
@@ -918,7 +946,7 @@ class HamiltonianMonteCarlo:
         log_prob_fn: Callable[[NDArray], float],
         grad_log_prob_fn: Callable[[NDArray], NDArray],
         initial_position: NDArray,
-    ) -> tuple[NDArray[np.float64], dict[str, Any]]:
+    ) -> Tuple[NDArray[np.float64], Dict[str, Any]]:
         """
         Run HMC sampling.
 
@@ -942,9 +970,13 @@ class HamiltonianMonteCarlo:
             current_position = position.copy()
             current_momentum = momentum.copy()
 
-            position, momentum = self._leapfrog(position, momentum, grad_log_prob_fn, step_size)
+            position, momentum = self._leapfrog(
+                position, momentum, grad_log_prob_fn, step_size
+            )
 
-            current_H = -log_prob_fn(current_position) + 0.5 * np.sum(current_momentum**2)
+            current_H = -log_prob_fn(current_position) + 0.5 * np.sum(
+                current_momentum**2
+            )
             proposed_H = -log_prob_fn(position) + 0.5 * np.sum(momentum**2)
 
             accept_prob = min(1.0, np.exp(current_H - proposed_H))
@@ -979,7 +1011,7 @@ class HamiltonianMonteCarlo:
         momentum: NDArray,
         grad_log_prob_fn: Callable[[NDArray], NDArray],
         step_size: float,
-    ) -> tuple[NDArray, NDArray]:
+    ) -> Tuple[NDArray, NDArray]:
         """Perform leapfrog integration."""
         momentum = momentum + 0.5 * step_size * grad_log_prob_fn(position)
 
@@ -995,7 +1027,7 @@ class HamiltonianMonteCarlo:
     def estimate_return_parameters(
         self,
         historical_returns: NDArray[np.float64],
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         """
         Estimate return distribution parameters using HMC.
 
@@ -1015,7 +1047,8 @@ class HamiltonianMonteCarlo:
             if sigma <= 0:
                 return -np.inf
             log_likelihood = (
-                -n * np.log(sigma) - 0.5 * np.sum((historical_returns - mu) ** 2) / sigma**2
+                -n * np.log(sigma)
+                - 0.5 * np.sum((historical_returns - mu) ** 2) / sigma**2
             )
             log_prior_mu = -0.5 * (mu - 0.07) ** 2 / 0.1**2
             log_prior_sigma = -0.5 * (log_sigma - np.log(0.15)) ** 2 / 0.5**2
@@ -1027,7 +1060,9 @@ class HamiltonianMonteCarlo:
             residuals = historical_returns - mu
             grad_mu = np.sum(residuals) / sigma**2 - (mu - 0.07) / 0.1**2
             grad_log_sigma = (
-                -n + np.sum(residuals**2) / sigma**2 - (log_sigma - np.log(0.15)) / 0.5**2
+                -n
+                + np.sum(residuals**2) / sigma**2
+                - (log_sigma - np.log(0.15)) / 0.5**2
             )
             return np.array([grad_mu, grad_log_sigma])
 
@@ -1039,9 +1074,15 @@ class HamiltonianMonteCarlo:
 
         return {
             "mean_estimate": np.mean(mu_samples),
-            "mean_ci_95": (np.percentile(mu_samples, 2.5), np.percentile(mu_samples, 97.5)),
+            "mean_ci_95": (
+                np.percentile(mu_samples, 2.5),
+                np.percentile(mu_samples, 97.5),
+            ),
             "std_estimate": np.mean(sigma_samples),
-            "std_ci_95": (np.percentile(sigma_samples, 2.5), np.percentile(sigma_samples, 97.5)),
+            "std_ci_95": (
+                np.percentile(sigma_samples, 2.5),
+                np.percentile(sigma_samples, 97.5),
+            ),
             "diagnostics": diagnostics,
         }
 
@@ -1072,7 +1113,7 @@ class BrownianBridge:
     Securities Using Brownian Bridges to Reduce Effective Dimension"
     """
 
-    def __init__(self, n_steps: int, seed: int | None = None):
+    def __init__(self, n_steps: int, seed: Optional[int] = None):
         """
         Initialize Brownian Bridge constructor.
 
@@ -1215,8 +1256,10 @@ class BrownianBridge:
                 continue
 
             # Find the nearest generated points on each side
-            left_neighbor = max([t for t in generated if t < target], default=0)
-            right_neighbor = min([t for t in generated if t > target], default=None)
+            left_neighbor = max([t for t in generated.keys() if t < target], default=0)
+            right_neighbor = min(
+                [t for t in generated.keys() if t > target], default=None
+            )
 
             self.bridge_index[step] = target - 1  # Convert to 0-indexed
 
@@ -1249,7 +1292,11 @@ class BrownianBridge:
 
             if mid_left > left_neighbor and mid_left not in generated:
                 to_generate.append((left_neighbor, mid_left))
-            if right_neighbor and mid_right < right_neighbor and mid_right not in generated:
+            if (
+                right_neighbor
+                and mid_right < right_neighbor
+                and mid_right not in generated
+            ):
                 to_generate.append((target, mid_right))
 
         # Fill remaining with sequential order
@@ -1314,7 +1361,7 @@ class BrownianBridge:
         dt: float = 1.0,
         S0: float = 1.0,
         use_sobol: bool = True,
-        seed: int | None = None,
+        seed: Optional[int] = None,
     ) -> NDArray[np.float64]:
         """
         Generate asset price paths using Brownian Bridge construction.
@@ -1360,7 +1407,7 @@ class BrownianBridge:
         mean: float = 0.07,
         std: float = 0.15,
         use_sobol: bool = True,
-        seed: int | None = None,
+        seed: Optional[int] = None,
     ) -> NDArray[np.float64]:
         """
         Generate return paths using Brownian Bridge for optimal QMC efficiency.
@@ -1395,11 +1442,11 @@ class BrownianBridge:
 
     @staticmethod
     def compare_convergence(
-        n_paths_list: list[int],
+        n_paths_list: List[int],
         n_steps: int = 30,
-        true_value: float | None = None,
+        true_value: Optional[float] = None,
         seed: int = 42,
-    ) -> dict[str, list[float]]:
+    ) -> Dict[str, List[float]]:
         """
         Compare convergence of Bridge vs Sequential Sobol construction.
 
@@ -1471,8 +1518,8 @@ class FilteredHistoricalSimulation:
     def __init__(
         self,
         historical_returns: NDArray[np.float64],
-        params: GARCHParams | None = None,
-        seed: int | None = None,
+        params: Optional[GARCHParams] = None,
+        seed: Optional[int] = None,
     ):
         """
         Initialize FHS engine.
@@ -1502,7 +1549,9 @@ class FilteredHistoricalSimulation:
         self.conditional_volatility = self._compute_conditional_volatility(returns)
 
         # Compute standardized residuals
-        self.standardized_residuals = returns / np.maximum(self.conditional_volatility, 1e-8)
+        self.standardized_residuals = returns / np.maximum(
+            self.conditional_volatility, 1e-8
+        )
 
         # Store the last volatility for forecasting
         self.last_volatility = self.conditional_volatility[-1]
@@ -1571,7 +1620,7 @@ class FilteredHistoricalSimulation:
     def _compute_conditional_volatility(
         self,
         returns: NDArray[np.float64],
-        params: GARCHParams | None = None,
+        params: Optional[GARCHParams] = None,
     ) -> NDArray[np.float64]:
         """
         Compute conditional volatility using GJR-GARCH(1,1).
@@ -1588,7 +1637,9 @@ class FilteredHistoricalSimulation:
         variance = np.zeros(n)
 
         # Initialize with unconditional variance
-        long_run_var = params.omega / (1 - params.alpha - params.beta - 0.5 * params.gamma)
+        long_run_var = params.omega / (
+            1 - params.alpha - params.beta - 0.5 * params.gamma
+        )
         long_run_var = max(long_run_var, np.var(returns))
         variance[0] = long_run_var
 
@@ -1605,7 +1656,9 @@ class FilteredHistoricalSimulation:
                 )
             else:
                 variance[t] = (
-                    params.omega + params.alpha * shock_squared + params.beta * variance[t - 1]
+                    params.omega
+                    + params.alpha * shock_squared
+                    + params.beta * variance[t - 1]
                 )
 
             # Ensure positive variance
@@ -1646,7 +1699,9 @@ class FilteredHistoricalSimulation:
                 )
             else:
                 # Subsequent forecasts: E[ε²] = σ², leverage effect averages to 0.5
-                persistence = self.params.alpha + self.params.beta + 0.5 * self.params.gamma
+                persistence = (
+                    self.params.alpha + self.params.beta + 0.5 * self.params.gamma
+                )
                 next_var = self.params.omega + persistence * forecasts[t - 1] ** 2
 
             forecasts[t] = np.sqrt(max(next_var, 1e-10))
@@ -1730,7 +1785,7 @@ class FilteredHistoricalSimulation:
         self,
         n_simulations: int,
         n_steps: int,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Generate returns with path-dependent volatility.
 
@@ -1750,7 +1805,9 @@ class FilteredHistoricalSimulation:
 
         for t in range(n_steps):
             # Bootstrap standardized residuals for this step
-            indices = self.rng.integers(0, len(self.standardized_residuals), n_simulations)
+            indices = self.rng.integers(
+                0, len(self.standardized_residuals), n_simulations
+            )
             z = self.standardized_residuals[indices]
 
             # Update volatility based on previous shock
@@ -1776,8 +1833,8 @@ class FilteredHistoricalSimulation:
         self,
         n_simulations: int = 10000,
         horizon: int = 1,
-        confidence_levels: list[float] = [0.95, 0.99],
-    ) -> dict[str, dict[str, float]]:
+        confidence_levels: List[float] = [0.95, 0.99],
+    ) -> Dict[str, Dict[str, float]]:
         """
         Compute Value-at-Risk and Expected Shortfall using FHS.
 
@@ -1811,7 +1868,7 @@ class FilteredHistoricalSimulation:
 
         return results
 
-    def get_diagnostics(self) -> dict[str, Any]:
+    def get_diagnostics(self) -> Dict[str, Any]:
         """Get diagnostic information about the FHS model."""
         residuals = self.standardized_residuals
 
@@ -1822,7 +1879,9 @@ class FilteredHistoricalSimulation:
                 "alpha": self.params.alpha,
                 "beta": self.params.beta,
                 "gamma": self.params.gamma,
-                "persistence": self.params.alpha + self.params.beta + 0.5 * self.params.gamma,
+                "persistence": self.params.alpha
+                + self.params.beta
+                + 0.5 * self.params.gamma,
             },
             "residuals": {
                 "mean": np.mean(residuals),
@@ -1896,10 +1955,10 @@ class EnhancedMonteCarloEngine:
         self,
         mean: float = 0.07,
         std: float = 0.15,
-        seed: int | None = None,
+        seed: Optional[int] = None,
         dynamics: DynamicsModel = DynamicsModel.GEOMETRIC_BROWNIAN,
         use_evt_tails: bool = False,
-        historical_returns: NDArray[np.float64] | None = None,
+        historical_returns: Optional[NDArray[np.float64]] = None,
     ):
         """
         Initialize the Monte Carlo engine.
@@ -1924,14 +1983,14 @@ class EnhancedMonteCarloEngine:
         self.historical_returns = historical_returns
 
         # Always-on components (not optional - just better)
-        self._brownian_bridge: BrownianBridge | None = None
+        self._brownian_bridge: Optional[BrownianBridge] = None
 
         # Dynamics models (lazy initialization)
-        self._jump_diffusion: MertonJumpDiffusion | None = None
-        self._heston: HestonStochasticVolatility | None = None
-        self._fhs: FilteredHistoricalSimulation | None = None
-        self._evt: ExtremeValueTheory | None = None
-        self._regime_switching: EnhancedRegimeSwitching | None = None
+        self._jump_diffusion: Optional[MertonJumpDiffusion] = None
+        self._heston: Optional[HestonStochasticVolatility] = None
+        self._fhs: Optional[FilteredHistoricalSimulation] = None
+        self._evt: Optional[ExtremeValueTheory] = None
+        self._regime_switching: Optional[EnhancedRegimeSwitching] = None
         self._mixture = MixtureDistribution(DistributionMixture.NORMAL_T_MIXTURE, seed)
 
         # Fit models if historical data provided
@@ -1976,7 +2035,7 @@ class EnhancedMonteCarloEngine:
         n_simulations: int,
         n_years: int,
         **kwargs,
-    ) -> tuple[NDArray[np.float64], dict[str, Any]]:
+    ) -> Tuple[NDArray[np.float64], Dict[str, Any]]:
         """
         Generate return paths with optimizations automatically applied.
 
@@ -2023,29 +2082,41 @@ class EnhancedMonteCarloEngine:
             jd = self._get_jump_diffusion()
             base_returns, jump_counts = jd.generate_returns_vectorized(n_base, n_years)
             metadata["total_jumps"] = int(np.sum(jump_counts))
-            metadata["note"] = "Antithetic skipped: jump-diffusion has asymmetric distribution"
+            metadata["note"] = (
+                "Antithetic skipped: jump-diffusion has asymmetric distribution"
+            )
 
         elif self.dynamics == DynamicsModel.STOCHASTIC_VOLATILITY:
             # Heston has leverage effect (negative skew) - no antithetic
             heston = self._get_heston()
             base_returns, volatility = heston.generate_returns(n_base, n_years)
             metadata["mean_volatility"] = float(np.mean(volatility))
-            metadata["note"] = "Antithetic skipped: stochastic vol has leverage effect (asymmetric)"
+            metadata["note"] = (
+                "Antithetic skipped: stochastic vol has leverage effect (asymmetric)"
+            )
 
         elif self.dynamics == DynamicsModel.REGIME_SWITCHING:
             # Regimes have different means - antithetic would distort regime structure
             rs = self._get_regime_switching()
-            base_returns, regimes = rs.generate_with_duration_dependence(n_base, n_years)
+            base_returns, regimes = rs.generate_with_duration_dependence(
+                n_base, n_years
+            )
             metadata["regime_counts"] = {i: int(np.sum(regimes == i)) for i in range(3)}
-            metadata["note"] = "Antithetic skipped: regime-switching has state-dependent means"
+            metadata["note"] = (
+                "Antithetic skipped: regime-switching has state-dependent means"
+            )
 
         elif self.dynamics == DynamicsModel.FILTERED_HISTORICAL:
             # FHS preserves empirical distribution - antithetic would distort it
             if self._fhs is None:
-                raise ValueError("FHS requires historical_returns to be provided at init")
+                raise ValueError(
+                    "FHS requires historical_returns to be provided at init"
+                )
             base_returns = self._fhs.generate_returns(n_base, n_years)
             metadata["garch_volatility"] = float(self._fhs.last_volatility)
-            metadata["note"] = "Antithetic skipped: FHS preserves empirical distribution shape"
+            metadata["note"] = (
+                "Antithetic skipped: FHS preserves empirical distribution shape"
+            )
 
         elif self.dynamics == DynamicsModel.MIXTURE:
             # Normal + Student-t mixture - symmetric, use antithetic + Sobol for uniforms
@@ -2115,7 +2186,9 @@ class EnhancedMonteCarloEngine:
             return returns
 
         # Get threshold
-        left_thresh = -self._evt.left_params.threshold if self._evt.left_params else -np.inf
+        left_thresh = (
+            -self._evt.left_params.threshold if self._evt.left_params else -np.inf
+        )
 
         # Find extreme values
         extreme_mask = returns < left_thresh
@@ -2134,7 +2207,7 @@ class EnhancedMonteCarloEngine:
         n_years: int,
         simulation_fn: Callable[[NDArray], NDArray],
         **kwargs,
-    ) -> tuple[float, float, dict[str, Any]]:
+    ) -> Tuple[float, float, Dict[str, Any]]:
         """
         Run simulation with automatic variance reduction and return statistics.
 
@@ -2166,8 +2239,8 @@ class EnhancedMonteCarloEngine:
         self,
         n_simulations: int,
         n_years: int,
-        confidence_levels: list[float] = [0.95, 0.99],
-    ) -> dict[str, Any]:
+        confidence_levels: List[float] = [0.95, 0.99],
+    ) -> Dict[str, Any]:
         """
         Compute comprehensive risk metrics for the configured model.
 
@@ -2222,7 +2295,7 @@ class EnhancedMonteCarloEngine:
 
         return metrics
 
-    def get_configuration(self) -> dict[str, Any]:
+    def get_configuration(self) -> Dict[str, Any]:
         """Return current engine configuration."""
         return {
             "mean": self.mean,
@@ -2279,8 +2352,8 @@ class MertonJumpDiffusion:
 
     def __init__(
         self,
-        params: JumpDiffusionParams | None = None,
-        seed: int | None = None,
+        params: Optional[JumpDiffusionParams] = None,
+        seed: Optional[int] = None,
     ):
         """
         Initialize Merton Jump-Diffusion model.
@@ -2377,7 +2450,7 @@ class MertonJumpDiffusion:
         n_paths: int,
         n_steps: int,
         dt: float = 1.0,
-    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.int64]]:
         """
         Faster vectorized implementation of return generation.
 
@@ -2452,7 +2525,9 @@ class MertonJumpDiffusion:
         for n in range(n_terms):
             # Poisson probability of n jumps
             poisson_prob = (
-                np.exp(-lambda_prime * T) * (lambda_prime * T) ** n / np.math.factorial(n)
+                np.exp(-lambda_prime * T)
+                * (lambda_prime * T) ** n
+                / math.factorial(n)
             )
 
             # Adjusted volatility and drift for n jumps
@@ -2460,13 +2535,19 @@ class MertonJumpDiffusion:
             r_n = r - p.lambda_j * self.kappa + n * gamma / T
 
             # Black-Scholes price with adjusted parameters
-            d1 = (np.log(S0 / K) + (r_n + 0.5 * sigma_n**2) * T) / (sigma_n * np.sqrt(T))
+            d1 = (np.log(S0 / K) + (r_n + 0.5 * sigma_n**2) * T) / (
+                sigma_n * np.sqrt(T)
+            )
             d2 = d1 - sigma_n * np.sqrt(T)
 
             if option_type == "call":
-                bs_price = S0 * stats.norm.cdf(d1) - K * np.exp(-r * T) * stats.norm.cdf(d2)
+                bs_price = S0 * stats.norm.cdf(d1) - K * np.exp(
+                    -r * T
+                ) * stats.norm.cdf(d2)
             else:
-                bs_price = K * np.exp(-r * T) * stats.norm.cdf(-d2) - S0 * stats.norm.cdf(-d1)
+                bs_price = K * np.exp(-r * T) * stats.norm.cdf(
+                    -d2
+                ) - S0 * stats.norm.cdf(-d1)
 
             price += poisson_prob * bs_price
 
@@ -2477,9 +2558,9 @@ class MertonJumpDiffusion:
         S0: float,
         T: float,
         r: float,
-        strike_range: tuple[float, float] = (0.8, 1.2),
+        strike_range: Tuple[float, float] = (0.8, 1.2),
         n_strikes: int = 21,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Compute implied volatility smile generated by the jump-diffusion model.
 
@@ -2598,7 +2679,7 @@ class MertonJumpDiffusion:
         self,
         T: float = 1.0,
         n_samples: int = 100000,
-    ) -> dict[str, float]:
+    ) -> Dict[str, float]:
         """
         Compute distribution statistics of returns under jump-diffusion.
 
@@ -2661,8 +2742,8 @@ class HestonStochasticVolatility:
 
     def __init__(
         self,
-        params: HestonParams | None = None,
-        seed: int | None = None,
+        params: Optional[HestonParams] = None,
+        seed: Optional[int] = None,
     ):
         """
         Initialize Heston model.
@@ -2694,7 +2775,7 @@ class HestonStochasticVolatility:
         dt: float = 1.0,
         S0: float = 1.0,
         scheme: str = "euler",
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Generate price and variance paths.
 
@@ -2723,7 +2804,7 @@ class HestonStochasticVolatility:
         n_steps: int,
         dt: float,
         S0: float,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Euler-Maruyama discretization scheme.
 
@@ -2756,10 +2837,16 @@ class HestonStochasticVolatility:
             sqrt_v = np.sqrt(v_curr)
 
             # Price evolution
-            S[:, t] = S[:, t - 1] * np.exp((p.mu - 0.5 * v_curr) * dt + sqrt_v * sqrt_dt * W1)
+            S[:, t] = S[:, t - 1] * np.exp(
+                (p.mu - 0.5 * v_curr) * dt + sqrt_v * sqrt_dt * W1
+            )
 
             # Variance evolution (CIR process)
-            v[:, t] = v[:, t - 1] + p.kappa * (p.theta - v_curr) * dt + p.xi * sqrt_v * sqrt_dt * W2
+            v[:, t] = (
+                v[:, t - 1]
+                + p.kappa * (p.theta - v_curr) * dt
+                + p.xi * sqrt_v * sqrt_dt * W2
+            )
 
             # Full truncation to prevent negative variance
             v[:, t] = np.maximum(v[:, t], 0)
@@ -2772,7 +2859,7 @@ class HestonStochasticVolatility:
         n_steps: int,
         dt: float,
         S0: float,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Milstein discretization with improved variance process accuracy.
 
@@ -2799,7 +2886,9 @@ class HestonStochasticVolatility:
             sqrt_v = np.sqrt(v_curr)
 
             # Price (same as Euler for log-price)
-            S[:, t] = S[:, t - 1] * np.exp((p.mu - 0.5 * v_curr) * dt + sqrt_v * sqrt_dt * W1)
+            S[:, t] = S[:, t - 1] * np.exp(
+                (p.mu - 0.5 * v_curr) * dt + sqrt_v * sqrt_dt * W1
+            )
 
             # Variance with Milstein correction
             # Milstein term: 0.25 * ξ² * (W₂² - dt)
@@ -2820,7 +2909,7 @@ class HestonStochasticVolatility:
         n_steps: int,
         dt: float,
         S0: float,
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Quadratic-Exponential (QE) scheme by Andersen (2008).
 
@@ -2913,7 +3002,7 @@ class HestonStochasticVolatility:
         n_steps: int,
         dt: float = 1.0,
         scheme: str = "euler",
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Generate return paths with associated volatility.
 
@@ -2940,7 +3029,7 @@ class HestonStochasticVolatility:
         option_type: str = "call",
         n_paths: int = 100000,
         n_steps: int = 100,
-    ) -> tuple[float, float]:
+    ) -> Tuple[float, float]:
         """
         Price European option using Monte Carlo simulation.
 
@@ -2967,7 +3056,9 @@ class HestonStochasticVolatility:
         )
 
         # Create temporary model with risk-neutral params
-        model_rn = HestonStochasticVolatility(params_rn, seed=self.rng.integers(0, 2**31))
+        model_rn = HestonStochasticVolatility(
+            params_rn, seed=self.rng.integers(0, 2**31)
+        )
 
         dt = T / n_steps
         S, _ = model_rn.generate_paths(n_paths, n_steps, dt, S0, scheme="euler")
@@ -2991,11 +3082,11 @@ class HestonStochasticVolatility:
         self,
         S0: float,
         r: float,
-        maturities: list[float],
-        moneyness_range: tuple[float, float] = (0.8, 1.2),
+        maturities: List[float],
+        moneyness_range: Tuple[float, float] = (0.8, 1.2),
         n_strikes: int = 11,
         n_paths: int = 50000,
-    ) -> dict[str, NDArray[np.float64]]:
+    ) -> Dict[str, NDArray[np.float64]]:
         """
         Generate implied volatility surface.
 
@@ -3012,7 +3103,9 @@ class HestonStochasticVolatility:
             n_steps = max(10, int(T * 100))
 
             for j, K in enumerate(strikes):
-                price, _ = self.price_european_option_mc(S0, K, T, r, "call", n_paths, n_steps)
+                price, _ = self.price_european_option_mc(
+                    S0, K, T, r, "call", n_paths, n_steps
+                )
                 iv = self._implied_vol_bisection(S0, K, T, r, price)
                 ivs[i, j] = iv
 
@@ -3067,7 +3160,9 @@ class HestonStochasticVolatility:
 
         # Estimate volatility using rolling window
         window = min(20, n // 5)
-        rolling_var = np.array([np.var(returns[max(0, i - window) : i + 1]) for i in range(n)])
+        rolling_var = np.array(
+            [np.var(returns[max(0, i - window) : i + 1]) for i in range(n)]
+        )
 
         # Mean reversion parameters from variance series
         mean_var = np.mean(rolling_var)
@@ -3114,7 +3209,9 @@ class HestonStochasticVolatility:
             rho=rho,
         )
 
-    def get_model_stats(self, T: float = 1.0, n_samples: int = 50000) -> dict[str, float]:
+    def get_model_stats(
+        self, T: float = 1.0, n_samples: int = 50000
+    ) -> Dict[str, float]:
         """Get distribution statistics from the model."""
         returns, vol = self.generate_returns(n_samples, 1, dt=T)
         returns = returns.flatten()
@@ -3142,7 +3239,7 @@ class EVTParams:
     threshold_quantile: float = 0.95  # Threshold as quantile (e.g., 95th percentile)
     xi: float = 0.1  # Shape parameter (>0 = heavy tail, =0 = exponential, <0 = bounded)
     beta: float = 0.02  # Scale parameter
-    threshold: float | None = None  # Absolute threshold (computed from data if None)
+    threshold: Optional[float] = None  # Absolute threshold (computed from data if None)
 
 
 class ExtremeValueTheory:
@@ -3178,9 +3275,9 @@ class ExtremeValueTheory:
 
     def __init__(
         self,
-        historical_returns: NDArray[np.float64] | None = None,
-        params: EVTParams | None = None,
-        seed: int | None = None,
+        historical_returns: Optional[NDArray[np.float64]] = None,
+        params: Optional[EVTParams] = None,
+        seed: Optional[int] = None,
     ):
         """
         Initialize EVT/GPD model.
@@ -3196,8 +3293,8 @@ class ExtremeValueTheory:
         self.fitted = False
 
         # Separate parameters for left (losses) and right (gains) tails
-        self.left_params: EVTParams | None = None
-        self.right_params: EVTParams | None = None
+        self.left_params: Optional[EVTParams] = None
+        self.right_params: Optional[EVTParams] = None
 
         if historical_returns is not None:
             self.fit(historical_returns)
@@ -3206,7 +3303,7 @@ class ExtremeValueTheory:
         self,
         returns: NDArray[np.float64],
         fit_both_tails: bool = True,
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         """
         Fit GPD to historical returns using Peaks Over Threshold (POT) method.
 
@@ -3447,7 +3544,9 @@ class ExtremeValueTheory:
             left_mask = u < p_left
             n_left = np.sum(left_mask)
             if n_left > 0 and self.left_params:
-                returns[left_mask, t] = -self.generate_extreme_losses(n_left, conditional=True)
+                returns[left_mask, t] = -self.generate_extreme_losses(
+                    n_left, conditional=True
+                )
 
             # Right tail (extreme gains)
             right_mask = (u >= p_left) & (u < p_left + p_right)
@@ -3469,9 +3568,9 @@ class ExtremeValueTheory:
 
     def compute_var_es(
         self,
-        confidence_levels: list[float] = [0.95, 0.99, 0.999],
+        confidence_levels: List[float] = [0.95, 0.99, 0.999],
         horizon: int = 1,
-    ) -> dict[str, dict[str, float]]:
+    ) -> Dict[str, Dict[str, float]]:
         """
         Compute Value-at-Risk and Expected Shortfall using EVT.
 
@@ -3489,7 +3588,11 @@ class ExtremeValueTheory:
             raise ValueError("Must fit left tail first")
 
         params = self.left_params
-        n_total = len(self.historical_returns) if self.historical_returns is not None else 1000
+        n_total = (
+            len(self.historical_returns)
+            if self.historical_returns is not None
+            else 1000
+        )
 
         # Probability of exceeding threshold
         p_exceed = 1 - self.params.threshold_quantile
@@ -3519,9 +3622,9 @@ class ExtremeValueTheory:
                 if abs(params.xi) < 1e-10:
                     es = var + params.beta
                 else:
-                    es = var / (1 - params.xi) + (params.beta - params.xi * params.threshold) / (
-                        1 - params.xi
-                    )
+                    es = var / (1 - params.xi) + (
+                        params.beta - params.xi * params.threshold
+                    ) / (1 - params.xi)
             else:
                 # Infinite ES for xi >= 1, use MC approximation
                 extreme_losses = self.generate_extreme_losses(10000, conditional=True)
@@ -3617,8 +3720,8 @@ class ExtremeValueTheory:
 
     def stress_test_scenarios(
         self,
-        return_periods: list[float] = [10, 25, 50, 100, 500],
-    ) -> dict[str, float]:
+        return_periods: List[float] = [10, 25, 50, 100, 500],
+    ) -> Dict[str, float]:
         """
         Generate stress test scenarios based on return periods.
 
@@ -3631,7 +3734,7 @@ class ExtremeValueTheory:
         """
         return {f"{int(rp)}-year": -self.return_level(rp) for rp in return_periods}
 
-    def tail_index_diagnostics(self) -> dict[str, Any]:
+    def tail_index_diagnostics(self) -> Dict[str, Any]:
         """Get diagnostic information about the tail fit."""
         if self.left_params is None:
             raise ValueError("Must fit model first")
@@ -3651,7 +3754,11 @@ class ExtremeValueTheory:
             tail_type = "Bounded/thin tail"
 
         # Mean excess plot slope
-        losses = -self.historical_returns if self.historical_returns is not None else np.array([])
+        losses = (
+            -self.historical_returns
+            if self.historical_returns is not None
+            else np.array([])
+        )
         thresholds = np.percentile(losses, np.linspace(80, 99, 20))
         mean_excesses = [np.mean(losses[losses > t] - t) for t in thresholds]
 
@@ -3667,7 +3774,7 @@ class ExtremeValueTheory:
             else 0,
         }
 
-    def get_diagnostics(self) -> dict[str, Any]:
+    def get_diagnostics(self) -> Dict[str, Any]:
         """Get comprehensive diagnostics for the EVT model."""
         if not self.fitted:
             return {"fitted": False}
@@ -3685,7 +3792,9 @@ class ExtremeValueTheory:
             }
             if self.right_params
             else None,
-            "stress_scenarios": self.stress_test_scenarios() if self.left_params else None,
+            "stress_scenarios": self.stress_test_scenarios()
+            if self.left_params
+            else None,
         }
 
 
@@ -3720,8 +3829,8 @@ class VineCopulaParams:
 
     n_assets: int = 4
     vine_type: str = "r-vine"  # "r-vine", "c-vine", or "d-vine"
-    pair_copulas: list[list[BivariateCopulaParams]] | None = None
-    structure_matrix: NDArray[np.int64] | None = None
+    pair_copulas: Optional[List[List[BivariateCopulaParams]]] = None
+    structure_matrix: Optional[NDArray[np.int64]] = None
 
 
 class VineCopula:
@@ -3760,8 +3869,8 @@ class VineCopula:
 
     def __init__(
         self,
-        params: VineCopulaParams | None = None,
-        seed: int | None = None,
+        params: Optional[VineCopulaParams] = None,
+        seed: Optional[int] = None,
     ):
         """
         Initialize Vine Copula model.
@@ -3894,7 +4003,9 @@ class VineCopula:
 
             for tree in range(min(j, n - 1)):
                 # Get pair copula for this edge
-                if tree < len(self.pair_copulas) and tree < len(self.pair_copulas[tree]):
+                if tree < len(self.pair_copulas) and tree < len(
+                    self.pair_copulas[tree]
+                ):
                     copula_params = self.pair_copulas[tree][
                         min(j - 1 - tree, len(self.pair_copulas[tree]) - 1)
                     ]
@@ -3962,7 +4073,9 @@ class VineCopula:
             if theta <= 0:
                 return u1
 
-            return (u2 ** (-theta - 1)) * (u1 ** (-theta) + u2 ** (-theta) - 1) ** (-1 - 1 / theta)
+            return (u2 ** (-theta - 1)) * (u1 ** (-theta) + u2 ** (-theta) - 1) ** (
+                -1 - 1 / theta
+            )
 
         elif family == BivariateCopulaFamily.GUMBEL:
             # Gumbel copula h-function
@@ -4101,8 +4214,8 @@ class VineCopula:
     def fit(
         self,
         data: NDArray[np.float64],
-        families: list[BivariateCopulaFamily] | None = None,
-    ) -> dict[str, Any]:
+        families: Optional[List[BivariateCopulaFamily]] = None,
+    ) -> Dict[str, Any]:
         """
         Fit vine copula to data.
 
@@ -4168,7 +4281,7 @@ class VineCopula:
         ranks = stats.rankdata(x, method="ordinal")
         return ranks / (n + 1)  # Avoid 0 and 1
 
-    def _get_edge_indices(self, tree: int, edge: int) -> tuple[int, int]:
+    def _get_edge_indices(self, tree: int, edge: int) -> Tuple[int, int]:
         """Get variable indices for an edge in the vine."""
         # For D-vine: tree 0 connects consecutive variables
         # tree 1 connects variables with gap of 2 (conditioned on 1)
@@ -4179,7 +4292,7 @@ class VineCopula:
         self,
         u1: NDArray[np.float64],
         u2: NDArray[np.float64],
-        families: list[BivariateCopulaFamily] | None = None,
+        families: Optional[List[BivariateCopulaFamily]] = None,
     ) -> BivariateCopulaParams:
         """
         Fit bivariate copula using AIC selection.
@@ -4223,7 +4336,7 @@ class VineCopula:
         u1: NDArray[np.float64],
         u2: NDArray[np.float64],
         family: BivariateCopulaFamily,
-    ) -> tuple[BivariateCopulaParams, float]:
+    ) -> Tuple[BivariateCopulaParams, float]:
         """Fit a single bivariate copula family."""
         u1 = np.clip(u1, 1e-6, 1 - 1e-6)
         u2 = np.clip(u2, 1e-6, 1 - 1e-6)
@@ -4283,7 +4396,9 @@ class VineCopula:
 
         else:
             # Independence
-            return BivariateCopulaParams(family=BivariateCopulaFamily.INDEPENDENCE, theta=0), 0
+            return BivariateCopulaParams(
+                family=BivariateCopulaFamily.INDEPENDENCE, theta=0
+            ), 0
 
     def _gaussian_copula_ll(
         self,
@@ -4315,9 +4430,9 @@ class VineCopula:
         Q = (t1**2 + t2**2 - 2 * rho * t1 * t2) / (1 - rho**2)
 
         ll = (
-            np.log(stats.gamma((df + 2) / 2))
-            + np.log(stats.gamma(df / 2))
-            - 2 * np.log(stats.gamma((df + 1) / 2))
+            scipy.special.gammaln((df + 2) / 2)
+            + scipy.special.gammaln(df / 2)
+            - 2 * scipy.special.gammaln((df + 1) / 2)
             - 0.5 * np.log(1 - rho**2)
             + ((df + 1) / 2) * (np.log(1 + t1**2 / df) + np.log(1 + t2**2 / df))
             - ((df + 2) / 2) * np.log(1 + Q / df)
@@ -4377,8 +4492,8 @@ class VineCopula:
     def generate_correlated_returns(
         self,
         n_samples: int,
-        marginal_means: list[float],
-        marginal_stds: list[float],
+        marginal_means: List[float],
+        marginal_stds: List[float],
     ) -> NDArray[np.float64]:
         """
         Generate correlated returns using the vine copula.
@@ -4406,8 +4521,8 @@ class VineCopula:
         self,
         n_simulations: int,
         n_steps: int,
-        marginal_means: list[float],
-        marginal_stds: list[float],
+        marginal_means: List[float],
+        marginal_stds: List[float],
     ) -> NDArray[np.float64]:
         """
         Generate return paths with vine copula dependence.
@@ -4432,12 +4547,12 @@ class VineCopula:
 
     def compute_portfolio_risk(
         self,
-        weights: list[float],
-        marginal_means: list[float],
-        marginal_stds: list[float],
+        weights: List[float],
+        marginal_means: List[float],
+        marginal_stds: List[float],
         n_samples: int = 100000,
-        confidence_levels: list[float] = [0.95, 0.99],
-    ) -> dict[str, Any]:
+        confidence_levels: List[float] = [0.95, 0.99],
+    ) -> Dict[str, Any]:
         """
         Compute portfolio risk measures using vine copula.
 
@@ -4457,7 +4572,9 @@ class VineCopula:
         weights = weights / weights.sum()  # Normalize
 
         # Generate samples
-        returns = self.generate_correlated_returns(n_samples, marginal_means, marginal_stds)
+        returns = self.generate_correlated_returns(
+            n_samples, marginal_means, marginal_stds
+        )
 
         # Portfolio returns
         portfolio_returns = returns @ weights
@@ -4498,7 +4615,7 @@ class VineCopula:
 
         return results
 
-    def get_dependence_summary(self) -> dict[str, Any]:
+    def get_dependence_summary(self) -> Dict[str, Any]:
         """Get summary of dependence structure."""
         summary = {
             "n_assets": self.n,
@@ -4524,8 +4641,8 @@ class VineCopula:
         self,
         n_samples: int,
         stress_factor: float = 2.0,
-        marginal_means: list[float] = None,
-        marginal_stds: list[float] = None,
+        marginal_means: List[float] = None,
+        marginal_stds: List[float] = None,
     ) -> NDArray[np.float64]:
         """
         Simulate stress scenarios with amplified tail dependence.
@@ -4580,7 +4697,9 @@ class VineCopula:
             marginal_stds = [0.30] * self.n  # Higher volatility
 
         # Generate samples
-        returns = self.generate_correlated_returns(n_samples, marginal_means, marginal_stds)
+        returns = self.generate_correlated_returns(
+            n_samples, marginal_means, marginal_stds
+        )
 
         # Restore original copulas
         self.pair_copulas = original_copulas

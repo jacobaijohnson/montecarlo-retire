@@ -9,12 +9,11 @@ Implements sophisticated sampling methods and distribution options including:
 - Sensitivity analysis and importance rankings
 """
 
-import json
-from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from typing import Optional, Callable
+import json
 from pathlib import Path
-
 import numpy as np
 from numpy.typing import NDArray
 from scipy import stats
@@ -88,7 +87,7 @@ class AdvancedMonteCarloEngine:
         self,
         mean: float = 0.07,
         std_dev: float = 0.15,
-        seed: int | None = None,
+        seed: Optional[int] = None,
         sampling_method: SamplingMethod = SamplingMethod.LATIN_HYPERCUBE,
         distribution_type: DistributionType = DistributionType.LOG_NORMAL,
         # Student-t with df=5 produces heavier tails than normal distribution,
@@ -223,7 +222,9 @@ class AdvancedMonteCarloEngine:
     def _load_historical_returns(fallback: NDArray[np.float64]) -> NDArray[np.float64]:
         """Load S&P 500 annual returns from JSON, falling back to hardcoded data."""
         data_path = (
-            Path(__file__).parent.parent.parent.parent / "data" / "sp500_annual_returns.json"
+            Path(__file__).parent.parent.parent.parent
+            / "data"
+            / "sp500_annual_returns.json"
         )
         if data_path.exists():
             with open(data_path) as f:
@@ -248,9 +249,13 @@ class AdvancedMonteCarloEngine:
         if self.sampling_method == SamplingMethod.SIMPLE_MONTE_CARLO:
             samples = self._generate_simple_samples(n_simulations, n_years)
         elif self.sampling_method == SamplingMethod.LATIN_HYPERCUBE:
-            samples = self._generate_lhs_samples(n_simulations, n_years, use_median=False)
+            samples = self._generate_lhs_samples(
+                n_simulations, n_years, use_median=False
+            )
         elif self.sampling_method == SamplingMethod.MEDIAN_LATIN_HYPERCUBE:
-            samples = self._generate_lhs_samples(n_simulations, n_years, use_median=True)
+            samples = self._generate_lhs_samples(
+                n_simulations, n_years, use_median=True
+            )
         elif self.sampling_method == SamplingMethod.SOBOL:
             samples = self._generate_sobol_samples(n_simulations, n_years)
         else:
@@ -258,7 +263,9 @@ class AdvancedMonteCarloEngine:
 
         return self._transform_to_returns(samples)
 
-    def _generate_simple_samples(self, n_simulations: int, n_years: int) -> NDArray[np.float64]:
+    def _generate_simple_samples(
+        self, n_simulations: int, n_years: int
+    ) -> NDArray[np.float64]:
         """Generate simple random samples (standard Monte Carlo)."""
         return self.rng.random((n_simulations, n_years))
 
@@ -366,10 +373,10 @@ class AdvancedMonteCarloEngine:
         uniform_samples: NDArray[np.float64],
     ) -> NDArray[np.float64]:
         """Transform to log-normal distribution."""
-        # Convert arithmetic mean/std to log-normal parameters
-        variance = self.std_dev**2
-        mu = np.log(1 + self.mean) - variance / 2
-        sigma = np.sqrt(np.log(1 + variance / (1 + self.mean) ** 2))
+        # Convert arithmetic mean/std to log-normal parameters (exact moment matching)
+        from retire.engine._lognormal import compute_lognormal_params
+
+        mu, sigma = compute_lognormal_params(self.mean, self.std_dev)
 
         # Transform uniform to log-normal
         z_scores = stats.norm.ppf(uniform_samples)
@@ -460,7 +467,9 @@ class AdvancedMonteCarloEngine:
         stationary_dist = stationary_dist / stationary_dist.sum()
 
         # Initial regime for each simulation
-        current_regime = self.rng.choice(n_regimes, size=n_simulations, p=stationary_dist)
+        current_regime = self.rng.choice(
+            n_regimes, size=n_simulations, p=stationary_dist
+        )
 
         for year in range(n_years):
             # Generate returns based on current regime
@@ -507,7 +516,9 @@ class AdvancedMonteCarloEngine:
         returns = np.zeros((n_simulations, n_years))
 
         if not allow_overlap and n_years > n_historical:
-            raise ValueError(f"Not enough historical data for {n_years} years without overlap")
+            raise ValueError(
+                f"Not enough historical data for {n_years} years without overlap"
+            )
 
         for sim in range(n_simulations):
             if allow_overlap:
@@ -653,7 +664,9 @@ class SensitivityAnalyzer:
                     range_impact=high_result - low_result
                     if not (np.isnan(low_result) or np.isnan(high_result))
                     else 0,
-                    importance_score=abs(correlation) if not np.isnan(correlation) else 0,
+                    importance_score=abs(correlation)
+                    if not np.isnan(correlation)
+                    else 0,
                 )
             )
 
