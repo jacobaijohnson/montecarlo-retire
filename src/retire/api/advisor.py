@@ -923,10 +923,6 @@ async def analyze_scenario(
     user: User = Depends(require_auth()),
     advisor: OllamaAdvisor = Depends(get_advisor),
 ):
-    _check_circuit()
-    repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
-):
     """
     Run AI analysis on a retirement scenario.
 
@@ -935,6 +931,7 @@ async def analyze_scenario(
     - quick: Brief assessment with key points
     - suggestions: Actionable recommendations for improvement
     """
+    _check_circuit()
     # Verify Ollama is available
     if not await advisor.is_available():
         raise HTTPException(
@@ -942,9 +939,8 @@ async def analyze_scenario(
             detail="AI advisor is not available. Please ensure Ollama is running.",
         )
 
-    # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -968,17 +964,13 @@ async def ask_question(
     user: User = Depends(require_auth()),
     advisor: OllamaAdvisor = Depends(get_advisor),
 ):
-    _check_circuit()
-    repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
-    user: Optional[User] = Depends(require_auth(required=False)),
-):
     """
     Ask a custom question about a retirement scenario.
 
     The AI will answer based on the scenario data and general
     retirement planning knowledge.
     """
+    _check_circuit()
     # Verify Ollama is available
     if not await advisor.is_available():
         raise HTTPException(
@@ -986,9 +978,8 @@ async def ask_question(
             detail="AI advisor is not available. Please ensure Ollama is running.",
         )
 
-    # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -1011,14 +1002,13 @@ async def explain_scenario(
     advisor: OllamaAdvisor = Depends(get_advisor),
     user: User = Depends(require_auth()),
 ):
-    _check_circuit()
-    repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
+    """
     Get a beginner-friendly explanation of a retirement scenario.
 
     Returns a simple explanation suitable for someone new to
     retirement planning, avoiding jargon and using everyday language.
     """
+    _check_circuit()
     # Verify Ollama is available
     if not await advisor.is_available():
         raise HTTPException(
@@ -1026,9 +1016,8 @@ async def explain_scenario(
             detail="AI advisor is not available. Please ensure Ollama is running.",
         )
 
-    # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
