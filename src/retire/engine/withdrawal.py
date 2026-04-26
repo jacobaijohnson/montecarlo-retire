@@ -17,25 +17,30 @@ Institutional Enhancements:
 import logging
 from abc import ABC, abstractmethod
 from enum import Enum
-from typing import TypedDict
+from typing import TypedDict, Optional
 
 import numpy as np
 from numpy.typing import NDArray
 
-# utils.constants and utils.constants_bridge don't exist; inline the fallback.
-DEFAULT_INFLATION_RATE = 0.03
+try:
+    from retire.utils.constants_bridge import DEFAULT_INFLATION_RATE
+except ImportError:
+    try:
+        from utils.constants import DEFAULT_INFLATION_RATE
+    except ImportError:
+        DEFAULT_INFLATION_RATE = 0.03
 
 
 # CAPE-based withdrawal rate adjustment (Kitces research)
 # Correlation between starting CAPE and 30-year SWR is 0.77
 CAPE_WITHDRAWAL_ADJUSTMENTS = {
     # (min_cape, max_cape): base_adjustment
-    (0, 10): 0.015,  # Very cheap: +1.5% (can withdraw up to 5.5%)
-    (10, 15): 0.010,  # Cheap: +1.0%
-    (15, 20): 0.005,  # Average: +0.5%
-    (20, 25): 0.0,  # Elevated: no adjustment
-    (25, 30): -0.005,  # Expensive: -0.5%
-    (30, 50): -0.010,  # Very expensive: -1.0% (withdraw 3.0%)
+    (0, 10): 0.015,      # Very cheap: +1.5% (can withdraw up to 5.5%)
+    (10, 15): 0.010,     # Cheap: +1.0%
+    (15, 20): 0.005,     # Average: +0.5%
+    (20, 25): 0.0,       # Elevated: no adjustment
+    (25, 30): -0.005,    # Expensive: -0.5%
+    (30, 50): -0.010,    # Very expensive: -1.0% (withdraw 3.0%)
 }
 
 
@@ -62,13 +67,11 @@ def get_cape_adjusted_withdrawal_rate(
         if min_cape <= current_cape < max_cape:
             adjustment = adj
             if adj > 0:
-                explanation = f"CAPE of {current_cape:.1f} is below average. Safe to withdraw {adj * 100:+.1f}% more."
+                explanation = f"CAPE of {current_cape:.1f} is below average. Safe to withdraw {adj*100:+.1f}% more."
             elif adj < 0:
-                explanation = f"CAPE of {current_cape:.1f} is elevated. Reduce withdrawal by {abs(adj) * 100:.1f}%."
+                explanation = f"CAPE of {current_cape:.1f} is elevated. Reduce withdrawal by {abs(adj)*100:.1f}%."
             else:
-                explanation = (
-                    f"CAPE of {current_cape:.1f} is near historical average. Base rate appropriate."
-                )
+                explanation = f"CAPE of {current_cape:.1f} is near historical average. Base rate appropriate."
             break
 
     adjusted_rate = base_rate + adjustment
@@ -77,40 +80,39 @@ def get_cape_adjusted_withdrawal_rate(
 
     return adjusted_rate, explanation
 
-
 # IRMAA thresholds by year (CMS published).
 # These ARE inflation-indexed annually by CMS, unlike NIIT thresholds.
 IRMAA_THRESHOLDS_BY_YEAR = {
     2024: {
         "single": [
-            (103_000, (244.60 - 174.70) * 12),  # Tier 1: MAGI > $103k
-            (129_000, (349.40 - 174.70) * 12),  # Tier 2: MAGI > $129k
-            (161_000, (454.20 - 174.70) * 12),  # Tier 3: MAGI > $161k
-            (193_000, (559.00 - 174.70) * 12),  # Tier 4: MAGI > $193k
-            (500_000, (594.00 - 174.70) * 12),  # Tier 5: MAGI > $500k
+            (103_000, (244.60 - 174.70) * 12),   # Tier 1: MAGI > $103k
+            (129_000, (349.40 - 174.70) * 12),   # Tier 2: MAGI > $129k
+            (161_000, (454.20 - 174.70) * 12),   # Tier 3: MAGI > $161k
+            (193_000, (559.00 - 174.70) * 12),   # Tier 4: MAGI > $193k
+            (500_000, (594.00 - 174.70) * 12),   # Tier 5: MAGI > $500k
         ],
         "mfj": [
-            (206_000, (244.60 - 174.70) * 12),  # Tier 1: MAGI > $206k
-            (258_000, (349.40 - 174.70) * 12),  # Tier 2: MAGI > $258k
-            (322_000, (454.20 - 174.70) * 12),  # Tier 3: MAGI > $322k
-            (386_000, (559.00 - 174.70) * 12),  # Tier 4: MAGI > $386k
-            (750_000, (594.00 - 174.70) * 12),  # Tier 5: MAGI > $750k
+            (206_000, (244.60 - 174.70) * 12),   # Tier 1: MAGI > $206k
+            (258_000, (349.40 - 174.70) * 12),   # Tier 2: MAGI > $258k
+            (322_000, (454.20 - 174.70) * 12),   # Tier 3: MAGI > $322k
+            (386_000, (559.00 - 174.70) * 12),   # Tier 4: MAGI > $386k
+            (750_000, (594.00 - 174.70) * 12),   # Tier 5: MAGI > $750k
         ],
     },
     2025: {
         "single": [
-            (106_000, (244.60 - 174.70) * 12),  # Tier 1: MAGI > $106k
-            (133_500, (349.40 - 174.70) * 12),  # Tier 2: MAGI > $133.5k
-            (167_000, (454.20 - 174.70) * 12),  # Tier 3: MAGI > $167k
-            (200_000, (559.00 - 174.70) * 12),  # Tier 4: MAGI > $200k
-            (500_000, (594.00 - 174.70) * 12),  # Tier 5: MAGI > $500k
+            (106_000, (244.60 - 174.70) * 12),   # Tier 1: MAGI > $106k
+            (133_500, (349.40 - 174.70) * 12),   # Tier 2: MAGI > $133.5k
+            (167_000, (454.20 - 174.70) * 12),   # Tier 3: MAGI > $167k
+            (200_000, (559.00 - 174.70) * 12),   # Tier 4: MAGI > $200k
+            (500_000, (594.00 - 174.70) * 12),   # Tier 5: MAGI > $500k
         ],
         "mfj": [
-            (212_000, (244.60 - 174.70) * 12),  # Tier 1: MAGI > $212k
-            (267_000, (349.40 - 174.70) * 12),  # Tier 2: MAGI > $267k
-            (334_000, (454.20 - 174.70) * 12),  # Tier 3: MAGI > $334k
-            (400_000, (559.00 - 174.70) * 12),  # Tier 4: MAGI > $400k
-            (750_000, (594.00 - 174.70) * 12),  # Tier 5: MAGI > $750k
+            (212_000, (244.60 - 174.70) * 12),   # Tier 1: MAGI > $212k
+            (267_000, (349.40 - 174.70) * 12),   # Tier 2: MAGI > $267k
+            (334_000, (454.20 - 174.70) * 12),   # Tier 3: MAGI > $334k
+            (400_000, (559.00 - 174.70) * 12),   # Tier 4: MAGI > $400k
+            (750_000, (594.00 - 174.70) * 12),   # Tier 5: MAGI > $750k
         ],
     },
 }
@@ -124,6 +126,10 @@ def get_irmaa_thresholds(is_married: bool = False, year: int = 2024) -> list[tup
     return IRMAA_THRESHOLDS_BY_YEAR[year][key]
 
 
+# Keep backward compatibility
+IRMAA_THRESHOLDS_SINGLE = IRMAA_THRESHOLDS_BY_YEAR[2024]["single"]
+IRMAA_THRESHOLDS_MFJ = IRMAA_THRESHOLDS_BY_YEAR[2024]["mfj"]
+
 # Medicare starts at age 65
 MEDICARE_AGE = 65
 
@@ -134,54 +140,12 @@ IRMAA_LOOKBACK_YEARS = 2
 # Table shows distribution period (divisor) by age
 # Used for account owners whose spouse is not more than 10 years younger
 RMD_UNIFORM_LIFETIME_TABLE = {
-    72: 27.4,
-    73: 26.5,
-    74: 25.5,
-    75: 24.6,
-    76: 23.7,
-    77: 22.9,
-    78: 22.0,
-    79: 21.1,
-    80: 20.2,
-    81: 19.4,
-    82: 18.5,
-    83: 17.7,
-    84: 16.8,
-    85: 16.0,
-    86: 15.2,
-    87: 14.4,
-    88: 13.7,
-    89: 12.9,
-    90: 12.2,
-    91: 11.5,
-    92: 10.8,
-    93: 10.1,
-    94: 9.5,
-    95: 8.9,
-    96: 8.4,
-    97: 7.8,
-    98: 7.3,
-    99: 6.8,
-    100: 6.4,
-    101: 6.0,
-    102: 5.6,
-    103: 5.2,
-    104: 4.9,
-    105: 4.6,
-    106: 4.3,
-    107: 4.1,
-    108: 3.9,
-    109: 3.7,
-    110: 3.5,
-    111: 3.4,
-    112: 3.3,
-    113: 3.1,
-    114: 3.0,
-    115: 2.9,
-    116: 2.8,
-    117: 2.7,
-    118: 2.5,
-    119: 2.3,
+    72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9, 78: 22.0, 79: 21.1,
+    80: 20.2, 81: 19.4, 82: 18.5, 83: 17.7, 84: 16.8, 85: 16.0, 86: 15.2, 87: 14.4,
+    88: 13.7, 89: 12.9, 90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9,
+    96: 8.4, 97: 7.8, 98: 7.3, 99: 6.8, 100: 6.4, 101: 6.0, 102: 5.6, 103: 5.2,
+    104: 4.9, 105: 4.6, 106: 4.3, 107: 4.1, 108: 3.9, 109: 3.7, 110: 3.5, 111: 3.4,
+    112: 3.3, 113: 3.1, 114: 3.0, 115: 2.9, 116: 2.8, 117: 2.7, 118: 2.5, 119: 2.3,
     120: 2.0,
 }
 
@@ -236,7 +200,7 @@ def get_rmd_divisor(age: int) -> float:
 def calculate_rmd(
     pretax_balance: float,
     age: int,
-    birth_year: int | None = None,
+    birth_year: Optional[int] = None,
 ) -> tuple[float, str]:
     """
     Calculate Required Minimum Distribution (RMD) for a given year.
@@ -331,8 +295,8 @@ def get_irmaa_threshold(is_married: bool = False) -> float:
         Income threshold above which IRMAA surcharges apply
     """
     if is_married:
-        return IRMAA_THRESHOLDS_BY_YEAR[2024]["mfj"][0][0]  # $206,000
-    return IRMAA_THRESHOLDS_BY_YEAR[2024]["single"][0][0]  # $103,000
+        return IRMAA_THRESHOLDS_MFJ[0][0]  # $206,000
+    return IRMAA_THRESHOLDS_SINGLE[0][0]  # $103,000
 
 
 def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
@@ -349,7 +313,7 @@ def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
     Returns:
         Annual IRMAA surcharge amount (Part B only)
     """
-    thresholds = IRMAA_THRESHOLDS_BY_YEAR[2024]["mfj"] if is_married else IRMAA_THRESHOLDS_BY_YEAR[2024]["single"]
+    thresholds = IRMAA_THRESHOLDS_MFJ if is_married else IRMAA_THRESHOLDS_SINGLE
 
     surcharge = 0.0
     for threshold, annual_surcharge in thresholds:
@@ -430,7 +394,6 @@ def get_irmaa_impact_analysis(
 # TypedDict for withdrawal optimization results
 class WithdrawalResult(TypedDict):
     """Result of optimal withdrawal calculation."""
-
     pretax: float
     roth: float
     taxable: float
@@ -439,7 +402,6 @@ class WithdrawalResult(TypedDict):
 
 class WithdrawalStrategyType(str, Enum):
     """Types of withdrawal strategies."""
-
     FIXED_PERCENTAGE = "fixed_percentage"
     FIXED_DOLLAR = "fixed_dollar"
     DYNAMIC_PERCENTAGE = "dynamic_percentage"
@@ -593,9 +555,7 @@ class DynamicPercentageStrategy(WithdrawalStrategy):
         self.ceiling_rate = ceiling_rate
         self.adjustment_threshold = adjustment_threshold
         self.adjustment_amount = adjustment_amount
-        self.inflation_rate = (
-            inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
-        )
+        self.inflation_rate = inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
 
     def calculate_withdrawal(
         self,
@@ -650,18 +610,14 @@ class DynamicPercentageStrategy(WithdrawalStrategy):
         withdrawal = prior_withdrawal * (1 + self.inflation_rate)
 
         # Apply ceiling rule: reduce if rate > ceiling
-        withdrawal = np.where(
-            current_rate > self.ceiling_rate,
-            prior_withdrawal * (1 - self.adjustment_amount),
-            withdrawal,
-        )
+        withdrawal = np.where(current_rate > self.ceiling_rate,
+                              prior_withdrawal * (1 - self.adjustment_amount),
+                              withdrawal)
 
         # Apply floor rule: increase if rate < floor
-        withdrawal = np.where(
-            current_rate < self.floor_rate,
-            prior_withdrawal * (1 + self.adjustment_amount),
-            withdrawal,
-        )
+        withdrawal = np.where(current_rate < self.floor_rate,
+                              prior_withdrawal * (1 + self.adjustment_amount),
+                              withdrawal)
 
         # Cap at ceiling_rate * portfolio
         max_withdrawal = portfolio_balance * self.ceiling_rate
@@ -698,9 +654,7 @@ class GuardrailsStrategy(WithdrawalStrategy):
         self.upper_guardrail = upper_guardrail
         self.lower_guardrail = lower_guardrail
         self.adjustment_to_rate = adjustment_to_rate
-        self.inflation_rate = (
-            inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
-        )
+        self.inflation_rate = inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
 
     def calculate_withdrawal(
         self,
@@ -754,18 +708,14 @@ class GuardrailsStrategy(WithdrawalStrategy):
         withdrawal = prior_withdrawal * (1 + self.inflation_rate)
 
         # Lower guardrail breach: portfolio grew, increase spending
-        withdrawal = np.where(
-            implied_rate <= self.lower_guardrail,
-            portfolio_balance * self.adjustment_to_rate,
-            withdrawal,
-        )
+        withdrawal = np.where(implied_rate <= self.lower_guardrail,
+                              portfolio_balance * self.adjustment_to_rate,
+                              withdrawal)
 
         # Upper guardrail breach: portfolio declined, decrease spending
-        withdrawal = np.where(
-            implied_rate >= self.upper_guardrail,
-            portfolio_balance * self.adjustment_to_rate,
-            withdrawal,
-        )
+        withdrawal = np.where(implied_rate >= self.upper_guardrail,
+                              portfolio_balance * self.adjustment_to_rate,
+                              withdrawal)
 
         # Zero balance case
         withdrawal = np.where(portfolio_balance <= 0, 0.0, withdrawal)
@@ -939,8 +889,11 @@ class WithdrawalOptimizer:
             return result
 
         # 3. Additional pre-tax (fill low brackets)
-        # Include SS income + RMD in bracket space calculation
-        total_ordinary = result["pretax"] + ss_income
+        # Include only the taxable portion of SS (max 85%) in bracket-space
+        # calculation; adding 100% of SS overstates ordinary income and
+        # incorrectly shrinks the available bracket room.
+        ss_taxable = tax_engine.calculate_ss_taxation(ss_income, result["pretax"], year_offset)
+        total_ordinary = result["pretax"] + ss_taxable
         bracket_space = tax_engine.get_bracket_space(
             total_ordinary,
             year_offset,

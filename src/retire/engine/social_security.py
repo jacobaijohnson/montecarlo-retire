@@ -10,10 +10,10 @@ This module calculates Social Security retirement benefits including:
 
 import logging
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Optional
 
-import numpy as np
-from numpy.typing import NDArray
+from pydantic import BaseModel
 
 # utils.constants doesn't exist; inline the fallback constants.
 DEFAULT_COLA_RATE = 0.02
@@ -35,14 +35,182 @@ logger = logging.getLogger(__name__)
 
 
 # Historical AWI values (source: SSA.gov/oact/cola/AWI.html)
+# Extended with full SSA published history from 1951 onwards.
 AWI_HISTORY = {
-    2020: 55628.60,
-    2021: 60575.07,
-    2022: 63795.13,
+    1951: 2799.16, 1952: 2973.32, 1953: 3139.44, 1954: 3155.64,
+    1955: 3301.44, 1956: 3532.36, 1957: 3641.72, 1958: 3673.80,
+    1959: 3855.80, 1960: 4007.12, 1961: 4086.76, 1962: 4291.40,
+    1963: 4396.64, 1964: 4576.32, 1965: 4658.72, 1966: 4938.36,
+    1967: 5213.44, 1968: 5571.76, 1969: 5893.76, 1970: 6186.24,
+    1971: 6497.08, 1972: 7133.80, 1973: 7580.16, 1974: 8030.76,
+    1975: 8630.92, 1976: 9226.48, 1977: 9779.44, 1978: 10556.03,
+    1979: 11479.46, 1980: 12513.46, 1981: 13773.10, 1982: 14531.34,
+    1983: 15239.24, 1984: 16135.07, 1985: 16822.51, 1986: 17321.82,
+    1987: 18426.51, 1988: 19334.04, 1989: 20099.55, 1990: 21027.98,
+    1991: 21811.60, 1992: 22935.42, 1993: 23132.67, 1994: 23753.53,
+    1995: 24705.66, 1996: 25913.90, 1997: 27426.00, 1998: 28861.44,
+    1999: 30469.84, 2000: 32154.82, 2001: 32921.92, 2002: 33252.09,
+    2003: 34064.95, 2004: 35648.55, 2005: 36952.94, 2006: 38651.41,
+    2007: 40405.48, 2008: 41334.97, 2009: 40711.61, 2010: 41673.83,
+    2011: 42979.61, 2012: 44321.67, 2013: 44888.16, 2014: 46481.52,
+    2015: 48098.63, 2016: 48642.15, 2017: 50321.89, 2018: 52145.80,
+    2019: 54099.99, 2020: 55628.60, 2021: 60575.07, 2022: 63795.13,
     2023: 66621.80,
-    # Future years: projected at ~3.5% annual growth
 }
 AWI_2023 = AWI_HISTORY[2023]  # Keep backward compatibility
+
+# Historical Social Security wage base (taxable maximum) by year.
+# Source: SSA.gov/oact/cola/cbb.html
+SS_WAGE_BASE_HISTORY: dict[int, float] = {
+    1937: 3000, 1938: 3000, 1939: 3000, 1940: 3000, 1941: 3000, 1942: 3000,
+    1943: 3000, 1944: 3000, 1945: 3000, 1946: 3000, 1947: 3000, 1948: 3000,
+    1949: 3000, 1950: 3000, 1951: 3600, 1952: 3600, 1953: 3600, 1954: 3600,
+    1955: 4200, 1956: 4200, 1957: 4200, 1958: 4200, 1959: 4800, 1960: 4800,
+    1961: 4800, 1962: 4800, 1963: 4800, 1964: 4800, 1965: 4800, 1966: 6600,
+    1967: 6600, 1968: 7800, 1969: 7800, 1970: 7800, 1971: 7800, 1972: 9000,
+    1973: 10800, 1974: 13200, 1975: 14100, 1976: 15300, 1977: 16500, 1978: 17700,
+    1979: 22900, 1980: 25900, 1981: 29700, 1982: 32400, 1983: 35700, 1984: 37800,
+    1985: 39600, 1986: 42000, 1987: 43800, 1988: 45000, 1989: 48000, 1990: 51300,
+    1991: 53400, 1992: 55500, 1993: 57600, 1994: 60600, 1995: 61200, 1996: 62700,
+    1997: 65400, 1998: 68400, 1999: 72600, 2000: 76200, 2001: 80400, 2002: 84900,
+    2003: 87000, 2004: 87900, 2005: 90000, 2006: 94200, 2007: 97500, 2008: 102000,
+    2009: 106800, 2010: 106800, 2011: 106800, 2012: 110100, 2013: 113700, 2014: 117000,
+    2015: 118500, 2016: 118500, 2017: 127200, 2018: 128400, 2019: 132900, 2020: 137700,
+    2021: 142800, 2022: 147000, 2023: 160200, 2024: 168600, 2025: 176100,
+}
+
+
+# WEP maximum monthly reduction by year (source: SSA WEP guarantee).
+# Equals roughly 50% of the first PIA bend point for that year.
+# Update this dict each October when SSA announces new bend points.
+WEP_MAX_REDUCTION_BY_YEAR: dict[int, Decimal] = {
+    2023: Decimal("557"),
+    2024: Decimal("574"),
+    2025: Decimal("587"),
+}
+
+
+class WEPParams(BaseModel):
+    """Parameters for the Windfall Elimination Provision."""
+
+    non_covered_pension_monthly: float
+    years_of_substantial_earnings: int = 30
+
+
+# WEP first-bend-point replacement factor by years of substantial earnings.
+# Linear: 0.40 at 20 YoS, +0.05 per additional year, 0.90 at 30+ YoS.
+_WEP_FACTOR_BY_YOS: dict[int, float] = {yos: 0.40 + (yos - 20) * 0.05 for yos in range(20, 30)}
+
+
+def apply_wep(
+    pia: float,
+    params: WEPParams,
+    aime: float = 0.0,
+    bend_1: float = 0.0,
+    year: int = 2025,
+) -> float:
+    """Apply Windfall Elimination Provision reduction to *pia*.
+
+    Args:
+        pia: Primary Insurance Amount before WEP.
+        params: WEPParams with pension amount and years of substantial earnings.
+        aime: AIME used to compute *pia* (provides precise reduction calculation).
+        bend_1: First PIA bend point for *year* (needed for precise reduction).
+        year: Benefit year, used to look up WEP maximum reduction.
+
+    Returns:
+        WEP-adjusted PIA (≥ 0).
+    """
+    yos = params.years_of_substantial_earnings
+    if yos >= 30:
+        return pia
+
+    # Clamp to the defined range
+    yos_clamped = max(20, min(29, yos))
+    wep_factor = _WEP_FACTOR_BY_YOS[yos_clamped]
+
+    # Uncapped WEP reduction = (0.90 - wep_factor) × AIME_below_first_bend
+    if aime > 0 and bend_1 > 0:
+        first_segment = min(aime, bend_1)
+        uncapped_reduction = (0.90 - wep_factor) * first_segment
+    else:
+        # Fallback: estimate from PIA (assumes all earnings below bend_1)
+        uncapped_reduction = (0.90 - wep_factor) / 0.90 * pia
+
+    # Cap 1: 50% of the non-covered pension monthly amount
+    half_pension = float(params.non_covered_pension_monthly) / 2.0
+
+    # Cap 2: statutory WEP maximum from WEP_MAX_REDUCTION_BY_YEAR
+    max_year_in_table = max(WEP_MAX_REDUCTION_BY_YEAR.keys())
+    wep_max_year = min(year, max_year_in_table)
+    wep_statutory_max = float(
+        WEP_MAX_REDUCTION_BY_YEAR.get(wep_max_year, WEP_MAX_REDUCTION_BY_YEAR[max_year_in_table])
+    )
+
+    capped_reduction = min(uncapped_reduction, half_pension, wep_statutory_max)
+    return max(0.0, pia - capped_reduction)
+
+
+class GPOParams(BaseModel):
+    """Parameters for the Government Pension Offset."""
+
+    government_pension_monthly: float
+
+
+def apply_gpo(
+    spousal_or_survivor_benefit: float,
+    params: GPOParams,
+) -> float:
+    """Apply Government Pension Offset to a spousal or survivor benefit.
+
+    Reduction = 2/3 of the government pension monthly amount.
+
+    Args:
+        spousal_or_survivor_benefit: Gross spousal/survivor benefit before GPO.
+        params: GPOParams with government_pension_monthly.
+
+    Returns:
+        GPO-adjusted benefit (≥ 0).
+    """
+    reduction = (2 / 3) * float(params.government_pension_monthly)
+    return max(0.0, spousal_or_survivor_benefit - reduction)
+
+
+def _awi_trailing_growth_rate() -> float:
+    """Return the trailing 10-year geometric mean AWI growth rate."""
+    max_year = max(AWI_HISTORY.keys())
+    base_year = max_year - 10
+    return (AWI_HISTORY[max_year] / AWI_HISTORY[base_year]) ** (1 / 10) - 1
+
+
+def _get_awi(year: int) -> float:
+    """Return SSA AWI for *year*, projecting if beyond published data."""
+    if year in AWI_HISTORY:
+        return AWI_HISTORY[year]
+    min_year = min(AWI_HISTORY.keys())
+    max_year = max(AWI_HISTORY.keys())
+    rate = _awi_trailing_growth_rate()
+    if year < min_year:
+        return AWI_HISTORY[min_year] / ((1 + rate) ** (min_year - year))
+    return AWI_HISTORY[max_year] * (1 + rate) ** (year - max_year)
+
+
+def _get_ss_wage_base(year: int) -> float:
+    """Return the SS taxable wage base for *year*.
+
+    Looks up SS_WAGE_BASE_HISTORY; for years beyond the table, projects
+    forward using the trailing 10-year AWI growth rate (the wage base
+    tracks AWI growth).
+    """
+    if year in SS_WAGE_BASE_HISTORY:
+        return float(SS_WAGE_BASE_HISTORY[year])
+    min_known = min(SS_WAGE_BASE_HISTORY.keys())
+    max_known = max(SS_WAGE_BASE_HISTORY.keys())
+    if year < min_known:
+        return float(SS_WAGE_BASE_HISTORY[min_known])
+    # year > max_known: project forward
+    rate = _awi_trailing_growth_rate()
+    return float(SS_WAGE_BASE_HISTORY[max_known]) * (1 + rate) ** (year - max_known)
 
 # 2024 bend points (SSA published)
 BEND_POINT_1_2024 = 1174
@@ -215,15 +383,15 @@ class SocialSecurityCalculator:
         indexed_earnings = []
 
         for record in earnings_history:
-            # Cap at maximum taxable earnings for that year
-            # Simplified: using 2024 cap for all years
-            capped = min(record.earnings, MAX_TAXABLE_EARNINGS_2024)
+            # A) Cap at the correct per-year SS taxable wage base.
+            capped = min(record.earnings, _get_ss_wage_base(record.year))
 
-            # NOTE: Using general wage_growth_rate as proxy for SSA's Average Wage Index.
-            # AWI can differ from general wage growth by 0.5-1.5% annually.
-            # For more accurate PIA, load historical AWI from SSA data.
-            years_to_index = reference_year - record.year
-            index_factor = (1 + self.wage_growth_rate) ** years_to_index
+            # B) Index using SSA AWI history (AWI[reference_year] / AWI[earnings_year]).
+            # Earnings at or after the reference year are not indexed (factor = 1.0).
+            if record.year >= reference_year:
+                index_factor = 1.0
+            else:
+                index_factor = _get_awi(reference_year) / _get_awi(record.year)
             indexed = capped * index_factor
 
             indexed_earnings.append(indexed)
@@ -246,6 +414,7 @@ class SocialSecurityCalculator:
         self,
         aime: float,
         reference_year: int = 2024,
+        wep_params: Optional["WEPParams"] = None,
     ) -> float:
         """
         Calculate Primary Insurance Amount using bend point formula.
@@ -257,9 +426,10 @@ class SocialSecurityCalculator:
         Args:
             aime: Average Indexed Monthly Earnings
             reference_year: Year for bend point values
+            wep_params: Optional WEP parameters; if provided, applies WEP reduction.
 
         Returns:
-            PIA (monthly benefit at Full Retirement Age)
+            PIA (monthly benefit at Full Retirement Age), WEP-adjusted if applicable
         """
         bend_1, bend_2 = get_bend_points(reference_year, cola=self.bend_point_cola)
 
@@ -277,6 +447,9 @@ class SocialSecurityCalculator:
                 + (bend_2 - bend_1) * REPLACEMENT_RATE_2
                 + (aime - bend_2) * REPLACEMENT_RATE_3
             )
+
+        if wep_params is not None:
+            pia = apply_wep(pia, wep_params, aime=aime, bend_1=bend_1, year=reference_year)
 
         return pia
 
@@ -417,6 +590,7 @@ class SocialSecurityCalculator:
         higher_earner_pia: float,
         lower_earner_pia: float,
         claiming_age: int,
+        gpo_params: Optional["GPOParams"] = None,
     ) -> float:
         """
         Calculate spousal benefit.
@@ -427,6 +601,7 @@ class SocialSecurityCalculator:
             higher_earner_pia: PIA of higher-earning spouse
             lower_earner_pia: PIA of lower-earning spouse
             claiming_age: Age when claiming
+            gpo_params: Optional GPO parameters; if provided, applies GPO reduction.
 
         Returns:
             Monthly spousal benefit
@@ -454,7 +629,12 @@ class SocialSecurityCalculator:
         else:
             spousal_benefit = spousal_max
 
-        return max(own_benefit, spousal_benefit)
+        result = max(own_benefit, spousal_benefit)
+
+        if gpo_params is not None:
+            result = apply_gpo(result, gpo_params)
+
+        return result
 
     def calculate_survivor_benefit(
         self,
