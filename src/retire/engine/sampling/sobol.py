@@ -129,89 +129,13 @@ class BrownianBridge:
         self._build_bridge_structure()
 
     def _build_bridge_structure(self) -> None:
+        """Build the bridge construction order (delegates to _build_simple_bridge).
+
+        The original two-phase design built a queue-based order and then
+        unconditionally overwrote the result via _build_simple_bridge(); the
+        intermediate work was always discarded.  This method preserves that
+        behaviour while avoiding the dead-code path.
         """
-        Build the bridge construction order using bisection.
-
-        The order determines which time point is generated at each step:
-        Step 1: Generate t_N (final point) — uses Sobol dimension 1
-        Step 2: Generate t_{N/2} (midpoint) — uses Sobol dimension 2
-        Step 3-4: Generate t_{N/4} and t_{3N/4} — uses dimensions 3-4
-        etc.
-        """
-        n = self.n_steps
-
-        self.bridge_index = np.zeros(n, dtype=np.int64)
-        self.left_index = np.zeros(n, dtype=np.int64)
-        self.right_index = np.zeros(n, dtype=np.int64)
-        self.left_weight = np.zeros(n)
-        self.right_weight = np.zeros(n)
-        self.std_dev = np.zeros(n)
-
-        queue = [(0, n, -1, -1)]
-        construction_step = 0
-        generated_at_step: dict = {}
-
-        while queue and construction_step < n:
-            left_t, right_t, left_gen, right_gen = queue.pop(0)
-
-            if right_t - left_t <= 0:
-                continue
-
-            if right_t - left_t == 1:
-                mid_t = right_t
-            else:
-                if construction_step == 0:
-                    mid_t = n
-                else:
-                    mid_t = (left_t + right_t) // 2
-                    if mid_t == left_t:
-                        mid_t = right_t
-
-            if mid_t <= 0 or mid_t > n:
-                continue
-
-            if mid_t - 1 in generated_at_step:
-                continue
-
-            self.bridge_index[construction_step] = mid_t - 1
-            self.left_index[construction_step] = left_t - 1 if left_t > 0 else -1
-            self.right_index[construction_step] = (
-                right_t - 1 if right_t <= n and right_t != mid_t else -1
-            )
-
-            if left_t == 0 and (right_t > n or right_t == mid_t):
-                self.left_weight[construction_step] = 0.0
-                self.right_weight[construction_step] = 0.0
-                self.std_dev[construction_step] = np.sqrt(mid_t)
-            elif left_t == 0:
-                dt_left = mid_t
-                dt_right = right_t - mid_t
-                dt_total = right_t
-                self.left_weight[construction_step] = 0.0
-                self.right_weight[construction_step] = dt_left / dt_total
-                self.std_dev[construction_step] = np.sqrt(dt_left * dt_right / dt_total)
-            elif right_t > n or right_t == mid_t:
-                dt = mid_t - left_t
-                self.left_weight[construction_step] = 1.0
-                self.right_weight[construction_step] = 0.0
-                self.std_dev[construction_step] = np.sqrt(dt)
-            else:
-                dt_left = mid_t - left_t
-                dt_right = right_t - mid_t
-                dt_total = right_t - left_t
-                self.left_weight[construction_step] = dt_right / dt_total
-                self.right_weight[construction_step] = dt_left / dt_total
-                self.std_dev[construction_step] = np.sqrt(dt_left * dt_right / dt_total)
-
-            generated_at_step[mid_t - 1] = construction_step
-            construction_step += 1
-
-            if mid_t - left_t > 1:
-                queue.append((left_t, mid_t, left_gen, construction_step - 1))
-            if right_t - mid_t > 1:
-                queue.append((mid_t, right_t, construction_step - 1, right_gen))
-
-        # Simplified approach: just use a proper bisection order
         self._build_simple_bridge()
 
     def _build_simple_bridge(self) -> None:
