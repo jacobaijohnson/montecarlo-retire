@@ -888,7 +888,7 @@ def get_document_processor(
 @router.get("/status", response_model=StatusResponse)
 async def get_status(
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Check if Ollama is running and available.
@@ -921,7 +921,7 @@ async def analyze_scenario(
     request: AnalysisRequest,
     db: AsyncSession = Depends(get_db),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Run AI analysis on a retirement scenario.
@@ -940,7 +940,7 @@ async def analyze_scenario(
 
     # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -962,7 +962,7 @@ async def ask_question(
     request: QuestionRequest,
     db: AsyncSession = Depends(get_db),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Ask a custom question about a retirement scenario.
@@ -979,7 +979,7 @@ async def ask_question(
 
     # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -1000,7 +1000,7 @@ async def explain_scenario(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Get a beginner-friendly explanation of a retirement scenario.
@@ -1017,7 +1017,7 @@ async def explain_scenario(
 
     # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -1035,7 +1035,7 @@ async def explain_scenario(
 @router.get("/models", response_model=ModelsResponse)
 async def list_models(
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     List recommended AI models with descriptions.
@@ -1213,7 +1213,7 @@ async def merge_extracted_data(
 
     # Get existing scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")

@@ -1,7 +1,8 @@
 """Scenario CRUD API endpoints."""
 
-from datetime import UTC, date, datetime
+from datetime import date, datetime, timezone
 from enum import Enum
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -13,9 +14,9 @@ from retire.auth.dependencies import require_auth
 from retire.auth.models import User
 from retire.db.engine import get_db
 from retire.db.repository import ScenarioRepository
+from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
-from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
 
 router = APIRouter(
     prefix="",
@@ -49,7 +50,7 @@ def validate_scenario_id(scenario_id: str) -> str:
     except ValueError:
         raise HTTPException(
             status_code=400,
-            detail=f"Invalid scenario ID format: '{scenario_id}'. Must be a valid UUID.",
+            detail=f"Invalid scenario ID format: '{scenario_id}'. Must be a valid UUID."
         )
 
 
@@ -72,7 +73,6 @@ def format_validation_errors(exc: ValidationError) -> dict:
         if "input" in error:
             try:
                 import json as _json
-
                 _json.dumps(error["input"])
                 error_dict["input"] = error["input"]
             except (TypeError, ValueError):
@@ -89,27 +89,25 @@ def format_validation_errors(exc: ValidationError) -> dict:
 # Request/Response models
 class PersonCreate(BaseModel):
     """Person creation request."""
-
     name: str
     birth_date: date
     retirement_age: int = 65
     life_expectancy: int = 95
     ss_claiming_age: int = 67
-    estimated_ss_benefit: float | None = None
+    estimated_ss_benefit: Optional[float] = None
     state_of_residence: str = "CA"
 
 
 class AccountCreate(BaseModel):
     """Account creation request."""
-
     name: str
     account_type: AccountType
     owner: str = "primary"
     balance: float
     cost_basis: float = 0
     annual_contribution: float = 0
-    contribution_start_age: int | None = None
-    contribution_end_age: int | None = None
+    contribution_start_age: Optional[int] = None
+    contribution_end_age: Optional[int] = None
     employer_match_percent: float = 0
     employer_match_limit: float = 0
     expense_ratio: float = Field(default=0.001, ge=0.0, le=0.05)
@@ -117,11 +115,10 @@ class AccountCreate(BaseModel):
 
 class ScenarioCreate(BaseModel):
     """Scenario creation request."""
-
     name: str
     description: str = ""
     primary: PersonCreate
-    spouse: PersonCreate | None = None
+    spouse: Optional[PersonCreate] = None
     accounts: list[AccountCreate] = Field(default_factory=list)
     return_model: ReturnModel = ReturnModel.MONTE_CARLO
     expected_return: float = 0.07
@@ -130,8 +127,8 @@ class ScenarioCreate(BaseModel):
     withdrawal_strategy: WithdrawalStrategy = WithdrawalStrategy.FIXED_PERCENTAGE
     withdrawal_rate: float = 0.04
     annual_expenses: float = 80000
-    target_monthly_income: float | None = None
-    target_annual_income: float | None = None
+    target_monthly_income: Optional[float] = None
+    target_annual_income: Optional[float] = None
     filing_status: str = "married_filing_jointly"
     include_state_tax: bool = True
     roth_conversion_strategy: bool = False
@@ -140,26 +137,24 @@ class ScenarioCreate(BaseModel):
 
 class ScenarioResponse(BaseModel):
     """Scenario response with standardized datetime fields."""
-
     id: str
     name: str
     description: str
     created_at: datetime
     updated_at: datetime
     total_balance: float
-    success_rate: float | None = None
+    success_rate: Optional[float] = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ScenarioDetailResponse(BaseModel):
     """Detailed scenario response."""
-
     id: str
     name: str
     description: str
     primary: dict
-    spouse: dict | None
+    spouse: Optional[dict]
     accounts: list[dict]
     return_model: str
     expected_return: float
@@ -176,14 +171,12 @@ class ScenarioDetailResponse(BaseModel):
 
 class SortOrder(str, Enum):
     """Sort order options."""
-
     asc = "asc"
     desc = "desc"
 
 
 class SortField(str, Enum):
     """Sortable fields for scenarios."""
-
     name = "name"
     created_at = "created_at"
     updated_at = "updated_at"
@@ -192,20 +185,13 @@ class SortField(str, Enum):
 
 @router.get("/", response_model=list[ScenarioResponse])
 async def list_scenarios(
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
     db: AsyncSession = Depends(get_db),
     limit: int = Query(default=100, ge=1, le=1000, description="Maximum scenarios to return"),
     offset: int = Query(default=0, ge=0, description="Number of scenarios to skip"),
-    search: str | None = Query(
-        default=None,
-        min_length=1,
-        max_length=100,
-        description="Search by scenario name (case-insensitive)",
-    ),
+    search: Optional[str] = Query(default=None, min_length=1, max_length=100, description="Search by scenario name (case-insensitive)"),
     sort_by: SortField = Query(default=SortField.updated_at, description="Field to sort by"),
-    sort_order: SortOrder = Query(
-        default=SortOrder.desc, description="Sort direction (asc or desc)"
-    ),
+    sort_order: SortOrder = Query(default=SortOrder.desc, description="Sort direction (asc or desc)"),
 ):
     """
     List all scenarios with pagination, filtering, and sorting.
@@ -229,6 +215,7 @@ async def list_scenarios(
     """
     repo = ScenarioRepository(db)
     scenarios = await repo.get_all(
+        user_id=user.id,
         limit=limit,
         offset=offset,
         search=search,
@@ -252,15 +239,15 @@ async def list_scenarios(
 @router.get("/{scenario_id}", response_model=ScenarioDetailResponse)
 async def get_scenario(
     scenario_id: str = Path(..., description="Scenario UUID"),
-    user: User | None = Depends(require_auth(required=False)),
-    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_auth()),
+    db: AsyncSession = Depends(get_db)
 ):
     """Get a specific scenario."""
     # Validate UUID format
     validate_scenario_id(scenario_id)
 
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -370,7 +357,7 @@ async def create_scenario(
         )
 
         repo = ScenarioRepository(db)
-        created = await repo.create(scenario)
+        created = await repo.create(scenario, user_id=user.id)
 
         # Use the input accounts for total_balance to avoid lazy loading issues
         total_balance = sum(a.balance for a in accounts)
@@ -403,8 +390,8 @@ async def update_scenario(
     """Update an existing scenario."""
     repo = ScenarioRepository(db)
 
-    # Check exists
-    existing = await repo.get_by_id(scenario_id)
+    # Check exists and is owned by caller
+    existing = await repo.get_by_id(scenario_id, user_id=user.id)
     if not existing:
         raise HTTPException(status_code=404, detail="Scenario not found")
 
@@ -470,7 +457,7 @@ async def update_scenario(
             roth_conversion_limit=data.roth_conversion_limit,
         )
 
-        updated = await repo.update(scenario_id, scenario)
+        updated = await repo.update(scenario_id, scenario, user_id=user.id)
 
         # Use the input accounts for total_balance to avoid lazy loading issues
         total_balance = sum(a.balance for a in accounts)
@@ -501,7 +488,7 @@ async def delete_scenario(
 ):
     """Delete a scenario."""
     repo = ScenarioRepository(db)
-    deleted = await repo.delete(scenario_id)
+    deleted = await repo.delete(scenario_id, user_id=user.id)
 
     if not deleted:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -511,10 +498,7 @@ async def delete_scenario(
 
 class CloneRequest(BaseModel):
     """Clone scenario request."""
-
-    new_name: str = Field(
-        ..., min_length=1, max_length=255, description="Name for the cloned scenario"
-    )
+    new_name: str = Field(..., min_length=1, max_length=255, description="Name for the cloned scenario")
 
 
 @router.post("/{scenario_id}/clone", response_model=ScenarioResponse)
@@ -530,7 +514,7 @@ async def clone_scenario(
     Creates a complete copy of the scenario including all accounts and settings.
     """
     repo = ScenarioRepository(db)
-    cloned = await repo.clone(scenario_id, clone_data.new_name)
+    cloned = await repo.clone(scenario_id, clone_data.new_name, user_id=user.id)
 
     if not cloned:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -547,10 +531,9 @@ async def clone_scenario(
 
 class QuickUpdateRequest(BaseModel):
     """Quick update request for What-If optimizer."""
-
-    retirement_age: int | None = None
-    withdrawal_rate: float | None = None
-    expected_return: float | None = None
+    retirement_age: Optional[int] = None
+    withdrawal_rate: Optional[float] = None
+    expected_return: Optional[float] = None
 
 
 @router.patch("/{scenario_id}/quick-update")
@@ -566,7 +549,7 @@ async def quick_update_scenario(
     Performs validation after updates to ensure data integrity.
     """
     repo = ScenarioRepository(db)
-    scenario_orm = await repo.get_by_id(scenario_id)
+    scenario_orm = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -575,7 +558,7 @@ async def quick_update_scenario(
     if data.retirement_age is not None:
         # Update retirement age in the primary_person JSON
         primary_data = scenario_orm.primary_person.copy()
-        primary_data["retirement_age"] = data.retirement_age
+        primary_data['retirement_age'] = data.retirement_age
         scenario_orm.primary_person = primary_data
 
     if data.withdrawal_rate is not None:
@@ -584,7 +567,7 @@ async def quick_update_scenario(
     if data.expected_return is not None:
         scenario_orm.expected_return = data.expected_return
 
-    scenario_orm.updated_at = datetime.now(UTC)
+    scenario_orm.updated_at = datetime.now(timezone.utc)
 
     # Re-validate the full scenario after updates to ensure cross-field
     # validators are applied (e.g., retirement_age > current_age)
