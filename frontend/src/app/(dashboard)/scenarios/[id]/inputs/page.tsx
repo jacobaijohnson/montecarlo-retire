@@ -14,6 +14,7 @@ import {
 import { Save, Loader2, AlertTriangle } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
+import { useUnsavedChangesWarning } from "@/lib/hooks/useUnsavedChangesWarning";
 import type { ScenarioDetail } from "@/types";
 
 type Tab = "people" | "money" | "assumptions";
@@ -115,6 +116,8 @@ export default function ScenarioInputsPage() {
   );
   const [isDirty, setIsDirty] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>("people");
+
+  useUnsavedChangesWarning(isDirty);
 
   useEffect(() => {
     if (scenario && !formData) {
