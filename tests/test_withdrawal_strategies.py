@@ -2,17 +2,17 @@
 
 import pytest
 
-from retire.engine.tax_engine import TaxEngine
 from retire.engine.withdrawal import (
-    DynamicPercentageStrategy,
-    FixedDollarStrategy,
+    WithdrawalStrategyType,
     FixedPercentageStrategy,
+    FixedDollarStrategy,
+    DynamicPercentageStrategy,
     GuardrailsStrategy,
     VariablePercentageStrategy,
     WithdrawalOptimizer,
-    WithdrawalStrategyType,
     get_withdrawal_strategy,
 )
+from retire.engine.tax_engine import TaxEngine
 
 
 class TestFixedPercentageStrategy:
@@ -696,8 +696,12 @@ class TestStrategyComparison:
         vpw = VariablePercentageStrategy(life_expectancy=90)
 
         w1 = fixed_pct.calculate_withdrawal(portfolio, initial, year, inflation, prior)
-        w2 = fixed_dollar.calculate_withdrawal(portfolio, initial, year, inflation, prior)
-        w3 = vpw.calculate_withdrawal(portfolio, initial, year, inflation, prior, current_age=70)
+        w2 = fixed_dollar.calculate_withdrawal(
+            portfolio, initial, year, inflation, prior
+        )
+        w3 = vpw.calculate_withdrawal(
+            portfolio, initial, year, inflation, prior, current_age=70
+        )
 
         # Should produce different withdrawal amounts
         withdrawals = [w1, w2, w3]
@@ -795,19 +799,71 @@ class TestIRMAASurcharge:
         expected = (349.40 - 174.70) * 12  # $2,096.40/yr
         highest_tier = (594.00 - 174.70) * 12  # $5,031.60/yr
         assert surcharge == pytest.approx(expected, abs=0.01)
-        assert surcharge != pytest.approx(highest_tier, abs=0.01), (
-            "Bug IA-001: IRMAA should return tier 2, not highest tier"
-        )
+        assert surcharge != pytest.approx(
+            highest_tier, abs=0.01
+        ), "Bug IA-001: IRMAA should return tier 2, not highest tier"
 
     def test_tax_optimization_irmaa_matches(self):
         """Verify tax_optimization._get_irmaa_surcharge agrees with withdrawal module."""
         from retire.engine.withdrawal import get_irmaa_surcharge
-        from retire.models.retirement_extras.tax_optimization import _get_irmaa_surcharge
+        from retire.models.retirement_extras.tax_optimization import (
+            _get_irmaa_surcharge,
+        )
 
         test_incomes = [80_000, 115_000, 150_000, 180_000, 300_000, 600_000]
         for income in test_incomes:
             engine_val = get_irmaa_surcharge(income, is_married=False)
             tax_opt_val = _get_irmaa_surcharge(income, "single")
-            assert engine_val == pytest.approx(tax_opt_val, abs=0.01), (
-                f"Mismatch at income ${income:,.0f}: withdrawal={engine_val}, tax_opt={tax_opt_val}"
-            )
+            assert (
+                engine_val == pytest.approx(tax_opt_val, abs=0.01)
+            ), f"Mismatch at income ${income:,.0f}: withdrawal={engine_val}, tax_opt={tax_opt_val}"
+
+
+# ---------------------------------------------------------------------------
+# Salvaged from test_phase2_3_4_fixes.py
+# ---------------------------------------------------------------------------
+
+
+class TestVPWAcademicFormula:
+    """VPW uses the annuity factor formula, not a lookup table."""
+
+    def test_vpw_uses_annuity_factor(self):
+        strategy = VariablePercentageStrategy(life_expectancy=95)
+        years_remaining = 30
+        real_return = 0.03
+        annuity_factor = (1 - (1 + real_return) ** (-years_remaining)) / real_return
+        expected_rate = 1.0 / annuity_factor
+        withdrawal = strategy.calculate_withdrawal(
+            portfolio_balance=1_000_000,
+            initial_balance=1_000_000,
+            year=0,
+            inflation_cumulative=1.0,
+            prior_withdrawal=0,
+            current_age=65,
+        )
+        actual_rate = withdrawal / 1_000_000
+        assert abs(actual_rate - expected_rate) < 0.001
+
+    def test_vpw_floor_at_3_percent(self):
+        strategy = VariablePercentageStrategy(life_expectancy=120)
+        withdrawal = strategy.calculate_withdrawal(
+            portfolio_balance=1_000_000,
+            initial_balance=1_000_000,
+            year=0,
+            inflation_cumulative=1.0,
+            prior_withdrawal=0,
+            current_age=50,
+        )
+        assert withdrawal / 1_000_000 >= 0.03
+
+    def test_vpw_ceiling_at_15_percent(self):
+        strategy = VariablePercentageStrategy(life_expectancy=95)
+        withdrawal = strategy.calculate_withdrawal(
+            portfolio_balance=1_000_000,
+            initial_balance=1_000_000,
+            year=0,
+            inflation_cumulative=1.0,
+            prior_withdrawal=0,
+            current_age=94,
+        )
+        assert withdrawal / 1_000_000 <= 0.15

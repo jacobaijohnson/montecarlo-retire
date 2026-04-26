@@ -45,6 +45,7 @@ dev = [
     "hypothesis>=6.100",           # Property-based testing
     "httpx>=0.28.1,<1",            # Pre-1.0; bound to 0.x (also used by ai extra)
     "aiosqlite>=0.19,<1",          # SQLite async driver for tests
+    "hypothesis>=6.100,<7",        # Property-based testing (Phase 8.1)
 ]
 ai = [
     # httpx provided by [dev]; install retire[dev,ai] to get it

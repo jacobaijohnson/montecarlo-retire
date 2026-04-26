@@ -3,14 +3,14 @@
 import pytest
 
 from retire.engine.social_security import (
+    SocialSecurityCalculator,
+    EarningsRecord,
+    SSBenefit,
     BEND_POINT_1_2024,
     BEND_POINT_2_2024,
     REPLACEMENT_RATE_1,
     REPLACEMENT_RATE_2,
     REPLACEMENT_RATE_3,
-    EarningsRecord,
-    SocialSecurityCalculator,
-    SSBenefit,
 )
 
 
@@ -114,14 +114,17 @@ class TestAIMECalculation:
         """Test that AIME uses highest 35 years."""
         # 40 years, with last 5 being much higher
         earnings = [
-            EarningsRecord(year=1985 + i, earnings=40000 if i < 35 else 100000) for i in range(40)
+            EarningsRecord(year=1985 + i, earnings=40000 if i < 35 else 100000)
+            for i in range(40)
         ]
 
         aime = ss_calculator.calculate_aime(earnings)
 
         # Should use the higher earning years
         # Calculate with only lower years
-        low_earnings = [EarningsRecord(year=1985 + i, earnings=40000) for i in range(35)]
+        low_earnings = [
+            EarningsRecord(year=1985 + i, earnings=40000) for i in range(35)
+        ]
         aime_low = ss_calculator.calculate_aime(low_earnings)
 
         # AIME with mixed earnings should be higher
@@ -151,7 +154,8 @@ class TestPIACalculation:
 
         # PIA = 90% of first $1,174 + 32% of remainder
         expected = (
-            BEND_POINT_1_2024 * REPLACEMENT_RATE_1 + (aime - BEND_POINT_1_2024) * REPLACEMENT_RATE_2
+            BEND_POINT_1_2024 * REPLACEMENT_RATE_1
+            + (aime - BEND_POINT_1_2024) * REPLACEMENT_RATE_2
         )
         assert abs(pia - expected) < 1
 
@@ -291,9 +295,13 @@ class TestBenefitAtAge:
 class TestFullBenefitCalculation:
     """Test full benefit calculation with all scenarios."""
 
-    def test_full_benefit_from_earnings_history(self, ss_calculator, sample_earnings_history):
+    def test_full_benefit_from_earnings_history(
+        self, ss_calculator, sample_earnings_history
+    ):
         """Test full benefit calculation from earnings history."""
-        benefit = ss_calculator.calculate_full_benefit(earnings_history=sample_earnings_history)
+        benefit = ss_calculator.calculate_full_benefit(
+            earnings_history=sample_earnings_history
+        )
 
         assert isinstance(benefit, SSBenefit)
         assert benefit.aime > 0
@@ -331,7 +339,8 @@ class TestFullBenefitCalculation:
         assert benefit.optimal_claiming_age in range(62, 71)
         # Optimal benefit should match the benefit at optimal age
         assert (
-            benefit.optimal_monthly_benefit == benefit.benefit_at_age[benefit.optimal_claiming_age]
+            benefit.optimal_monthly_benefit
+            == benefit.benefit_at_age[benefit.optimal_claiming_age]
         )
 
     def test_lifetime_value_calculation(self, ss_calculator):
@@ -380,7 +389,9 @@ class TestSpousalBenefit:
         )
 
         # Should get own benefit
-        own_benefit = ss_calculator.calculate_benefit_at_age(lower_earner_pia, claiming_age)
+        own_benefit = ss_calculator.calculate_benefit_at_age(
+            lower_earner_pia, claiming_age
+        )
         assert abs(spousal - own_benefit) < 1
 
     def test_spousal_benefit_early_claiming_reduction(self, ss_calculator):
@@ -422,7 +433,9 @@ class TestSurvivorBenefit:
         deceased_pia = 2500
         survivor_age = ss_calculator.fra
 
-        survivor_benefit = ss_calculator.calculate_survivor_benefit(deceased_pia, survivor_age)
+        survivor_benefit = ss_calculator.calculate_survivor_benefit(
+            deceased_pia, survivor_age
+        )
 
         # At FRA, should get full deceased's benefit
         assert survivor_benefit == deceased_pia
@@ -432,7 +445,9 @@ class TestSurvivorBenefit:
         deceased_pia = 2500
         survivor_age = 60  # Earliest eligibility
 
-        survivor_benefit = ss_calculator.calculate_survivor_benefit(deceased_pia, survivor_age)
+        survivor_benefit = ss_calculator.calculate_survivor_benefit(
+            deceased_pia, survivor_age
+        )
 
         # Should be reduced (maximum 28.5% reduction)
         max_reduction = 0.285
@@ -446,7 +461,9 @@ class TestSurvivorBenefit:
         deceased_pia = 3000
         survivor_age = 63
 
-        survivor_benefit = ss_calculator.calculate_survivor_benefit(deceased_pia, survivor_age)
+        survivor_benefit = ss_calculator.calculate_survivor_benefit(
+            deceased_pia, survivor_age
+        )
 
         # Should be reduced but not as much as age 60
         assert survivor_benefit > deceased_pia * 0.715  # More than max reduction
@@ -585,3 +602,34 @@ class TestEdgeCases:
         # Both should have valid optimal ages
         assert 62 <= benefit_high.optimal_claiming_age <= 70
         assert 62 <= benefit_low.optimal_claiming_age <= 70
+
+
+# ---------------------------------------------------------------------------
+# Salvaged from test_phase2_3_4_fixes.py
+# ---------------------------------------------------------------------------
+
+
+class TestFRAByBirthYear:
+    """Full Retirement Age is correct for each birth year cohort."""
+
+    @pytest.mark.parametrize(
+        "birth_year,expected_fra_years,expected_fra_months",
+        [
+            (1954, 66, 66 * 12),
+            (1955, 66, 66 * 12 + 2),
+            (1956, 66, 66 * 12 + 4),
+            (1957, 67, 66 * 12 + 6),
+            (1958, 67, 66 * 12 + 8),
+            (1959, 67, 66 * 12 + 10),
+            (1960, 67, 67 * 12),
+        ],
+    )
+    def test_fra_by_birth_year(
+        self, birth_year, expected_fra_years, expected_fra_months
+    ):
+        calc = SocialSecurityCalculator(birth_year=birth_year)
+        fra_months = round(calc.fra * 12)
+        assert fra_months == expected_fra_months, (
+            f"birth_year={birth_year}: got {fra_months} months, "
+            f"expected {expected_fra_months}"
+        )

@@ -22,13 +22,8 @@ from typing import TypedDict, Optional
 import numpy as np
 from numpy.typing import NDArray
 
-try:
-    from retire.utils.constants_bridge import DEFAULT_INFLATION_RATE
-except ImportError:
-    try:
-        from utils.constants import DEFAULT_INFLATION_RATE
-    except ImportError:
-        DEFAULT_INFLATION_RATE = 0.03
+# utils.constants and utils.constants_bridge don't exist; inline the fallback.
+DEFAULT_INFLATION_RATE = 0.03
 
 
 # CAPE-based withdrawal rate adjustment (Kitces research)
@@ -128,10 +123,6 @@ def get_irmaa_thresholds(
     key = "mfj" if is_married else "single"
     return IRMAA_THRESHOLDS_BY_YEAR[year][key]
 
-
-# Keep backward compatibility
-IRMAA_THRESHOLDS_SINGLE = IRMAA_THRESHOLDS_BY_YEAR[2024]["single"]
-IRMAA_THRESHOLDS_MFJ = IRMAA_THRESHOLDS_BY_YEAR[2024]["mfj"]
 
 # Medicare starts at age 65
 MEDICARE_AGE = 65
@@ -330,8 +321,8 @@ def get_irmaa_threshold(is_married: bool = False) -> float:
         Income threshold above which IRMAA surcharges apply
     """
     if is_married:
-        return IRMAA_THRESHOLDS_MFJ[0][0]  # $206,000
-    return IRMAA_THRESHOLDS_SINGLE[0][0]  # $103,000
+        return IRMAA_THRESHOLDS_BY_YEAR[2024]["mfj"][0][0]  # $206,000
+    return IRMAA_THRESHOLDS_BY_YEAR[2024]["single"][0][0]  # $103,000
 
 
 def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
@@ -348,7 +339,7 @@ def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
     Returns:
         Annual IRMAA surcharge amount (Part B only)
     """
-    thresholds = IRMAA_THRESHOLDS_MFJ if is_married else IRMAA_THRESHOLDS_SINGLE
+    thresholds = IRMAA_THRESHOLDS_BY_YEAR[2024]["mfj"] if is_married else IRMAA_THRESHOLDS_BY_YEAR[2024]["single"]
 
     surcharge = 0.0
     for threshold, annual_surcharge in thresholds:
