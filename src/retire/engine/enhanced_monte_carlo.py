@@ -181,7 +181,12 @@ class ImportanceSamplingConfig:
 
 @dataclass
 class RegimeSwitchingConfig:
-    """Configuration for enhanced regime-switching model."""
+    """Configuration for enhanced regime-switching model.
+
+    Moved to retire.engine.returns.regime_switching (Phase 4.3a).
+    Kept here so EnhancedRegimeSwitching below can reference it without
+    a circular import until P4.3d deletes this file.
+    """
     n_regimes: int = 3
     regime_means: List[float] = field(default_factory=lambda: [0.12, -0.02, -0.25])
     regime_stds: List[float] = field(default_factory=lambda: [0.12, 0.18, 0.30])
@@ -680,11 +685,15 @@ class MixtureDistribution:
 
 class EnhancedRegimeSwitching:
     """
-    Enhanced regime-switching model with multiple features:
-    - Variable number of regimes (bull, bear, crisis, recovery)
-    - Duration-dependent transitions (longer in regime = more likely to switch)
-    - Economic indicator integration
-    - Smooth transition probabilities
+    Enhanced regime-switching model with multiple features.
+
+    Moved to retire.engine.returns.regime_switching (Phase 4.3a).
+    This class definition is retained verbatim as a backward-compat shim.
+    Prefer importing from ``retire.engine.returns.regime_switching`` in new code.
+
+    Original docstring: variable number of regimes (bull, bear, crisis, recovery),
+    duration-dependent transitions, economic indicator integration,
+    smooth transition probabilities.
     """
 
     def __init__(self, config: Optional[RegimeSwitchingConfig] = None, seed: Optional[int] = None):
@@ -2155,19 +2164,15 @@ class EnhancedMonteCarloEngine:
 
 
 # GEN3-3: MERTON JUMP-DIFFUSION MODEL
+# Moved to retire.engine.returns.jump_diffusion (Phase 4.3a).
+# Re-exported here for backward compatibility; import from new path in new code.
+from retire.engine.returns.jump_diffusion import (  # noqa: E402, F401
+    JumpDiffusionParams,
+    MertonJumpDiffusion as _MertonJumpDiffusion,
+)
 
 
-@dataclass
-class JumpDiffusionParams:
-    """Parameters for Merton Jump-Diffusion model."""
-    mu: float = 0.07  # Drift (annual return)
-    sigma: float = 0.15  # Diffusion volatility
-    lambda_j: float = 1.0  # Jump intensity (avg jumps per year)
-    mu_j: float = -0.10  # Mean jump size (negative = crashes)
-    sigma_j: float = 0.15  # Jump size volatility
-
-
-class MertonJumpDiffusion:
+class MertonJumpDiffusion(_MertonJumpDiffusion):  # type: ignore[misc]
     """
     Merton Jump-Diffusion model for crash risk.
 
@@ -3054,7 +3059,12 @@ class HestonStochasticVolatility:
 
 @dataclass
 class EVTParams:
-    """Parameters for Extreme Value Theory / GPD model."""
+    """Parameters for Extreme Value Theory / GPD model.
+
+    Moved to retire.engine.returns.evt (Phase 4.3a).
+    Kept here so ExtremeValueTheory below can reference it without a circular
+    import until P4.3d deletes this file.
+    """
     threshold_quantile: float = 0.95  # Threshold as quantile (e.g., 95th percentile)
     xi: float = 0.1  # Shape parameter (>0 = heavy tail, =0 = exponential, <0 = bounded)
     beta: float = 0.02  # Scale parameter
@@ -3065,7 +3075,9 @@ class ExtremeValueTheory:
     """
     Extreme Value Theory (EVT) with Generalized Pareto Distribution (GPD).
 
-    EVT provides the mathematical framework for modeling the tail of distributions
+    Moved to retire.engine.returns.evt (Phase 4.3a).
+    This class definition is retained verbatim as a backward-compat shim.
+    Prefer importing from ``retire.engine.returns.evt`` in new code.
     - the region beyond typical experience where Black Swan events live. The key
     insight is the Pickands-Balkema-de Haan theorem:
 
