@@ -284,6 +284,72 @@ class TestTestQuality:
         )
 
 
+class TestOwnerScopingArchitecture:
+    """Assert that every scenario-scoped route resolves to an owner-scoped query."""
+
+    # API modules that contain scenario-scoped routes
+    _SCENARIO_API_FILES = [
+        SRC_ROOT / "api" / "scenarios.py",
+        SRC_ROOT / "api" / "simulations.py",
+        SRC_ROOT / "api" / "comparisons.py",
+        SRC_ROOT / "api" / "advisor.py",
+    ]
+
+    @staticmethod
+    def _route_fns_with_scenario_id(source: str) -> list[ast.FunctionDef]:
+        """Return all async route functions that accept a `scenario_id` parameter."""
+        tree = ast.parse(source)
+        fns = []
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            # Must have a decorator (i.e. be a route)
+            if not node.decorator_list:
+                continue
+            # Must have scenario_id in its parameters
+            param_names = [a.arg for a in node.args.args]
+            if "scenario_id" in param_names:
+                fns.append(node)
+        return fns
+
+    @staticmethod
+    def _has_user_id_kwarg(fn: ast.FunctionDef) -> bool:
+        """Return True if the function body contains a call with `user_id=` keyword arg."""
+        for node in ast.walk(fn):
+            if not isinstance(node, ast.Call):
+                continue
+            for kw in node.keywords:
+                if kw.arg == "user_id":
+                    return True
+        return False
+
+    def test_every_scenario_route_is_owner_scoped(self):
+        """AST walk: every route that accepts scenario_id must pass user_id= to a repo call.
+
+        This detects regressions where a new endpoint is added without the
+        owner-scoping guard.
+        """
+        violations: list[str] = []
+
+        for api_file in self._SCENARIO_API_FILES:
+            if not api_file.exists():
+                continue
+            source = api_file.read_text()
+            route_fns = self._route_fns_with_scenario_id(source)
+
+            for fn in route_fns:
+                if not self._has_user_id_kwarg(fn):
+                    violations.append(
+                        f"{api_file.relative_to(PROJECT_ROOT)}:"
+                        f"{fn.lineno}: `{fn.name}` has scenario_id but no user_id= kwarg"
+                    )
+
+        assert not violations, (
+            f"Found {len(violations)} scenario-scoped route(s) missing owner-scoped "
+            f"repository call:\n" + "\n".join(f"  - {v}" for v in violations)
+        )
+
+
 class TestErrorExposure:
     """Verify API code doesn't expose internal error details to clients."""
 
