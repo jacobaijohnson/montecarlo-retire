@@ -38,6 +38,65 @@ import numpy as np
 from numpy.typing import NDArray
 
 
+def estimate_effective_tax_rate(
+    withdrawal_amount: NDArray,
+    ss_income: float,
+    filing_status,
+) -> NDArray:
+    """Rough effective-tax-rate estimate used to gross up withdrawal targets.
+
+    This is a simplified heuristic — not a real tax calculation.  It exists
+    solely to inflate the gross withdrawal so that, after taxes, the net
+    amount meets the spending goal.  Real tax liability is computed separately
+    by ``TaxApplier.compute_year_tax``.
+
+    Previously lived as ``Simulator._estimate_effective_tax_rate``.
+    Extracted to ``tax_application`` in P4.2e because it is tax knowledge.
+
+    Args:
+        withdrawal_amount: Array of withdrawal amounts (shape: ``(n_sims,)``).
+        ss_income: Social Security income (scalar, same for all simulations).
+        filing_status: Scenario filing status — str or an enum whose string
+            representation is compared case-insensitively.
+
+    Returns:
+        Array of estimated effective tax rates (shape: ``(n_sims,)``),
+        values in ``{0.05, 0.12, 0.18, 0.25}``.
+    """
+    fs_str = (
+        filing_status.lower()
+        if isinstance(filing_status, str)
+        else str(filing_status).lower()
+    )
+
+    # Approximate taxable income: ~50 % of withdrawals are pre-tax,
+    # ~50 % of SS is taxable.
+    estimated_taxable_income = withdrawal_amount * 0.5 + ss_income * 0.5
+
+    if fs_str == "married_filing_jointly":
+        low_threshold = 30_000
+        mid_threshold = 100_000
+        high_threshold = 200_000
+    else:
+        low_threshold = 15_000
+        mid_threshold = 50_000
+        high_threshold = 100_000
+
+    effective_rates = np.zeros_like(estimated_taxable_income)
+    effective_rates[estimated_taxable_income < low_threshold] = 0.05
+    effective_rates[
+        (estimated_taxable_income >= low_threshold)
+        & (estimated_taxable_income < mid_threshold)
+    ] = 0.12
+    effective_rates[
+        (estimated_taxable_income >= mid_threshold)
+        & (estimated_taxable_income < high_threshold)
+    ] = 0.18
+    effective_rates[estimated_taxable_income >= high_threshold] = 0.25
+
+    return effective_rates
+
+
 @runtime_checkable
 class TaxApplier(Protocol):
     """Computes per-sim, per-year federal + state tax from income breakdown.
