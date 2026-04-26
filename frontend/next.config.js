@@ -3,6 +3,16 @@ const nextConfig = {
   output: "standalone",
   reactStrictMode: true,
 
+  async redirects() {
+    return [
+      { source: "/stress-test", destination: "/scenarios", permanent: false },
+      { source: "/compare", destination: "/scenarios", permanent: false },
+      { source: "/advisor", destination: "/scenarios", permanent: false },
+      { source: "/report", destination: "/scenarios", permanent: false },
+      { source: "/analytics", destination: "/scenarios", permanent: false },
+    ];
+  },
+
   async rewrites() {
     return [
       {

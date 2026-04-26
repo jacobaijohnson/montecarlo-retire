@@ -6,10 +6,6 @@ import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
   BarChart3,
-  Brain,
-  GitCompare,
-  AlertTriangle,
-  ClipboardList,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -23,34 +19,16 @@ import { useState } from "react";
 
 const navItems = [
   {
-    title: "Dashboard",
-    href: "/scenarios",
+    title: "Home",
+    href: "/",
     icon: LayoutDashboard,
+    exact: true,
   },
   {
-    title: "Analytics",
-    href: "/analytics",
+    title: "Scenarios",
+    href: "/scenarios",
     icon: BarChart3,
-  },
-  {
-    title: "Compare",
-    href: "/compare",
-    icon: GitCompare,
-  },
-  {
-    title: "Stress Test",
-    href: "/stress-test",
-    icon: AlertTriangle,
-  },
-  {
-    title: "AI Advisor",
-    href: "/advisor",
-    icon: Brain,
-  },
-  {
-    title: "Report",
-    href: "/report",
-    icon: ClipboardList,
+    exact: false,
   },
 ];
 
@@ -86,7 +64,7 @@ export function Sidebar() {
       {/* Header */}
       <div className="flex h-16 items-center justify-between border-b px-4">
         {!collapsed && (
-          <Link href="/scenarios" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-primary" />
             <span className="text-lg font-bold">RetirePlan</span>
           </Link>
@@ -108,7 +86,9 @@ export function Sidebar() {
       {/* Main Navigation */}
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">
         {navItems.map((item) => {
-          const isActive = pathname.startsWith(item.href);
+          const isActive = item.exact
+            ? pathname === item.href
+            : pathname.startsWith(item.href);
           return (
             <Link
               key={item.href}
@@ -159,9 +139,8 @@ export function Sidebar() {
         )}
       </nav>
 
-      {/* Footer: Settings Gear + User Info + Logout */}
+      {/* Footer */}
       <div className="border-t p-2 space-y-1">
-        {/* Settings gear icon */}
         <Link
           href="/settings"
           className={cn(
@@ -175,7 +154,6 @@ export function Sidebar() {
           {!collapsed && <span>Settings</span>}
         </Link>
 
-        {/* User info */}
         {user && !collapsed && (
           <div className="px-3 py-1">
             <p className="truncate text-xs font-medium">
@@ -192,7 +170,6 @@ export function Sidebar() {
           </div>
         )}
 
-        {/* Logout */}
         <Button
           variant="ghost"
           size={collapsed ? "icon" : "default"}
