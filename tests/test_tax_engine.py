@@ -1,16 +1,14 @@
 """Tests for the tax calculation engine."""
 
-import pytest
 import numpy as np
 
 from retire.engine.tax_engine import (
     TaxEngine,
+    FEDERAL_BRACKETS_HOH_2024,
+    CAPITAL_GAINS_BRACKETS_HOH_2024,
     FEDERAL_BRACKETS_MFJ_2024,
     FEDERAL_BRACKETS_SINGLE_2024,
-    CAPITAL_GAINS_BRACKETS_MFJ_2024,
-    CAPITAL_GAINS_BRACKETS_SINGLE_2024,
     STANDARD_DEDUCTION_2024,
-    STATE_TAX_RATES,
 )
 
 
@@ -41,7 +39,10 @@ class TestTaxEngineInitialization:
         assert engine.filing_status == "married_filing_jointly"
         assert engine.state == "FL"
         assert engine.federal_brackets == FEDERAL_BRACKETS_MFJ_2024
-        assert engine.standard_deduction == STANDARD_DEDUCTION_2024["married_filing_jointly"]
+        assert (
+            engine.standard_deduction
+            == STANDARD_DEDUCTION_2024["married_filing_jointly"]
+        )
         assert engine.ss_tax_threshold_1 == 32000
         assert engine.ss_tax_threshold_2 == 44000
         assert engine.niit_threshold == 250000
@@ -509,8 +510,9 @@ class TestVectorizedTaxCalculations:
                 year_offset=0,
             )[0]
 
-            assert abs(scalar_tax - vec_tax) < 0.01, \
-                f"Mismatch for ({ordinary}, {gains}): {scalar_tax} vs {vec_tax}"
+            assert (
+                abs(scalar_tax - vec_tax) < 0.01
+            ), f"Mismatch for ({ordinary}, {gains}): {scalar_tax} vs {vec_tax}"
 
     def test_vectorized_capital_gains_stacking(self, tax_engine_mfj):
         """Test vectorized capital gains properly stack on ordinary income."""
@@ -622,3 +624,117 @@ class TestEdgeCases:
 
         # With 30 years of inflation, same nominal income should have much lower tax
         assert tax_y30 < tax_y0 * 0.5
+
+
+# ---------------------------------------------------------------------------
+# Salvaged from test_phase2_3_4_fixes.py
+# ---------------------------------------------------------------------------
+
+
+class TestHeadOfHouseholdBrackets:
+    """HoH filing status gets its own brackets."""
+
+    def test_hoh_brackets_exist(self):
+        assert len(FEDERAL_BRACKETS_HOH_2024) == 7
+        assert FEDERAL_BRACKETS_HOH_2024[0].rate == 0.10
+        assert FEDERAL_BRACKETS_HOH_2024[0].max_income == 16550
+
+    def test_hoh_cap_gains_brackets_exist(self):
+        assert len(CAPITAL_GAINS_BRACKETS_HOH_2024) == 3
+        assert CAPITAL_GAINS_BRACKETS_HOH_2024[0].max_income == 63000
+
+    def test_hoh_engine_uses_hoh_brackets(self):
+        engine = TaxEngine(filing_status="head_of_household", state="TX")
+        assert engine.federal_brackets == FEDERAL_BRACKETS_HOH_2024
+        assert engine.capital_gains_brackets == CAPITAL_GAINS_BRACKETS_HOH_2024
+        assert engine.standard_deduction == 21900
+
+    def test_hoh_tax_less_than_single_more_than_mfj(self):
+        single = TaxEngine(filing_status="single", state="TX")
+        hoh = TaxEngine(filing_status="head_of_household", state="TX")
+        mfj = TaxEngine(filing_status="married_filing_jointly", state="TX")
+        income = 100_000
+        assert (
+            mfj.calculate_federal_tax(income)
+            < hoh.calculate_federal_tax(income)
+            < single.calculate_federal_tax(income)
+        )
+
+
+# ---------------------------------------------------------------------------
+# Salvaged from test_phase5_fixes.py
+# ---------------------------------------------------------------------------
+
+
+class TestTaxYearConfig:
+    def test_2024_config(self):
+        from retire.engine.tax_year_config import get_tax_year_config
+
+        config = get_tax_year_config(2024)
+        assert config.year == 2024
+        assert config.oasdi_wage_base == 168_600
+
+    def test_2025_config(self):
+        from retire.engine.tax_year_config import get_tax_year_config
+
+        config = get_tax_year_config(2025)
+        assert config.year == 2025
+        assert config.oasdi_wage_base == 176_100
+
+    def test_unknown_year_falls_back(self):
+        from retire.engine.tax_year_config import get_tax_year_config
+
+        config = get_tax_year_config(2030)
+        # Falls back to the latest configured year (not 2030)
+        assert config.year < 2030
+
+
+# ---------------------------------------------------------------------------
+# Salvaged from test_critical_fixes.py
+# ---------------------------------------------------------------------------
+
+
+class TestTaxEngineDecimalPrecision:
+    def test_federal_tax_single_100k(self):
+        te = TaxEngine(filing_status="single", state="CA")
+        tax = te.calculate_federal_tax(100_000, year_offset=0)
+        assert abs(tax - 13841.0) < 1.0
+
+    def test_scalar_vs_vectorized_within_2_dollars(self):
+        te = TaxEngine(filing_status="single", state="CA")
+        scalar_tax = te.calculate_federal_tax(
+            150_000, capital_gains=20_000, year_offset=0
+        )
+        vec_tax = te.calculate_federal_tax_vectorized(
+            np.array([150_000.0]), np.array([20_000.0]), year_offset=0
+        )[0]
+        assert abs(scalar_tax - vec_tax) < 2.0
+
+
+# ---------------------------------------------------------------------------
+# Salvaged from test_req_remediation.py  (behavioral subset only)
+# ---------------------------------------------------------------------------
+
+
+class TestIRMAASurcharge:
+    """IRMAA surcharge triggers correctly at tier thresholds."""
+
+    def test_irmaa_tier1_surcharge_single(self):
+        from retire.engine.withdrawal import (
+            get_irmaa_surcharge,
+            IRMAA_THRESHOLDS_BY_YEAR,
+        )
+
+        tier1_threshold, tier1_surcharge = IRMAA_THRESHOLDS_BY_YEAR[2024]["single"][0]
+        surcharge = get_irmaa_surcharge(tier1_threshold + 1, is_married=False)
+        assert surcharge == tier1_surcharge
+
+    def test_irmaa_no_surcharge_below_threshold(self):
+        from retire.engine.withdrawal import (
+            get_irmaa_surcharge,
+            IRMAA_THRESHOLDS_BY_YEAR,
+        )
+
+        threshold = IRMAA_THRESHOLDS_BY_YEAR[2024]["single"][0][0]
+        surcharge = get_irmaa_surcharge(threshold - 1, is_married=False)
+        assert surcharge == 0.0

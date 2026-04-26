@@ -164,8 +164,7 @@ class TestPersonModel:
     def test_person_with_earnings_history(self):
         """Test person with earnings history."""
         earnings = [
-            EarningsRecord(year=2015 + i, earnings=60000 + i * 2000)
-            for i in range(10)
+            EarningsRecord(year=2015 + i, earnings=60000 + i * 2000) for i in range(10)
         ]
 
         person = Person(
@@ -352,18 +351,14 @@ class TestScenarioModel:
         """Test pretax_balance computed property."""
         pretax = sample_scenario.pretax_balance
 
-        expected = sum(
-            a.balance for a in sample_scenario.accounts if a.is_pretax
-        )
+        expected = sum(a.balance for a in sample_scenario.accounts if a.is_pretax)
         assert pretax == expected
 
     def test_roth_balance_computed(self, sample_scenario):
         """Test roth_balance computed property."""
         roth = sample_scenario.roth_balance
 
-        expected = sum(
-            a.balance for a in sample_scenario.accounts if a.is_roth
-        )
+        expected = sum(a.balance for a in sample_scenario.accounts if a.is_roth)
         assert roth == expected
 
     def test_taxable_balance_computed(self, sample_scenario):
@@ -641,3 +636,51 @@ class TestModelValidationEdgeCases:
         )
 
         assert person.birth_date == future_date
+
+
+# ---------------------------------------------------------------------------
+# Salvaged from test_phase2_3_4_fixes.py
+# ---------------------------------------------------------------------------
+
+
+class TestPensionDetailsThreadSafety:
+    """PensionDetails methods must not mutate self."""
+
+    def test_get_single_life_benefit_no_mutation(self):
+        from retire.models.income import PensionDetails, SurvivorOption
+
+        pension = PensionDetails(
+            years_of_service=30,
+            final_average_salary=100_000,
+            multiplier=0.02,
+            survivor_option=SurvivorOption.JOINT_50,
+        )
+        original_option = pension.survivor_option
+        pension.get_single_life_benefit()
+        assert pension.survivor_option == original_option
+
+    def test_concurrent_access_safe(self):
+        import threading
+        from retire.models.income import PensionDetails, SurvivorOption
+
+        pension = PensionDetails(
+            years_of_service=30,
+            final_average_salary=100_000,
+            multiplier=0.02,
+            survivor_option=SurvivorOption.JOINT_50,
+        )
+        results, errors = [], []
+
+        def call_single_life():
+            try:
+                results.append(pension.get_single_life_benefit())
+            except Exception as e:
+                errors.append(e)
+
+        threads = [threading.Thread(target=call_single_life) for _ in range(10)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert len(errors) == 0
+        assert all(r == results[0] for r in results)

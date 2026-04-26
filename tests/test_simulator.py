@@ -1,12 +1,7 @@
 """Tests for the simulation engine."""
 
-import pytest
-import numpy as np
-from datetime import date
-
 from retire.engine.simulator import Simulator, SimulationConfig
 from retire.models.scenario import Scenario, WithdrawalStrategy, ReturnModel
-from retire.models.person import Person
 from retire.models.account import Account, AccountType
 from tests.conftest import create_person_with_age
 
@@ -428,12 +423,14 @@ class TestProgressCallback:
         callback_data = []
 
         def progress_callback(stage, current_year, total_years, percent):
-            callback_data.append({
-                'stage': stage,
-                'current': current_year,
-                'total': total_years,
-                'percent': percent
-            })
+            callback_data.append(
+                {
+                    "stage": stage,
+                    "current": current_year,
+                    "total": total_years,
+                    "percent": percent,
+                }
+            )
 
         config = SimulationConfig(
             num_simulations=10,
@@ -442,7 +439,9 @@ class TestProgressCallback:
         )
 
         # Use short simulation
-        sample_scenario.primary.life_expectancy = sample_scenario.primary.current_age + 5
+        sample_scenario.primary.life_expectancy = (
+            sample_scenario.primary.current_age + 5
+        )
 
         sim = Simulator(sample_scenario, config)
         result = sim.run()
@@ -450,7 +449,7 @@ class TestProgressCallback:
         # Callback should have been called multiple times
         assert len(callback_data) > 0
         # Percentage should increase
-        assert callback_data[-1]['percent'] > callback_data[0]['percent']
+        assert callback_data[-1]["percent"] > callback_data[0]["percent"]
 
 
 class TestEdgeCases:
@@ -596,7 +595,9 @@ class TestSimulationResults:
 
     def test_result_percentiles(self, sample_scenario, simulator_config):
         """Test that result percentiles are correctly calculated."""
-        sample_scenario.primary.life_expectancy = sample_scenario.primary.current_age + 10
+        sample_scenario.primary.life_expectancy = (
+            sample_scenario.primary.current_age + 10
+        )
 
         sim = Simulator(sample_scenario, simulator_config)
         result = sim.run()
@@ -611,7 +612,9 @@ class TestSimulationResults:
 
     def test_result_sample_runs(self, sample_scenario, simulator_config):
         """Test that sample runs are included in results."""
-        sample_scenario.primary.life_expectancy = sample_scenario.primary.current_age + 10
+        sample_scenario.primary.life_expectancy = (
+            sample_scenario.primary.current_age + 10
+        )
 
         sim = Simulator(sample_scenario, simulator_config)
         result = sim.run()
@@ -625,7 +628,9 @@ class TestSimulationResults:
 
     def test_result_balance_trajectories(self, sample_scenario, simulator_config):
         """Test that balance trajectories are included."""
-        sample_scenario.primary.life_expectancy = sample_scenario.primary.current_age + 10
+        sample_scenario.primary.life_expectancy = (
+            sample_scenario.primary.current_age + 10
+        )
 
         sim = Simulator(sample_scenario, simulator_config)
         result = sim.run()
@@ -688,3 +693,51 @@ class TestSimulationResults:
 
         # Success rate should be between 0 and 1
         assert 0.0 <= result.success_rate <= 1.0
+
+
+# ---------------------------------------------------------------------------
+# Salvaged from test_phase2_3_4_fixes.py
+# ---------------------------------------------------------------------------
+
+
+def test_roth_conversion_with_progressive_tax():
+    """Roth conversion strategy runs end-to-end without error and uses progressive tax."""
+    from datetime import date
+
+    from retire.models.person import Person
+    from retire.models.scenario import Scenario
+    from retire.models.account import Account, AccountType
+    from retire.engine.simulator import Simulator, SimulationConfig
+
+    scenario = Scenario(
+        name="Roth Test",
+        primary=Person(
+            name="Test",
+            birth_date=date(1966, 1, 1),
+            retirement_age=62,
+            ss_claiming_age=67,
+            estimated_ss_benefit=2_500,
+        ),
+        expected_return=0.07,
+        annual_expenses=60_000,
+        roth_conversion_strategy=True,
+        roth_conversion_limit=50_000,
+    )
+    scenario.accounts = [
+        Account(
+            name="401k",
+            account_type=AccountType.TRADITIONAL_401K,
+            balance=500_000,
+            owner="primary",
+        ),
+        Account(
+            name="Roth IRA",
+            account_type=AccountType.ROTH_IRA,
+            balance=100_000,
+            owner="primary",
+        ),
+    ]
+    result = Simulator(
+        scenario, SimulationConfig(num_simulations=100, random_seed=42)
+    ).run()
+    assert 0.0 <= result.success_rate <= 1.0
