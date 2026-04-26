@@ -7,7 +7,7 @@ Social Security statements.
 
 import re
 from enum import Enum
-from typing import Any, Protocol
+from typing import Any, Optional, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -46,7 +46,7 @@ class ExtractedData(BaseModel):
     document_type: DocumentType = DocumentType.UNKNOWN
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     accounts: list[dict[str, Any]] = Field(default_factory=list)
-    income: float | None = None
+    income: Optional[float] = None
     balances: dict[str, float] = Field(default_factory=dict)
     contributions: dict[str, float] = Field(default_factory=dict)
     raw_text: str = ""
@@ -172,7 +172,7 @@ class DocumentProcessor:
         >>> print(data.document_type, data.balances)
     """
 
-    def __init__(self, ollama_advisor: AIAdvisorProtocol | None = None) -> None:
+    def __init__(self, ollama_advisor: Optional[AIAdvisorProtocol] = None) -> None:
         """Initialize the document processor.
 
         Args:
@@ -196,13 +196,15 @@ class DocumentProcessor:
 
         # Check for Social Security statement
         if any(
-            re.search(pattern, text_lower) for pattern in self._patterns.INSTITUTION_PATTERNS["ssa"]
+            re.search(pattern, text_lower)
+            for pattern in self._patterns.INSTITUTION_PATTERNS["ssa"]
         ):
             return DocumentType.SOCIAL_SECURITY_STATEMENT
 
         # Check for tax return
         if any(
-            re.search(pattern, text_lower) for pattern in self._patterns.INSTITUTION_PATTERNS["irs"]
+            re.search(pattern, text_lower)
+            for pattern in self._patterns.INSTITUTION_PATTERNS["irs"]
         ):
             if re.search(r"form\s+w-?2", text_lower):
                 return DocumentType.PAY_STUB
@@ -265,14 +267,20 @@ class DocumentProcessor:
 
         # Add SS benefit to income if detected
         if ss_benefit is not None:
-            extraction_notes.append(f"Extracted Social Security benefit: ${ss_benefit:,.2f}/month")
+            extraction_notes.append(
+                f"Extracted Social Security benefit: ${ss_benefit:,.2f}/month"
+            )
             if income is None:
                 income = ss_benefit * 12  # Annualize monthly SS benefit
 
         if balances:
-            extraction_notes.append(f"Found {len(balances)} account balance(s)")
+            extraction_notes.append(
+                f"Found {len(balances)} account balance(s)"
+            )
         if contributions:
-            extraction_notes.append(f"Found {len(contributions)} contribution record(s)")
+            extraction_notes.append(
+                f"Found {len(contributions)} contribution record(s)"
+            )
 
         # Use AI extraction if available and confidence is low
         if self.ollama_advisor and confidence < 0.5:
@@ -310,25 +318,41 @@ class DocumentProcessor:
                 confidence=0.0,
                 raw_text="",
                 extraction_notes=[
-                    "PDF extraction requires pypdf library. Install with: pip install pypdf"
+                    "PDF extraction requires pypdf library. "
+                    "Install with: pip install pypdf"
                 ],
             )
 
         try:
-            # Validate file path (SE-007: prevent directory traversal)
-            import tempfile
             from pathlib import Path
 
-            resolved = Path(file_path).resolve()
-            if not resolved.is_file():
+            # Fix E: resolve path once and use only the resolved path throughout
+            import tempfile
+            safe_path = Path(file_path).resolve()
+            if not safe_path.is_file():
                 raise FileNotFoundError(f"File not found: {file_path}")
-            if not str(resolved).endswith(".pdf"):
-                raise ValueError(f"Expected PDF file, got: {resolved.suffix}")
+
+            # Fix G/F: verify PDF magic bytes before any further processing
+            with safe_path.open("rb") as _hdr:
+                header = _hdr.read(5)
+            if header != b"%PDF-":
+                raise ValueError(
+                    f"File does not appear to be a valid PDF (magic bytes check failed): {file_path}"
+                )
+
+            # Fix E: use Path.is_relative_to() (Python 3.9+) instead of str.startswith
             allowed_dir = Path(tempfile.gettempdir()).resolve()
-            if not str(resolved).startswith(str(allowed_dir)):
+            if not safe_path.is_relative_to(allowed_dir):
                 raise ValueError("File path outside allowed directory")
 
-            reader = PdfReader(file_path)
+            # Fix E: size check BEFORE reading content
+            _MAX_PDF_BYTES = 25 * 1024 * 1024  # 25 MB
+            if safe_path.stat().st_size > _MAX_PDF_BYTES:
+                raise ValueError(
+                    f"PDF exceeds maximum allowed size of 25 MB"
+                )
+
+            reader = PdfReader(safe_path)  # Fix E: open resolved path, not original
             text_parts: list[str] = []
             for page in reader.pages:
                 page_text = page.extract_text()
@@ -354,19 +378,14 @@ class DocumentProcessor:
             )
             return result
 
-        except FileNotFoundError:
+        except (FileNotFoundError, ValueError):
+            raise
+        except (OSError, PermissionError) as e:
             return ExtractedData(
                 document_type=DocumentType.UNKNOWN,
                 confidence=0.0,
                 raw_text="",
-                extraction_notes=[f"File not found: {file_path}"],
-            )
-        except Exception as e:
-            return ExtractedData(
-                document_type=DocumentType.UNKNOWN,
-                confidence=0.0,
-                raw_text="",
-                extraction_notes=[f"Error reading PDF: {e!s}"],
+                extraction_notes=[f"Error reading PDF: {str(e)}"],
             )
 
     def extract_from_image(self, file_path: str) -> ExtractedData:
@@ -400,7 +419,9 @@ class DocumentProcessor:
             for pattern in patterns:
                 if re.search(pattern, text_lower):
                     # Look for balance near the account type mention
-                    context_pattern = pattern + r"[^$]*?\$?\s*([\d,]+\.?\d*)"
+                    context_pattern = (
+                        pattern + r"[^$]*?\$?\s*([\d,]+\.?\d*)"
+                    )
                     match = re.search(context_pattern, text_lower)
                     if match:
                         try:
@@ -457,7 +478,7 @@ class DocumentProcessor:
 
         return contributions
 
-    def _extract_ss_benefit(self, text: str) -> float | None:
+    def _extract_ss_benefit(self, text: str) -> Optional[float]:
         """Extract Social Security benefit amount from text.
 
         Args:
@@ -481,7 +502,7 @@ class DocumentProcessor:
 
         return None
 
-    def _extract_income(self, text: str) -> float | None:
+    def _extract_income(self, text: str) -> Optional[float]:
         """Extract income information from text.
 
         Args:
@@ -545,7 +566,10 @@ class DocumentProcessor:
                     }
 
                     # Avoid duplicates
-                    if not any(a["account_type"] == account_info["account_type"] for a in accounts):
+                    if not any(
+                        a["account_type"] == account_info["account_type"]
+                        for a in accounts
+                    ):
                         accounts.append(account_info)
                     break
 
@@ -556,8 +580,8 @@ class DocumentProcessor:
         doc_type: DocumentType,
         balances: dict[str, float],
         contributions: dict[str, float],
-        income: float | None,
-        ss_benefit: float | None,
+        income: Optional[float],
+        ss_benefit: Optional[float],
     ) -> float:
         """Calculate confidence score for extraction results.
 
@@ -592,7 +616,9 @@ class DocumentProcessor:
         # Cap at 1.0
         return min(1.0, score)
 
-    def _use_ai_extraction(self, text: str, doc_type: DocumentType) -> ExtractedData:
+    def _use_ai_extraction(
+        self, text: str, doc_type: DocumentType
+    ) -> ExtractedData:
         """Use AI for enhanced extraction when pattern matching fails.
 
         Args:
@@ -613,12 +639,18 @@ class DocumentProcessor:
         def _sanitize_for_prompt(text: str, max_length: int = 10000) -> str:
             """Strip control characters and limit length before LLM prompt inclusion."""
             import re
-
             text = text[:max_length]
-            text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+            text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', text)
             return text
 
         sanitized_text = _sanitize_for_prompt(text, max_length=4000)
+
+        # Fix C: wrap document text in untrusted-input fence to prevent prompt injection
+        try:
+            from retire.engine.ollama_advisor import USER_INPUT_FENCE, SYSTEM_PROMPT_GUARDRAIL
+            fenced_text = USER_INPUT_FENCE.format(sanitized_text)
+        except ImportError:
+            fenced_text = "\n" + sanitized_text + "\n"
 
         prompt = f"""Analyze this financial document and extract the following information in JSON format:
 - document_type: One of [brokerage_statement, bank_statement, tax_return, social_security_statement, pension_statement, pay_stub, unknown]
@@ -627,16 +659,12 @@ class DocumentProcessor:
 - contributions: Any retirement contributions (employee, employer, total)
 - ss_benefit: Social Security monthly benefit if present
 
-Document text:
-{sanitized_text}
-
-Respond with only valid JSON, no explanation."""
+Document text:{fenced_text}Respond with only valid JSON, no explanation."""
 
         try:
             response = self.ollama_advisor.generate(prompt)
             # Parse AI response (simplified - real implementation would validate JSON)
             import json
-
             data = json.loads(response)
 
             return ExtractedData(
@@ -658,7 +686,7 @@ Respond with only valid JSON, no explanation."""
                 document_type=doc_type,
                 confidence=0.2,
                 raw_text=text,
-                extraction_notes=[f"AI extraction failed: {e!s}"],
+                extraction_notes=[f"AI extraction failed: {str(e)}"],
             )
 
 
@@ -686,7 +714,9 @@ def merge_extracted_data(existing: Scenario, extracted: ExtractedData) -> Scenar
     merge_notes: list[str] = []
 
     # Merge accounts
-    existing_account_keys = {(a.account_type.value, a.owner) for a in existing.accounts}
+    existing_account_keys = {
+        (a.account_type.value, a.owner) for a in existing.accounts
+    }
 
     for extracted_account in extracted.accounts:
         account_type_str = extracted_account.get("account_type")
@@ -711,7 +741,9 @@ def merge_extracted_data(existing: Scenario, extracted: ExtractedData) -> Scenar
                 balance=balance,
             )
             scenario_data["accounts"].append(new_account.model_dump())
-            merge_notes.append(f"Added {account_type.value} account with balance ${balance:,.2f}")
+            merge_notes.append(
+                f"Added {account_type.value} account with balance ${balance:,.2f}"
+            )
         else:
             # Account exists - check if we should update balance
             for i, acc in enumerate(scenario_data["accounts"]):
@@ -738,7 +770,9 @@ def merge_extracted_data(existing: Scenario, extracted: ExtractedData) -> Scenar
                     AccountType.ROTH_401K.value,
                 ]:
                     scenario_data["accounts"][i]["annual_contribution"] = amount
-                    merge_notes.append(f"Updated annual contribution to ${amount:,.2f}")
+                    merge_notes.append(
+                        f"Updated annual contribution to ${amount:,.2f}"
+                    )
                     break
 
     # Merge Social Security benefit (only if not already set)
@@ -751,7 +785,9 @@ def merge_extracted_data(existing: Scenario, extracted: ExtractedData) -> Scenar
             # Income field contains annualized SS benefit
             monthly_benefit = extracted.income / 12
             scenario_data["primary"]["estimated_ss_benefit"] = monthly_benefit
-            merge_notes.append(f"Set estimated SS benefit to ${monthly_benefit:,.2f}/month")
+            merge_notes.append(
+                f"Set estimated SS benefit to ${monthly_benefit:,.2f}/month"
+            )
 
     # Log merge notes
     if merge_notes:
