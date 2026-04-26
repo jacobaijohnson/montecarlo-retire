@@ -6,7 +6,7 @@
 # ============================================================================
 
 # ---- Stage 1: Build Next.js frontend ----
-FROM node:24-alpine AS frontend-builder
+FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS frontend-builder
 WORKDIR /app
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
@@ -16,7 +16,7 @@ ENV NODE_ENV=production
 RUN pnpm build
 
 # ---- Stage 2: Build Python backend ----
-FROM python:3.13-alpine AS backend-builder
+FROM python:3.13.13-alpine3.23@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc AS backend-builder
 WORKDIR /build
 
 RUN apk add --no-cache \
@@ -95,7 +95,10 @@ RUN cd /opt/venv/lib/python3.13/site-packages && \
     echo "Tier 1d: Removed numpy test .so, watchfiles, websockets, plotly, narwhals"
 
 # ---- Stage 3: Production runtime ----
-FROM python:3.13-alpine
+FROM python:3.13.13-alpine3.23@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
+
+# Use busybox ash with pipefail so pipes in RUN fail correctly (DL4006)
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 
 # set version label
 ARG BUILD_DATE
@@ -114,28 +117,47 @@ ENV S6_VERBOSITY=1
 
 # ---- Install s6-overlay ----
 ARG S6_OVERLAY_VERSION="3.2.2.0"
-ADD https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz /tmp
-ADD https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-x86_64.tar.xz /tmp
-RUN tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz && \
-    tar -C / -Jxpf /tmp/s6-overlay-x86_64.tar.xz && \
-    rm -f /tmp/s6-overlay-*.tar.xz
+ARG S6_OVERLAY_NOARCH_SHA256="85848f6baab49fb7832a5557644c73c066899ed458dd1601035cf18e7c759f26"
+ARG S6_OVERLAY_AARCH64_SHA256="50a5d4919e688fafc95ce9cf0055a46f74847517bcf08174bac811de234ec7d2"
+ARG S6_OVERLAY_X86_64_SHA256="5a09e2f1878dc5f7f0211dd7bafed3eee1afe4f813e872fff2ab1957f266c7c0"
+RUN set -eux; \
+    ARCH="$(uname -m)"; \
+    case "${ARCH}" in \
+        x86_64)  ARCH_SHA="${S6_OVERLAY_X86_64_SHA256}" ;; \
+        aarch64) ARCH_SHA="${S6_OVERLAY_AARCH64_SHA256}" ;; \
+        *)       echo "Unsupported arch: ${ARCH}"; exit 1 ;; \
+    esac; \
+    wget -O /tmp/s6-overlay-noarch.tar.xz \
+        "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz"; \
+    echo "${S6_OVERLAY_NOARCH_SHA256}  /tmp/s6-overlay-noarch.tar.xz" | sha256sum -c -; \
+    wget -O /tmp/s6-overlay-arch.tar.xz \
+        "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-${ARCH}.tar.xz"; \
+    echo "${ARCH_SHA}  /tmp/s6-overlay-arch.tar.xz" | sha256sum -c -; \
+    tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz; \
+    tar -C / -Jxpf /tmp/s6-overlay-arch.tar.xz; \
+    rm -f /tmp/s6-overlay-noarch.tar.xz /tmp/s6-overlay-arch.tar.xz
 
 # ---- Install cloudflared (Cloudflare Tunnel — included by default, ~40 MB) ----
 # To build WITHOUT cloudflared (saves ~40 MB):
 #   docker build --build-arg INCLUDE_CLOUDFLARED=false -f Dockerfile.lsio .
 ARG INCLUDE_CLOUDFLARED=true
 ARG CLOUDFLARED_VERSION="2026.3.0"
+ARG CLOUDFLARED_AMD64_SHA256="4a9e50e6d6d798e90fcd01933151a90bf7edd99a0a55c28ad18f2e16263a5c30"
+ARG CLOUDFLARED_ARM64_SHA256="0755ba4cbab59980e6148367fcf53a8f3ec85a97deefd63c2420cf7850769bee"
 RUN if [ "${INCLUDE_CLOUDFLARED}" = "true" ]; then \
         set -eux; \
         ARCH="$(uname -m)"; \
         case "${ARCH}" in \
-            x86_64)  CF_ARCH="amd64" ;; \
-            aarch64) CF_ARCH="arm64" ;; \
-            armv7l)  CF_ARCH="arm"   ;; \
+            x86_64)  CF_ARCH="amd64"; CF_SHA="${CLOUDFLARED_AMD64_SHA256}" ;; \
+            aarch64) CF_ARCH="arm64"; CF_SHA="${CLOUDFLARED_ARM64_SHA256}" ;; \
+            armv7l)  CF_ARCH="arm";   CF_SHA="" ;; \
             *)       echo "Unsupported arch: ${ARCH}"; exit 1 ;; \
         esac; \
-        wget -q -O /usr/local/bin/cloudflared \
+        wget -O /usr/local/bin/cloudflared \
             "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${CF_ARCH}"; \
+        if [ -n "${CF_SHA}" ]; then \
+            echo "${CF_SHA}  /usr/local/bin/cloudflared" | sha256sum -c -; \
+        fi; \
         chmod +x /usr/local/bin/cloudflared; \
         cloudflared --version; \
     else \
@@ -155,8 +177,7 @@ RUN apk add --no-cache \
     jq \
     sqlite \
     tzdata \
-    bash \
-    shadow
+    bash
 
 # ---- Copy Python backend ----
 COPY --from=backend-builder /opt/venv /opt/venv
@@ -193,6 +214,11 @@ RUN mkdir -p \
 
 # ---- Copy s6 service definitions ----
 COPY root/ /
+
+# ---- Create retire user/group at build time (busybox, no shadow required) ----
+# Default PUID/PGID = 1000:1000; override at build time via --build-arg if needed.
+RUN addgroup -g 1000 retire && \
+    adduser -D -u 1000 -G retire -h /config -s /bin/sh retire
 
 # ---- Default environment variables ----
 # LSIO standard

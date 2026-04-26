@@ -84,8 +84,6 @@ services:
     container_name: montecarlo-retire-api
     ports:
       - "8000:8000"
-    volumes:
-      - ./src:/app/src:ro
     environment:
       # Database
       - RETIRE_DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}@postgres:5432/${POSTGRES_DB}

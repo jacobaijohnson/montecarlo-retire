@@ -5,7 +5,7 @@
 # ============================================================================
 # BUILD STAGE (Common)
 # ============================================================================
-FROM python:3.13-slim AS builder
+FROM python:3.13.13-slim@sha256:d2462a6bed37b4fc6cabecf5a2132ae70df772fe03c7393c4d98a0c2fb48aa2e AS builder
 
 WORKDIR /build
 
@@ -46,7 +46,7 @@ RUN uv pip install -e ".[ai]"
 # DEVELOPMENT STAGE
 # Full development environment with dev tools
 # ============================================================================
-FROM python:3.13-slim AS development
+FROM python:3.13.13-slim@sha256:d2462a6bed37b4fc6cabecf5a2132ae70df772fe03c7393c4d98a0c2fb48aa2e AS development
 
 WORKDIR /app
 
@@ -87,7 +87,7 @@ CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000", "--rel
 # PRODUCTION STAGE
 # Minimal production image
 # ============================================================================
-FROM python:3.13-slim AS production
+FROM python:3.13.13-slim@sha256:d2462a6bed37b4fc6cabecf5a2132ae70df772fe03c7393c4d98a0c2fb48aa2e AS production
 
 WORKDIR /app
 
@@ -95,6 +95,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
+    tini \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy virtual environment from production builder
@@ -107,7 +108,7 @@ COPY src/ ./src/
 
 # Copy and set entrypoint script
 COPY docker-entrypoint.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh || true
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Create non-root user for security
 RUN useradd -m -u 1000 -s /bin/bash appuser && \
@@ -124,8 +125,8 @@ ENV RETIRE_DEBUG=false
 EXPOSE 8000
 
 # Health check - verify response body contains healthy status
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl --fail http://localhost:8000/health | grep -q '"status":"healthy"' || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["sh", "-c", "curl -fsS --max-time 5 http://localhost:8000/health | grep -q '\"status\":\"healthy\"'"]
 
-# Run the FastAPI application
+ENTRYPOINT ["/usr/bin/tini", "--", "docker-entrypoint.sh"]
 CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000"]

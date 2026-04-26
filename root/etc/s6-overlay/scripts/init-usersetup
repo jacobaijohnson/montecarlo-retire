@@ -1,7 +1,12 @@
 #!/bin/bash
+set -euo pipefail
+IFS=$'\n\t'
 
 # ============================================================================
-# LSIO-style user setup — maps PUID/PGID to internal 'retire' user
+# LSIO-style user setup
+# The 'retire' user/group are created at image-build time (Dockerfile.lsio)
+# so no shadow tools are required at runtime.
+# This script sets ownership on /config and /app and configures the timezone.
 # ============================================================================
 
 PUID=${PUID:-1000}
@@ -27,13 +32,6 @@ GID/UID
 echo "User UID: ${PUID}"
 echo "User GID: ${PGID}"
 echo "-------------------------------------"
-
-# Create group if it doesn't exist
-groupadd -o -g "$PGID" retire 2>/dev/null || true
-
-# Create user if it doesn't exist
-useradd -o -u "$PUID" -g "$PGID" -d /config -s /bin/bash retire 2>/dev/null || \
-  usermod -o -u "$PUID" -g "$PGID" retire 2>/dev/null || true
 
 # Set ownership of application directories
 echo "[init] Setting permissions..."

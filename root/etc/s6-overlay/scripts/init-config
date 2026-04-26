@@ -83,3 +83,19 @@ done
 chown -R "${PUID}:${PGID}" /config
 
 echo "[init-config] Configuration initialized."
+
+# ---- Enforce RETIRE_AUTH_MODE=required when a Cloudflare Tunnel token is configured ----
+# This must run in the init phase (before services start) so that svc-backend
+# picks up the override via with-contenv.  Setting it in svc-cloudflared/run
+# only affects that service's own environment, not the backend's.
+TOKEN="${TUNNEL_TOKEN:-}"
+if [ -z "${TOKEN}" ] && [ -n "${TUNNEL_TOKEN_FILE:-}" ] && [ -f "${TUNNEL_TOKEN_FILE}" ]; then
+    TOKEN="$(cat "${TUNNEL_TOKEN_FILE}")"
+fi
+if [ -n "${TOKEN}" ] && [ "${RETIRE_AUTH_MODE:-}" != "required" ]; then
+    echo "[init-config] Cloudflare Tunnel token detected — enforcing RETIRE_AUTH_MODE=required"
+    echo "[init-config] Unauthenticated internet access is not safe when a tunnel is active."
+    # Write to s6 container-environment directory so all subsequent with-contenv
+    # service scripts see the updated value.
+    printf '%s' "required" > /run/s6/container_environment/RETIRE_AUTH_MODE
+fi

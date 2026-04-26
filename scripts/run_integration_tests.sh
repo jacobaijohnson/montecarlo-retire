@@ -2,7 +2,8 @@
 # Integration Test Runner Script
 # Manages PostgreSQL container and runs integration tests
 
-set -e
+set -euo pipefail
+IFS=$'\n\t'
 
 # Colors for output
 RED='\033[0;31m'
