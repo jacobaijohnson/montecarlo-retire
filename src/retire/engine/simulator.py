@@ -13,7 +13,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 from retire.exceptions import AgeValidationError
-from retire.models.income import IncomeTaxTreatment
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +129,10 @@ from retire.engine.return_generation import (
 )
 from retire.engine.tax_application import TaxApplier, StandardTaxApplier
 from retire.engine.withdrawal_routing import WithdrawalRouter, StandardWithdrawalRouter
+from retire.engine.income_streams import (
+    IncomeStreamCalculator,
+    StandardIncomeStreamCalculator,
+)
 from retire.engine.tax_engine import TaxEngine
 from retire.engine.rmd import RMDCalculator
 from retire.engine.social_security import SocialSecurityCalculator
@@ -140,7 +143,8 @@ from retire.engine.stochastic_inflation import StochasticInflationModel
 from retire.engine.rebalancing import (
     RebalanceConfig,
     RebalanceFrequency,
-    rebalance_vectorized,
+    Rebalancer,
+    TargetWeightRebalancer,
 )
 from retire.engine.dividend_yield import calculate_dividend_income_vectorized
 from retire.engine.sequence_risk import (
@@ -304,6 +308,8 @@ class Simulator:
         return_generator: ReturnGenerator | None = None,
         tax_applier: TaxApplier | None = None,
         withdrawal_router: WithdrawalRouter | None = None,
+        income_calculator: IncomeStreamCalculator | None = None,
+        rebalancer: Rebalancer | None = None,
     ):
         """
         Initialize simulator.
@@ -323,6 +329,14 @@ class Simulator:
                 a StandardWithdrawalRouter is used (replicates the ordering
                 previously inline in _simulate_distribution_year). Pass a
                 custom router for testing or alternative sourcing strategies.
+            income_calculator: Injectable IncomeStreamCalculator. If None
+                (default), a StandardIncomeStreamCalculator is used (replicates
+                the SS/pension/real-estate logic previously inline in
+                _run_sequential). Pass a custom calculator for testing.
+            rebalancer: Injectable Rebalancer. If None (default), a
+                TargetWeightRebalancer is used (replicates the rebalance_vectorized
+                call previously inline in _simulate_distribution_year). Pass a
+                custom rebalancer for alternative allocation strategies.
 
         Raises:
             AgeValidationError: If retirement_age <= current_age or life_expectancy <= retirement_age
@@ -693,6 +707,33 @@ class Simulator:
             self._withdrawal_router: WithdrawalRouter = withdrawal_router
         else:
             self._withdrawal_router = StandardWithdrawalRouter()
+
+        # P4.2d: Injected IncomeStreamCalculator (dependency injection).
+        # If the caller supplied one, use it directly; otherwise build the default
+        # StandardIncomeStreamCalculator using the already-cached SS calculators
+        # (preserves existing behaviour of the inline SS/pension/RE code).
+        if income_calculator is not None:
+            self._income_calculator: IncomeStreamCalculator = income_calculator
+        else:
+            self._income_calculator = StandardIncomeStreamCalculator(
+                ss_calc_primary=self.ss_calc_primary,
+                ss_calc_spouse=self.ss_calc_spouse,
+            )
+
+        # P4.2d: Injected Rebalancer (dependency injection).
+        # If the caller supplied one, use it directly; otherwise build the default
+        # TargetWeightRebalancer which replicates the rebalance_vectorized call
+        # previously inline in _simulate_distribution_year (preserves behaviour).
+        if rebalancer is not None:
+            self._rebalancer: Rebalancer = rebalancer
+        else:
+            self._rebalancer = TargetWeightRebalancer(
+                initial_pretax_pct=self._init_pretax_pct,
+                initial_roth_pct=self._init_roth_pct,
+                initial_taxable_pct=self._init_taxable_pct,
+                initial_hsa_pct=self._init_hsa_pct,
+                config=self._rebalance_config,
+            )
 
     @cache_simulation_result
     def run(self) -> SimulationResult:
@@ -1350,7 +1391,6 @@ class Simulator:
 
             age = current_age + year_idx
             is_retired = age >= self.scenario.primary.retirement_age
-            is_receiving_ss = age >= self.scenario.primary.ss_claiming_age
 
             # FICA payroll-tax deduction during accumulation
             if not is_retired:
@@ -1374,22 +1414,16 @@ class Simulator:
             sale_proceeds_credit = 0.0
 
             if is_retired:
-                ordinary_stream_income = 0.0
-                cap_gains_stream_income = 0.0
-                tax_free_stream_income = 0.0
-                for stream in self.scenario.income_streams:
-                    if stream.is_active_at_age(age):
-                        cumulative_inf = float(inflation_cumulative[year_idx]) - 1.0
-                        stream_income = stream.get_amount_at_age(age, cumulative_inf)
-                        treatment = getattr(
-                            stream, "tax_treatment", IncomeTaxTreatment.ORDINARY
-                        )
-                        if treatment == IncomeTaxTreatment.TAX_FREE:
-                            tax_free_stream_income += stream_income
-                        elif treatment == IncomeTaxTreatment.CAPITAL_GAINS:
-                            cap_gains_stream_income += stream_income
-                        else:
-                            ordinary_stream_income += stream_income
+                # P4.2d: Delegate income computation to injected IncomeStreamCalculator.
+                # Previously inline loops (income_streams, real_estate annual_cash_flow)
+                # are now encapsulated in StandardIncomeStreamCalculator.
+                cumulative_inf = float(inflation_cumulative[year_idx]) - 1.0
+                _income = self._income_calculator.compute_year_income(
+                    age, self.scenario, cumulative_inf
+                )
+                ordinary_stream_income = _income["ordinary"]
+                cap_gains_stream_income = _income["capital_gains"]
+                tax_free_stream_income = _income["tax_free"]
 
                 total_stream_income = (
                     ordinary_stream_income
@@ -1398,14 +1432,15 @@ class Simulator:
                 )
                 extra_ss_addition = total_stream_income
 
-                real_estate_net = 0.0
+                real_estate_net = _income["real_estate"]
+                # TODO(P4.2e): sale proceeds mutate taxable[:, year_idx] and
+                # require cross-year array state; extracting them into the
+                # IncomeStreamCalculator is deferred to the next phase.
                 for prop in self.scenario.real_estate:
-                    cash_flow = getattr(prop, "annual_cash_flow", 0.0)
-                    real_estate_net += cash_flow
                     planned_sale_age = getattr(prop, "planned_sale_age", None)
                     if planned_sale_age is not None and age == planned_sale_age:
                         sale_proceeds_credit = getattr(prop, "net_sale_proceeds", 0.0)
-                        real_estate_net -= cash_flow
+                        real_estate_net -= getattr(prop, "annual_cash_flow", 0.0)
 
                 annual_debt_payments = 0.0
                 for debt in self.scenario.debts:
@@ -1424,9 +1459,7 @@ class Simulator:
                         hc_engine = HealthcareCostEngine(
                             self.scenario.healthcare_config
                         )
-                        base_ss = (
-                            self._calculate_ss_benefit(age) if is_receiving_ss else 0
-                        )
+                        base_ss = _income["social_security"]
                         estimated_magi = base_ss + total_stream_income
                         estimated_magi += float(
                             np.median(withdrawals[:, max(0, year_idx - 1)])
@@ -1955,26 +1988,23 @@ class Simulator:
         new_taxable = new_taxable * fee_factor
         new_hsa = new_hsa * fee_factor
 
-        # Rebalance account allocations toward year-0 proportions
-        if self._rebalance_config.should_rebalance(year_idx):
-            if (
-                self._init_pretax_pct
-                + self._init_roth_pct
-                + self._init_taxable_pct
-                + self._init_hsa_pct
-                > 0
-            ):
-                new_pretax, new_roth, new_taxable, new_hsa = rebalance_vectorized(
-                    pretax=new_pretax,
-                    roth=new_roth,
-                    taxable=new_taxable,
-                    hsa=new_hsa,
-                    initial_pretax_pct=np.full(n_sims, self._init_pretax_pct),
-                    initial_roth_pct=np.full(n_sims, self._init_roth_pct),
-                    initial_taxable_pct=np.full(n_sims, self._init_taxable_pct),
-                    initial_hsa_pct=np.full(n_sims, self._init_hsa_pct),
-                    drift_threshold=self._rebalance_config.drift_threshold,
-                )
+        # P4.2d: Delegate rebalancing to injected Rebalancer.
+        # Previously inline rebalance_vectorized call; TargetWeightRebalancer
+        # wraps the same logic and checks should_rebalance internally.
+        rebal_result = self._rebalancer.rebalance(
+            balances_by_type={
+                "pretax": new_pretax,
+                "roth": new_roth,
+                "taxable": new_taxable,
+                "hsa": new_hsa,
+            },
+            scenario=self.scenario,
+            year=year_idx,
+        )
+        new_pretax = rebal_result["pretax"]
+        new_roth = rebal_result["roth"]
+        new_taxable = rebal_result["taxable"]
+        new_hsa = rebal_result["hsa"]
 
         # Dividend yield income: add to taxable balance and incorporate
         # into the year's tax calculation (reinvested automatically)

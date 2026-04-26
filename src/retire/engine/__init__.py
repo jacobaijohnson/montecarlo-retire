@@ -9,6 +9,9 @@ Includes institutional-grade modeling frameworks:
 from retire.engine.simulator import Simulator, SimulationConfig
 from retire.engine.returns.lognormal import MonteCarloEngine
 from retire.engine.historical import HistoricalEngine
+# P4.2d injectable components
+from retire.engine.income_streams import IncomeStreamCalculator, StandardIncomeStreamCalculator
+from retire.engine.rebalancing import Rebalancer, TargetWeightRebalancer, GlidePathRebalancer
 
 # Advanced Monte Carlo with multiple sampling methods
 from retire.engine.advanced_monte_carlo import (
