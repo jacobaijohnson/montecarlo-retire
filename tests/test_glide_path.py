@@ -14,16 +14,16 @@ import pytest
 
 from retire.engine.modern_techniques import (
     GlidePathConfig,
-    GlidePathType,
     GlidePathResult,
-    calculate_rising_glide_path,
-    calculate_declining_glide_path,
+    GlidePathType,
+    apply_glide_path_to_returns,
     calculate_bond_tent_glide_path,
+    calculate_declining_glide_path,
     calculate_glide_path,
     calculate_glide_path_detailed,
-    get_glide_path_timeline,
-    apply_glide_path_to_returns,
+    calculate_rising_glide_path,
     compare_glide_path_strategies,
+    get_glide_path_timeline,
 )
 
 
@@ -273,12 +273,12 @@ class TestCalculateGlidePathDetailed:
     def test_has_all_fields(self):
         """Test that result has all expected fields."""
         result = calculate_glide_path_detailed(5)
-        assert hasattr(result, 'equity_pct')
-        assert hasattr(result, 'bond_pct')
-        assert hasattr(result, 'strategy_type')
-        assert hasattr(result, 'years_into_retirement')
-        assert hasattr(result, 'phase')
-        assert hasattr(result, 'rationale')
+        assert hasattr(result, "equity_pct")
+        assert hasattr(result, "bond_pct")
+        assert hasattr(result, "strategy_type")
+        assert hasattr(result, "years_into_retirement")
+        assert hasattr(result, "phase")
+        assert hasattr(result, "rationale")
 
     def test_rising_equity_phases(self):
         """Test phase identification for rising equity."""
@@ -318,12 +318,12 @@ class TestGetGlidePathTimeline:
         """Test timeline entry structure."""
         timeline = get_glide_path_timeline()
         entry = timeline[0]
-        assert 'year' in entry
-        assert 'label' in entry
-        assert 'equity_pct' in entry
-        assert 'bond_pct' in entry
-        assert 'phase' in entry
-        assert 'rationale' in entry
+        assert "year" in entry
+        assert "label" in entry
+        assert "equity_pct" in entry
+        assert "bond_pct" in entry
+        assert "phase" in entry
+        assert "rationale" in entry
 
     def test_timeline_progression(self):
         """Test that rising equity timeline shows increasing equity."""
@@ -334,8 +334,8 @@ class TestGetGlidePathTimeline:
             years_after_retirement=15,
         )
 
-        equity_start = timeline[0]['equity_pct']  # Year 0
-        equity_end = timeline[-1]['equity_pct']   # Year 15
+        equity_start = timeline[0]["equity_pct"]  # Year 0
+        equity_end = timeline[-1]["equity_pct"]  # Year 15
         assert equity_end > equity_start
 
 
@@ -359,7 +359,7 @@ class TestApplyGlidePathToReturns:
         """Test pre-retirement uses pre_retirement_equity_pct."""
         n_sims, n_years = 10, 20
         equity_returns = np.ones((n_sims, n_years)) * 0.10  # 10% return
-        bond_returns = np.ones((n_sims, n_years)) * 0.04   # 4% return
+        bond_returns = np.ones((n_sims, n_years)) * 0.04  # 4% return
 
         config = GlidePathConfig(pre_retirement_equity_pct=0.70)
 

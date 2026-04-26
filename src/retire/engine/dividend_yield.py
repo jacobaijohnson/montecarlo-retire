@@ -11,11 +11,8 @@ yield modeling.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
-import numpy as np
 from numpy.typing import NDArray
-
 
 # Dividend yield assumptions by asset class (as of 2024).
 # These are approximations and should be updated periodically.
@@ -23,28 +20,29 @@ from numpy.typing import NDArray
 # International: MSCI EAFE yield ~3.0%
 # Bonds: Bloomberg Agg yield ~4.5%
 DIVIDEND_YIELDS: dict[str, float] = {
-    "us_equity": 0.015,      # ~1.5% S&P 500 dividend yield
-    "intl_equity": 0.025,    # ~2.5% international equity yield
-    "us_bond": 0.04,         # ~4.0% US aggregate bond yield
-    "tips": 0.02,            # ~2.0% TIPS real yield
-    "cash": 0.045,           # ~4.5% money market (current)
-    "reit": 0.04,            # ~4.0% REIT dividend yield
+    "us_equity": 0.015,  # ~1.5% S&P 500 dividend yield
+    "intl_equity": 0.025,  # ~2.5% international equity yield
+    "us_bond": 0.04,  # ~4.0% US aggregate bond yield
+    "tips": 0.02,  # ~2.0% TIPS real yield
+    "cash": 0.045,  # ~4.5% money market (current)
+    "reit": 0.04,  # ~4.0% REIT dividend yield
 }
 
 # Qualified dividend percentages (eligible for lower CG tax rates)
 QUALIFIED_DIVIDEND_PCT: dict[str, float] = {
-    "us_equity": 0.95,       # Most S&P dividends are qualified
-    "intl_equity": 0.70,     # Many international dividends are qualified
-    "us_bond": 0.0,          # Bond interest is ordinary income
-    "tips": 0.0,             # TIPS interest is ordinary income
-    "cash": 0.0,             # Money market interest is ordinary income
-    "reit": 0.0,             # REIT dividends are generally ordinary
+    "us_equity": 0.95,  # Most S&P dividends are qualified
+    "intl_equity": 0.70,  # Many international dividends are qualified
+    "us_bond": 0.0,  # Bond interest is ordinary income
+    "tips": 0.0,  # TIPS interest is ordinary income
+    "cash": 0.0,  # Money market interest is ordinary income
+    "reit": 0.0,  # REIT dividends are generally ordinary
 }
 
 
 @dataclass
 class DividendIncome:
     """Breakdown of dividend/yield income by tax treatment."""
+
     qualified_dividends: float
     ordinary_dividends: float
     interest_income: float
@@ -64,7 +62,7 @@ class DividendIncome:
 def calculate_dividend_income(
     balance: float,
     asset_class: str = "us_equity",
-    yield_override: Optional[float] = None,
+    yield_override: float | None = None,
 ) -> DividendIncome:
     """Calculate annual dividend/yield income from a position.
 
@@ -79,7 +77,9 @@ def calculate_dividend_income(
     # NOTE: Using static yield without dividend growth model.
     # Dividend growth has historically tracked GDP growth (~2-3% real).
     # Gordon Growth Model: expected_return = dividend_yield + growth_rate
-    total_yield = yield_override if yield_override is not None else DIVIDEND_YIELDS.get(asset_class, 0.015)
+    total_yield = (
+        yield_override if yield_override is not None else DIVIDEND_YIELDS.get(asset_class, 0.015)
+    )
     total_income = balance * total_yield
 
     qualified_pct = QUALIFIED_DIVIDEND_PCT.get(asset_class, 0.0)

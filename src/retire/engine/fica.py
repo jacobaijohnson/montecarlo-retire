@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 from retire.engine.tax_year_config import SS_WAGE_BASE
 
-
 # 2024 FICA parameters (updated annually by SSA)
 OASDI_RATE_EMPLOYEE = 0.062
 OASDI_RATE_EMPLOYER = 0.062
@@ -25,6 +24,7 @@ def get_ss_wage_base(year: int) -> float:
     latest = max(SS_WAGE_BASE.keys())
     return SS_WAGE_BASE[latest]
 
+
 MEDICARE_RATE_EMPLOYEE = 0.0145
 MEDICARE_RATE_EMPLOYER = 0.0145
 ADDITIONAL_MEDICARE_RATE = 0.009
@@ -35,6 +35,7 @@ ADDITIONAL_MEDICARE_THRESHOLD_MFJ = 250_000
 @dataclass(frozen=True)
 class FICAResult:
     """Result of FICA tax calculation."""
+
     employee_oasdi: float
     employee_medicare: float
     employee_additional_medicare: float

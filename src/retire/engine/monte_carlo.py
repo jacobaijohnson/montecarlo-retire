@@ -1,7 +1,5 @@
 """Monte Carlo return generator using log-normal distribution."""
 
-from typing import Optional
-
 import numpy as np
 from numpy.typing import NDArray
 
@@ -13,7 +11,7 @@ class MonteCarloEngine:
         self,
         mean: float = 0.07,
         std_dev: float = 0.15,
-        seed: Optional[int] = None,
+        seed: int | None = None,
     ):
         """
         Initialize Monte Carlo engine.
@@ -60,9 +58,7 @@ class MonteCarloEngine:
         # Since Var(1+r) = Var(r) (shifting by constant doesn't change variance),
         # arithmetic_var = std_dev^2 is correct.
         arithmetic_var = self.std_dev**2
-        mu = np.log(arithmetic_mean) - 0.5 * np.log(
-            1 + arithmetic_var / arithmetic_mean**2
-        )
+        mu = np.log(arithmetic_mean) - 0.5 * np.log(1 + arithmetic_var / arithmetic_mean**2)
         sigma = np.sqrt(np.log(1 + arithmetic_var / arithmetic_mean**2))
 
         # Generate log-normal returns

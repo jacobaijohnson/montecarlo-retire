@@ -167,10 +167,7 @@ def ss_calculator() -> SocialSecurityCalculator:
 def sample_earnings_history() -> list[EarningsRecord]:
     """Create a sample earnings history for SS calculations."""
     # 35 years of earnings from age 25 to 60
-    return [
-        EarningsRecord(year=1990 + i, earnings=50000 + i * 2000)
-        for i in range(35)
-    ]
+    return [EarningsRecord(year=1990 + i, earnings=50000 + i * 2000) for i in range(35)]
 
 
 @pytest.fixture
@@ -190,13 +187,31 @@ def fixed_returns() -> np.ndarray:
     return np.full((100, 30), 0.07)
 
 
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """
+    Reset the in-memory rate limiter singleton between tests.
+
+    The rate limiter is a global singleton whose state accumulates across
+    test functions (all sharing the same "unknown" client IP). Without a
+    reset, tests that hit rate-limited endpoints fail with 429 after just
+    a few requests within the 60-second window.
+    """
+    import retire.api.rate_limit as rl
+
+    rl._rate_limiter = None
+    yield
+    rl._rate_limiter = None
+
+
 # Helper functions for tests
+
 
 def assert_approx_equal(
     actual: float,
     expected: float,
     rel_tolerance: float = 0.01,
-    abs_tolerance: float = 0.01
+    abs_tolerance: float = 0.01,
 ):
     """
     Assert that two values are approximately equal.
@@ -214,8 +229,9 @@ def assert_approx_equal(
     diff = abs(actual - expected)
     # Use the larger of relative and absolute tolerance
     threshold = max(abs(expected * rel_tolerance), abs_tolerance)
-    assert diff < threshold, \
+    assert diff < threshold, (
         f"Expected {expected}, got {actual} (diff: {diff}, threshold: {threshold})"
+    )
 
 
 def create_person_with_age(current_age: int, **kwargs) -> Person:
