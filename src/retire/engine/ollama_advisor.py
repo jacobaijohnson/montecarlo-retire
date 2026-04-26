@@ -2,7 +2,6 @@
 
 import logging
 import time
-from typing import Optional
 
 import httpx
 from pydantic import BaseModel, Field
@@ -14,10 +13,10 @@ from retire.models.simulation import SimulationResult
 # Import conversation history for logging (optional — module was pruned in Layer 1 cleanup)
 try:
     from utils.conversation_history import (
-        get_conversation_history,
-        ConversationType,
         AdvisorRole,
         ConversationContext,
+        ConversationType,
+        get_conversation_history,
     )
 except ImportError:
     get_conversation_history = None
@@ -133,14 +132,14 @@ class OllamaModelError(OllamaError):
 class OllamaAdvisor:
     """AI-powered retirement scenario advisor using local Ollama models."""
 
-    def __init__(self, config: Optional[OllamaConfig] = None):
+    def __init__(self, config: OllamaConfig | None = None):
         """Initialize the advisor with optional configuration.
 
         Args:
             config: Ollama configuration. Uses defaults if not provided.
         """
         self.config = config or OllamaConfig()
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
         """Get or create the async HTTP client."""
@@ -246,9 +245,7 @@ class OllamaAdvisor:
                 f"Cannot connect to Ollama at {self.config.host}. Error: {e}"
             ) from e
         except httpx.HTTPStatusError as e:
-            raise OllamaModelError(
-                f"Failed to pull model '{model_name}': {e.response.text}"
-            ) from e
+            raise OllamaModelError(f"Failed to pull model '{model_name}': {e.response.text}") from e
         except Exception as e:
             raise OllamaModelError(f"Error pulling model '{model_name}': {e}") from e
 
@@ -288,8 +285,7 @@ class OllamaAdvisor:
             return data.get("response", "").strip()
         except httpx.ConnectError as e:
             raise OllamaConnectionError(
-                f"Cannot connect to Ollama at {self.config.host}. "
-                f"Is Ollama running? Error: {e}"
+                f"Cannot connect to Ollama at {self.config.host}. Is Ollama running? Error: {e}"
             ) from e
         except httpx.TimeoutException as e:
             raise OllamaTimeoutError(
@@ -355,8 +351,7 @@ class OllamaAdvisor:
                             continue
         except httpx.ConnectError as e:
             raise OllamaConnectionError(
-                f"Cannot connect to Ollama at {self.config.host}. "
-                f"Is Ollama running? Error: {e}"
+                f"Cannot connect to Ollama at {self.config.host}. Is Ollama running? Error: {e}"
             ) from e
         except httpx.TimeoutException as e:
             raise OllamaTimeoutError(
@@ -412,67 +407,71 @@ class OllamaAdvisor:
         ]
 
         if scenario.spouse:
-            context_parts.extend([
+            context_parts.extend(
+                [
+                    "",
+                    "--- Spouse ---",
+                    f"Current Age: {scenario.spouse.current_age}",
+                    f"Retirement Age: {scenario.spouse.retirement_age}",
+                    f"Life Expectancy: {scenario.spouse.life_expectancy}",
+                ]
+            )
+
+        context_parts.extend(
+            [
                 "",
-                "--- Spouse ---",
-                f"Current Age: {scenario.spouse.current_age}",
-                f"Retirement Age: {scenario.spouse.retirement_age}",
-                f"Life Expectancy: {scenario.spouse.life_expectancy}",
-            ])
+                "--- Portfolio ---",
+                f"Total Balance: ${scenario.total_balance:,.0f}",
+                f"  Pre-tax (401k/IRA): ${scenario.pretax_balance:,.0f}",
+                f"  Roth: ${scenario.roth_balance:,.0f}",
+                f"  Taxable: ${scenario.taxable_balance:,.0f}",
+                f"  HSA: ${scenario.hsa_balance:,.0f}",
+                "",
+                "--- Assumptions ---",
+                f"Expected Return: {scenario.expected_return:.1%}",
+                f"Return Std Dev: {scenario.return_std_dev:.1%}",
+                f"Inflation Rate: {scenario.inflation_rate:.1%}",
+                f"Withdrawal Strategy: {strategy_name}",
+                f"Withdrawal Rate: {scenario.withdrawal_rate:.1%}",
+                f"Annual Expenses: ${scenario.annual_expenses:,.0f}",
+                f"Filing Status: {scenario.filing_status.replace('_', ' ').title()}",
+                f"Roth Conversions: {'Yes' if scenario.roth_conversion_strategy else 'No'}",
+            ]
+        )
 
-        context_parts.extend([
-            "",
-            "--- Portfolio ---",
-            f"Total Balance: ${scenario.total_balance:,.0f}",
-            f"  Pre-tax (401k/IRA): ${scenario.pretax_balance:,.0f}",
-            f"  Roth: ${scenario.roth_balance:,.0f}",
-            f"  Taxable: ${scenario.taxable_balance:,.0f}",
-            f"  HSA: ${scenario.hsa_balance:,.0f}",
-            "",
-            "--- Assumptions ---",
-            f"Expected Return: {scenario.expected_return:.1%}",
-            f"Return Std Dev: {scenario.return_std_dev:.1%}",
-            f"Inflation Rate: {scenario.inflation_rate:.1%}",
-            f"Withdrawal Strategy: {strategy_name}",
-            f"Withdrawal Rate: {scenario.withdrawal_rate:.1%}",
-            f"Annual Expenses: ${scenario.annual_expenses:,.0f}",
-            f"Filing Status: {scenario.filing_status.replace('_', ' ').title()}",
-            f"Roth Conversions: {'Yes' if scenario.roth_conversion_strategy else 'No'}",
-        ])
-
-        context_parts.extend([
-            "",
-            "=== SIMULATION RESULTS ===",
-            f"Simulations Run: {result.num_simulations:,}",
-            f"Years Simulated: {result.simulation_years}",
-            "",
-            "--- Success Metrics ---",
-            f"Success Rate: {result.success_rate:.1%}",
-            f"Median Years Money Lasted: {result.median_years_lasted:.1f}",
-            "",
-            "--- Final Balance Distribution ---",
-            f"5th Percentile: ${result.percentile_5_balance:,.0f}",
-            f"10th Percentile: ${result.percentile_10_balance:,.0f}",
-            f"25th Percentile: ${result.percentile_25_balance:,.0f}",
-            f"Median (50th): ${result.median_final_balance:,.0f}",
-            f"Mean: ${result.mean_final_balance:,.0f}",
-            f"75th Percentile: ${result.percentile_75_balance:,.0f}",
-            f"90th Percentile: ${result.percentile_90_balance:,.0f}",
-            f"95th Percentile: ${result.percentile_95_balance:,.0f}",
-            "",
-            "--- Legacy ---",
-            f"Median Legacy Amount: ${result.median_legacy:,.0f}",
-            f"Mean Legacy Amount: ${result.mean_legacy:,.0f}",
-            "",
-            "--- Other Metrics ---",
-            f"Average Withdrawal: ${result.average_withdrawal:,.0f}",
-            f"Average Effective Tax Rate: {result.average_effective_tax_rate:.1%}",
-        ])
+        context_parts.extend(
+            [
+                "",
+                "=== SIMULATION RESULTS ===",
+                f"Simulations Run: {result.num_simulations:,}",
+                f"Years Simulated: {result.simulation_years}",
+                "",
+                "--- Success Metrics ---",
+                f"Success Rate: {result.success_rate:.1%}",
+                f"Median Years Money Lasted: {result.median_years_lasted:.1f}",
+                "",
+                "--- Final Balance Distribution ---",
+                f"5th Percentile: ${result.percentile_5_balance:,.0f}",
+                f"10th Percentile: ${result.percentile_10_balance:,.0f}",
+                f"25th Percentile: ${result.percentile_25_balance:,.0f}",
+                f"Median (50th): ${result.median_final_balance:,.0f}",
+                f"Mean: ${result.mean_final_balance:,.0f}",
+                f"75th Percentile: ${result.percentile_75_balance:,.0f}",
+                f"90th Percentile: ${result.percentile_90_balance:,.0f}",
+                f"95th Percentile: ${result.percentile_95_balance:,.0f}",
+                "",
+                "--- Legacy ---",
+                f"Median Legacy Amount: ${result.median_legacy:,.0f}",
+                f"Mean Legacy Amount: ${result.mean_legacy:,.0f}",
+                "",
+                "--- Other Metrics ---",
+                f"Average Withdrawal: ${result.average_withdrawal:,.0f}",
+                f"Average Effective Tax Rate: {result.average_effective_tax_rate:.1%}",
+            ]
+        )
 
         if result.rmd_stress_years:
-            context_parts.append(
-                f"RMD Stress Years (RMD > needs): {result.rmd_stress_years}"
-            )
+            context_parts.append(f"RMD Stress Years (RMD > needs): {result.rmd_stress_years}")
 
         return "\n".join(part for part in context_parts if part is not None)
 
@@ -491,7 +490,7 @@ class OllamaAdvisor:
         years_to_retirement = scenario.primary.retirement_age - scenario.primary.current_age
 
         return ConversationContext(
-            scenario_id=scenario.id if hasattr(scenario, 'id') else scenario.name,
+            scenario_id=scenario.id if hasattr(scenario, "id") else scenario.name,
             scenario_name=scenario.name,
             success_rate=result.success_rate,
             median_final_balance=result.median_final_balance,
@@ -526,7 +525,7 @@ class OllamaAdvisor:
             context = self._create_context_snapshot(scenario, result)
 
             history.add_conversation(
-                scenario_id=scenario.id if hasattr(scenario, 'id') else scenario.name,
+                scenario_id=scenario.id if hasattr(scenario, "id") else scenario.name,
                 conversation_type=conversation_type,
                 advisor_role=advisor_role,
                 ai_response=response,
@@ -561,9 +560,7 @@ class OllamaAdvisor:
 
     # Analysis Methods
 
-    async def analyze_scenario(
-        self, scenario: Scenario, result: SimulationResult
-    ) -> str:
+    async def analyze_scenario(self, scenario: Scenario, result: SimulationResult) -> str:
         """Provide overall analysis of a retirement scenario.
 
         Args:
@@ -577,7 +574,7 @@ class OllamaAdvisor:
         context = self._build_context(scenario, result)
 
         # Include historical context if available
-        scenario_id = scenario.id if hasattr(scenario, 'id') else scenario.name
+        scenario_id = scenario.id if hasattr(scenario, "id") else scenario.name
         historical_context = self.get_historical_context(scenario_id)
 
         prompt = f"""{context}
@@ -613,9 +610,7 @@ Please be specific with numbers and provide actionable insights."""
 
         return response
 
-    async def analyze_scenario_stream(
-        self, scenario: Scenario, result: SimulationResult
-    ):
+    async def analyze_scenario_stream(self, scenario: Scenario, result: SimulationResult):
         """Stream analysis of a retirement scenario.
 
         Args:
@@ -672,9 +667,7 @@ Use clear, accessible language."""
 
         return await self._call_ollama(prompt, SYSTEM_PROMPT_EXPLAINER)
 
-    async def suggest_improvements(
-        self, scenario: Scenario, result: SimulationResult
-    ) -> list[str]:
+    async def suggest_improvements(self, scenario: Scenario, result: SimulationResult) -> list[str]:
         """Generate actionable suggestions to improve the retirement plan.
 
         Args:
@@ -688,7 +681,7 @@ Use clear, accessible language."""
         context = self._build_context(scenario, result)
 
         # Include historical context to avoid repeating suggestions
-        scenario_id = scenario.id if hasattr(scenario, 'id') else scenario.name
+        scenario_id = scenario.id if hasattr(scenario, "id") else scenario.name
         historical_context = self.get_historical_context(scenario_id)
 
         prompt = f"""{context}
@@ -742,9 +735,7 @@ IMPORTANT: If you've given this user advice before (see previous conversations a
 
         return suggestions
 
-    async def suggest_improvements_stream(
-        self, scenario: Scenario, result: SimulationResult
-    ):
+    async def suggest_improvements_stream(self, scenario: Scenario, result: SimulationResult):
         """Stream improvement suggestions.
 
         Args:
@@ -823,9 +814,7 @@ If the question cannot be fully answered with the available data, say so and pro
         async for token in self._stream_ollama(prompt, SYSTEM_PROMPT_ADVISOR):
             yield token
 
-    async def summarize_for_beginner(
-        self, scenario: Scenario, result: SimulationResult
-    ) -> str:
+    async def summarize_for_beginner(self, scenario: Scenario, result: SimulationResult) -> str:
         """Provide a simple, beginner-friendly summary.
 
         Args:
@@ -854,9 +843,7 @@ Imagine you're explaining this to a friend who knows nothing about finance."""
 
         return await self._call_ollama(prompt, SYSTEM_PROMPT_EXPLAINER)
 
-    async def summarize_for_beginner_stream(
-        self, scenario: Scenario, result: SimulationResult
-    ):
+    async def summarize_for_beginner_stream(self, scenario: Scenario, result: SimulationResult):
         """Stream beginner-friendly summary.
 
         Args:
@@ -886,9 +873,10 @@ Imagine you're explaining this to a friend who knows nothing about finance."""
         async for token in self._stream_ollama(prompt, SYSTEM_PROMPT_EXPLAINER):
             yield token
 
-
     async def eli5_complete_review(
-        self, scenario: Scenario, result: SimulationResult,
+        self,
+        scenario: Scenario,
+        result: SimulationResult,
         stress_test_results: dict | None = None,
         sensitivity_results: dict | None = None,
     ):
@@ -916,10 +904,18 @@ Imagine you're explaining this to a friend who knows nothing about finance."""
         monthly_withdrawal = annual_withdrawal / 12
         ss_annual = (scenario.primary.estimated_ss_benefit or 0) * 12
         total_retirement_income = annual_withdrawal + ss_annual
-        income_vs_expenses = total_retirement_income / scenario.annual_expenses if scenario.annual_expenses > 0 else 1
+        income_vs_expenses = (
+            total_retirement_income / scenario.annual_expenses
+            if scenario.annual_expenses > 0
+            else 1
+        )
 
         # Safe withdrawal comparison
-        swr = result.safe_withdrawal_rate_90 if hasattr(result, 'safe_withdrawal_rate_90') and result.safe_withdrawal_rate_90 else 0.035
+        swr = (
+            result.safe_withdrawal_rate_90
+            if hasattr(result, "safe_withdrawal_rate_90") and result.safe_withdrawal_rate_90
+            else 0.035
+        )
         wr_vs_safe = scenario.withdrawal_rate / swr if swr > 0 else 1
 
         extra_context = f"""
@@ -933,13 +929,13 @@ Money you plan to withdraw each year: ${annual_withdrawal:,.0f} (${monthly_withd
 Social Security income: ${ss_annual:,.0f}/year
 Total retirement income: ${total_retirement_income:,.0f}/year
 Your expenses in retirement: ${scenario.annual_expenses:,.0f}/year
-Income covers {income_vs_expenses*100:.0f}% of expenses
+Income covers {income_vs_expenses * 100:.0f}% of expenses
 
-Your withdrawal rate: {scenario.withdrawal_rate*100:.1f}%
-Safe withdrawal rate (90% confidence): {swr*100:.2f}%
-Your rate is {wr_vs_safe*100:.0f}% of the safe rate (under 100% is good, over 100% is risky)
+Your withdrawal rate: {scenario.withdrawal_rate * 100:.1f}%
+Safe withdrawal rate (90% confidence): {swr * 100:.2f}%
+Your rate is {wr_vs_safe * 100:.0f}% of the safe rate (under 100% is good, over 100% is risky)
 
-Success rate: {result.success_rate*100:.1f}% (this means {(1-result.success_rate)*100:.1f}% chance of running out of money)
+Success rate: {result.success_rate * 100:.1f}% (this means {(1 - result.success_rate) * 100:.1f}% chance of running out of money)
 
 If things go BADLY (worst 5%): You'd have ${result.percentile_5_balance:,.0f} left
 If things go NORMALLY (median): You'd have ${result.median_final_balance:,.0f} left
@@ -956,17 +952,23 @@ Surplus/Deficit: ${total_retirement_income - scenario.annual_expenses:,.0f}/year
         # Add stress test results if available
         if stress_test_results:
             extra_context += "\n=== STRESS TESTS (Historical Scenarios) ===\n"
-            scenarios_passed = sum(1 for r in stress_test_results.values() if not r.ran_out_of_money)
+            scenarios_passed = sum(
+                1 for r in stress_test_results.values() if not r.ran_out_of_money
+            )
             total_scenarios = len(stress_test_results)
             extra_context += f"Scenarios survived: {scenarios_passed} out of {total_scenarios}\n"
 
             for name, res in stress_test_results.items():
                 status = "✅ SURVIVED" if not res.ran_out_of_money else "❌ FAILED"
-                pct_change = ((res.ending_portfolio - res.starting_portfolio) / res.starting_portfolio) * 100
+                pct_change = (
+                    (res.ending_portfolio - res.starting_portfolio) / res.starting_portfolio
+                ) * 100
                 extra_context += f"- {res.scenario_name}: {status} (ended at ${res.ending_portfolio:,.0f}, {pct_change:+.0f}%)\n"
 
             if scenarios_passed == total_scenarios:
-                extra_context += "\nSTRESS TEST VERDICT: EXCELLENT - Your plan survived ALL historical crises!\n"
+                extra_context += (
+                    "\nSTRESS TEST VERDICT: EXCELLENT - Your plan survived ALL historical crises!\n"
+                )
             elif scenarios_passed >= total_scenarios * 0.7:
                 extra_context += "\nSTRESS TEST VERDICT: OKAY - Your plan survived most historical crises, but has some vulnerabilities.\n"
             else:
@@ -974,12 +976,12 @@ Surplus/Deficit: ${total_retirement_income - scenario.annual_expenses:,.0f}/year
 
         # Add sensitivity analysis if available
         if sensitivity_results:
-            tornado = sensitivity_results.get('tornado_data', {})
+            tornado = sensitivity_results.get("tornado_data", {})
             if tornado:
                 extra_context += "\n=== SENSITIVITY ANALYSIS (What Matters Most) ===\n"
-                variables = tornado.get('variables', [])
-                low_impacts = tornado.get('low_impacts', [])
-                high_impacts = tornado.get('high_impacts', [])
+                variables = tornado.get("variables", [])
+                low_impacts = tornado.get("low_impacts", [])
+                high_impacts = tornado.get("high_impacts", [])
 
                 for i, var in enumerate(variables[:5]):  # Top 5
                     low = low_impacts[i] if i < len(low_impacts) else 0
@@ -1038,8 +1040,8 @@ If you could only change ONE thing, what should it be and why?
 
 ## 📊 ALL YOUR NUMBERS (SIMPLE VERSION)
 Go through EACH major stat and explain what it means in simple terms:
-- Success rate: what does {result.success_rate*100:.0f}% actually mean?
-- Withdrawal rate: is {scenario.withdrawal_rate*100:.1f}% too much, too little, or just right?
+- Success rate: what does {result.success_rate * 100:.0f}% actually mean?
+- Withdrawal rate: is {scenario.withdrawal_rate * 100:.1f}% too much, too little, or just right?
 - Final balance percentiles: what do these ranges tell us?
 - Safe withdrawal rate: why does this matter?
 
@@ -1049,9 +1051,7 @@ If something is confusing, explain it like you're talking to a smart friend who 
         async for token in self._stream_ollama(prompt, SYSTEM_PROMPT_ELI5):
             yield token
 
-    async def actionable_advice_stream(
-        self, scenario: Scenario, result: SimulationResult
-    ):
+    async def actionable_advice_stream(self, scenario: Scenario, result: SimulationResult):
         """Stream specific, actionable advice based on the scenario.
 
         This is different from general improvements - it's focused on
@@ -1069,13 +1069,23 @@ If something is confusing, explain it like you're talking to a smart friend who 
         # Identify the key issues
         issues = []
         if result.success_rate < 0.80:
-            issues.append(f"LOW SUCCESS RATE: Only {result.success_rate*100:.0f}% - high risk of running out of money")
+            issues.append(
+                f"LOW SUCCESS RATE: Only {result.success_rate * 100:.0f}% - high risk of running out of money"
+            )
         if result.percentile_5_balance < 0:
-            issues.append("WORST CASE IS BANKRUPTCY: In bad scenarios, you run out of money completely")
+            issues.append(
+                "WORST CASE IS BANKRUPTCY: In bad scenarios, you run out of money completely"
+            )
 
-        swr = result.safe_withdrawal_rate_90 if hasattr(result, 'safe_withdrawal_rate_90') and result.safe_withdrawal_rate_90 else 0.035
+        swr = (
+            result.safe_withdrawal_rate_90
+            if hasattr(result, "safe_withdrawal_rate_90") and result.safe_withdrawal_rate_90
+            else 0.035
+        )
         if scenario.withdrawal_rate > swr * 1.2:  # 20% above safe rate
-            issues.append(f"WITHDRAWAL TOO HIGH: Taking {scenario.withdrawal_rate*100:.1f}% but safe rate is {swr*100:.1f}%")
+            issues.append(
+                f"WITHDRAWAL TOO HIGH: Taking {scenario.withdrawal_rate * 100:.1f}% but safe rate is {swr * 100:.1f}%"
+            )
 
         if scenario.primary.retirement_age - scenario.primary.current_age < 5:
             issues.append("RETIRING SOON: Limited time to make major changes")
@@ -1149,8 +1159,7 @@ def _get_local_ip_addresses() -> set[str]:
         # Method 3: macOS-specific - use ipconfig
         try:
             result = subprocess.run(
-                ["ipconfig", "getifaddr", "en0"],
-                capture_output=True, text=True, timeout=2
+                ["ipconfig", "getifaddr", "en0"], capture_output=True, text=True, timeout=2
             )
             if result.returncode == 0 and result.stdout.strip():
                 local_ips.add(result.stdout.strip())
@@ -1160,8 +1169,7 @@ def _get_local_ip_addresses() -> set[str]:
         # Method 4: Also try en1 (some Macs use this for WiFi)
         try:
             result = subprocess.run(
-                ["ipconfig", "getifaddr", "en1"],
-                capture_output=True, text=True, timeout=2
+                ["ipconfig", "getifaddr", "en1"], capture_output=True, text=True, timeout=2
             )
             if result.returncode == 0 and result.stdout.strip():
                 local_ips.add(result.stdout.strip())
@@ -1172,6 +1180,7 @@ def _get_local_ip_addresses() -> set[str]:
         try:
             # Use netifaces if available for comprehensive list
             import netifaces
+
             for iface in netifaces.interfaces():
                 addrs = netifaces.ifaddresses(iface)
                 if netifaces.AF_INET in addrs:
@@ -1265,10 +1274,10 @@ async def detect_ollama_servers(
 
     if hosts is None:
         hosts = [
-            "http://localhost:11434",      # Default local
-            "http://127.0.0.1:11434",      # Alternative local
+            "http://localhost:11434",  # Default local
+            "http://127.0.0.1:11434",  # Alternative local
             "http://host.docker.internal:11434",  # Docker host
-            "http://ollama:11434",         # Docker compose service name
+            "http://ollama:11434",  # Docker compose service name
         ]
 
     # Add LAN IPs to scan if enabled
@@ -1368,12 +1377,8 @@ async def check_ollama_status(host: str = "http://localhost:11434") -> dict:
                 "connected": connected,
                 "host": host,
                 "models": models,
-                "recommended": {
-                    k: v for k, v in RECOMMENDED_MODELS.items() if k in models
-                },
-                "missing_recommended": [
-                    k for k in RECOMMENDED_MODELS if k not in models
-                ],
+                "recommended": {k: v for k, v in RECOMMENDED_MODELS.items() if k in models},
+                "missing_recommended": [k for k in RECOMMENDED_MODELS if k not in models],
             }
         except OllamaConnectionError as e:
             return {

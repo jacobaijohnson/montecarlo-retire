@@ -1,16 +1,12 @@
 """Tests for the tax calculation engine."""
 
-import pytest
 import numpy as np
 
 from retire.engine.tax_engine import (
-    TaxEngine,
     FEDERAL_BRACKETS_MFJ_2024,
     FEDERAL_BRACKETS_SINGLE_2024,
-    CAPITAL_GAINS_BRACKETS_MFJ_2024,
-    CAPITAL_GAINS_BRACKETS_SINGLE_2024,
     STANDARD_DEDUCTION_2024,
-    STATE_TAX_RATES,
+    TaxEngine,
 )
 
 
@@ -498,9 +494,7 @@ class TestVectorizedTaxCalculations:
 
         for ordinary, gains in test_cases:
             # Scalar
-            scalar_tax = tax_engine_single.calculate_federal_tax(
-                ordinary, gains, year_offset=0
-            )
+            scalar_tax = tax_engine_single.calculate_federal_tax(ordinary, gains, year_offset=0)
 
             # Vectorized with single element
             vec_tax = tax_engine_single.calculate_federal_tax_vectorized(
@@ -509,8 +503,9 @@ class TestVectorizedTaxCalculations:
                 year_offset=0,
             )[0]
 
-            assert abs(scalar_tax - vec_tax) < 0.01, \
+            assert abs(scalar_tax - vec_tax) < 0.01, (
                 f"Mismatch for ({ordinary}, {gains}): {scalar_tax} vs {vec_tax}"
+            )
 
     def test_vectorized_capital_gains_stacking(self, tax_engine_mfj):
         """Test vectorized capital gains properly stack on ordinary income."""
@@ -519,9 +514,7 @@ class TestVectorizedTaxCalculations:
         ordinary = np.array([30000, 60000, 100000, 200000, 400000])
         gains = np.full(n_sims, 50000)
 
-        taxes = tax_engine_mfj.calculate_federal_tax_vectorized(
-            ordinary, gains, year_offset=0
-        )
+        taxes = tax_engine_mfj.calculate_federal_tax_vectorized(ordinary, gains, year_offset=0)
 
         # Higher ordinary income should lead to higher total tax
         # (because gains are pushed into higher brackets)

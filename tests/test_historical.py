@@ -46,16 +46,12 @@ class TestMarketDataConstant:
         """Return values should be within reasonable bounds (-50% to +60%)."""
         for year, entry in MARKET_DATA.items():
             ret = entry["return"]
-            assert -0.50 <= ret <= 0.60, (
-                f"Year {year} has unreasonable return: {ret}"
-            )
+            assert -0.50 <= ret <= 0.60, f"Year {year} has unreasonable return: {ret}"
 
     def test_phase_values_are_strings(self):
         """All phase values should be non-empty strings."""
         for year, entry in MARKET_DATA.items():
-            assert isinstance(entry["phase"], str), (
-                f"Year {year} phase is not a string"
-            )
+            assert isinstance(entry["phase"], str), f"Year {year} phase is not a string"
             assert len(entry["phase"]) > 0, f"Year {year} has empty phase"
 
     def test_bear_values_are_booleans(self):
@@ -69,9 +65,7 @@ class TestMarketDataConstant:
         """Verify actual historical bear market years are marked correctly."""
         expected_bear_years = [2002, 2008, 2022]
         for year in expected_bear_years:
-            assert MARKET_DATA[year]["bear"] is True, (
-                f"Year {year} should be marked as bear market"
-            )
+            assert MARKET_DATA[year]["bear"] is True, f"Year {year} should be marked as bear market"
 
     def test_bear_market_count(self):
         """Verify the total number of bear markets in the data."""
@@ -171,8 +165,7 @@ class TestGenerateReturnsWithProvidedProjections:
         first_sim = returns[0, :]
         for sim in range(1, 100):
             np.testing.assert_array_equal(
-                returns[sim, :], first_sim,
-                err_msg=f"Simulation {sim} differs from simulation 0"
+                returns[sim, :], first_sim, err_msg=f"Simulation {sim} differs from simulation 0"
             )
 
     def test_returns_deterministic_across_calls(self, engine: HistoricalEngine):
@@ -232,17 +225,13 @@ class TestGenerateReturnsWithBootstrap:
         historical_set = set(engine.historical_returns)
 
         for val in returns.flatten():
-            assert val in historical_set, (
-                f"Value {val} not found in historical returns"
-            )
+            assert val in historical_set, f"Value {val} not found in historical returns"
 
     def test_different_simulations_get_different_values(self, engine: HistoricalEngine):
         """Different simulations should have different return sequences."""
         returns = engine.generate_returns(100, 30)
         unique_rows = len(set(tuple(row) for row in returns))
-        assert unique_rows == 100, (
-            "Expected all simulations to be unique, but found duplicates"
-        )
+        assert unique_rows == 100, "Expected all simulations to be unique, but found duplicates"
 
     def test_bootstrap_is_stochastic(self, engine: HistoricalEngine):
         """Multiple calls should (very likely) produce different results."""
@@ -300,9 +289,7 @@ class TestBlockBootstrapAutocorrelation:
                         break
 
         ratio = consecutive_pairs_found / total_pairs_checked
-        assert ratio > 0.5, (
-            f"Expected >50% consecutive pairs preserved, got {ratio:.1%}"
-        )
+        assert ratio > 0.5, f"Expected >50% consecutive pairs preserved, got {ratio:.1%}"
 
     def test_block_size_affects_structure(self, engine: HistoricalEngine):
         """Block bootstrap should maintain some temporal structure."""
@@ -318,9 +305,7 @@ class TestBlockBootstrapAutocorrelation:
                     runs_of_same_sign += 1
 
         same_sign_ratio = runs_of_same_sign / total_transitions
-        assert same_sign_ratio > 0.6, (
-            f"Expected some sign persistence, got {same_sign_ratio:.1%}"
-        )
+        assert same_sign_ratio > 0.6, f"Expected some sign persistence, got {same_sign_ratio:.1%}"
 
 
 class TestGetBearMarketYears:
@@ -513,19 +498,15 @@ class TestReturnStatistics:
         bootstrap_mean = np.mean(returns)
 
         assert np.isclose(bootstrap_mean, historical_mean, atol=0.02), (
-            f"Bootstrap mean {bootstrap_mean} differs from "
-            f"historical mean {historical_mean}"
+            f"Bootstrap mean {bootstrap_mean} differs from historical mean {historical_mean}"
         )
 
-    def test_bootstrap_returns_std_similar_to_historical(
-        self, bootstrap_engine: HistoricalEngine
-    ):
+    def test_bootstrap_returns_std_similar_to_historical(self, bootstrap_engine: HistoricalEngine):
         """Bootstrap std should be similar to historical std."""
         historical_std = np.std(bootstrap_engine.historical_returns)
         returns = bootstrap_engine.generate_returns(1000, 50)
         bootstrap_std = np.std(returns)
 
         assert np.isclose(bootstrap_std, historical_std, atol=0.03), (
-            f"Bootstrap std {bootstrap_std} differs from "
-            f"historical std {historical_std}"
+            f"Bootstrap std {bootstrap_std} differs from historical std {historical_std}"
         )

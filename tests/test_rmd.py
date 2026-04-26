@@ -1,10 +1,8 @@
 """Tests for Required Minimum Distribution (RMD) calculations."""
 
-import pytest
 import numpy as np
-from datetime import date
 
-from retire.engine.rmd import RMDCalculator, UNIFORM_LIFETIME_TABLE
+from retire.engine.rmd import UNIFORM_LIFETIME_TABLE, RMDCalculator
 
 
 class TestRMDCalculatorInitialization:
@@ -348,8 +346,9 @@ class TestLifetimeRMDProjections:
         # Balance might grow despite RMDs
         # Check that at least some years have growing balance
         growing_years = sum(
-            1 for i in range(1, len(projections))
-            if projections[i]["balance"] > projections[i-1]["balance"]
+            1
+            for i in range(1, len(projections))
+            if projections[i]["balance"] > projections[i - 1]["balance"]
         )
 
         assert growing_years > 0
@@ -522,8 +521,7 @@ class TestEdgeCases:
 
         # Calculate RMDs for different ages
         rmds = {
-            age: calc.calculate(age=age, pretax_balance=balance)
-            for age in [72, 75, 80, 85, 90, 95]
+            age: calc.calculate(age=age, pretax_balance=balance) for age in [72, 75, 80, 85, 90, 95]
         }
 
         # Verify increasing RMD amounts
@@ -532,5 +530,5 @@ class TestEdgeCases:
             # RMD amount might not strictly increase if balance is declining
             # But RMD percentage should increase
             pct_current = rmds[ages[i]] / balance
-            pct_next = rmds[ages[i+1]] / balance
+            pct_next = rmds[ages[i + 1]] / balance
             assert pct_next > pct_current

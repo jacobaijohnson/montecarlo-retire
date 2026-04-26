@@ -1,15 +1,14 @@
 """Comprehensive API tests for simulation endpoints."""
 
+import uuid
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
-import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 
 from retire.main import app
 from retire.models.simulation import SimulationResult, SimulationRun, YearlySnapshot
-
 
 client = TestClient(app)
 
@@ -127,16 +126,16 @@ def mock_simulation_result(mock_simulation_run):
         median_legacy=400000.0,
         mean_legacy=480000.0,
         years=years,
-        balance_p5=[base_balance * (0.9 ** i) * 0.3 for i in years],
-        balance_p10=[base_balance * (0.92 ** i) * 0.4 for i in years],
-        balance_p25=[base_balance * (0.95 ** i) * 0.6 for i in years],
-        balance_p50=[base_balance * (0.97 ** i) * 0.8 for i in years],
-        balance_p75=[base_balance * (0.99 ** i) for i in years],
-        balance_p90=[base_balance * (1.01 ** i) * 1.1 for i in years],
-        balance_p95=[base_balance * (1.03 ** i) * 1.2 for i in years],
-        withdrawal_p25=[35000.0 * (1.03 ** i) for i in years],
-        withdrawal_p50=[40000.0 * (1.03 ** i) for i in years],
-        withdrawal_p75=[45000.0 * (1.03 ** i) for i in years],
+        balance_p5=[base_balance * (0.9**i) * 0.3 for i in years],
+        balance_p10=[base_balance * (0.92**i) * 0.4 for i in years],
+        balance_p25=[base_balance * (0.95**i) * 0.6 for i in years],
+        balance_p50=[base_balance * (0.97**i) * 0.8 for i in years],
+        balance_p75=[base_balance * (0.99**i) for i in years],
+        balance_p90=[base_balance * (1.01**i) * 1.1 for i in years],
+        balance_p95=[base_balance * (1.03**i) * 1.2 for i in years],
+        withdrawal_p25=[35000.0 * (1.03**i) for i in years],
+        withdrawal_p50=[40000.0 * (1.03**i) for i in years],
+        withdrawal_p75=[45000.0 * (1.03**i) for i in years],
         sample_runs=[mock_simulation_run],
         average_withdrawal=42000.0,
         average_effective_tax_rate=0.18,
@@ -185,10 +184,11 @@ class TestRunSimulation:
         """Test running simulation with valid scenario returns correct response."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -216,10 +216,11 @@ class TestRunSimulation:
         """Test that simulation response contains all required fields."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -255,11 +256,12 @@ class TestRunSimulation:
         scenario_id = mock_scenario_orm.id
         custom_num_simulations = 500
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator, \
-             patch("retire.api.simulations.SimulationConfig") as MockConfig:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+            patch("retire.api.simulations.SimulationConfig") as MockConfig,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -275,7 +277,7 @@ class TestRunSimulation:
 
             response = client.post(
                 f"/api/v1/simulations/{scenario_id}/run",
-                json={"num_simulations": custom_num_simulations}
+                json={"num_simulations": custom_num_simulations},
             )
 
             assert response.status_code == 200
@@ -294,11 +296,12 @@ class TestRunSimulation:
         scenario_id = mock_scenario_orm.id
         random_seed = 42
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator, \
-             patch("retire.api.simulations.SimulationConfig") as MockConfig:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+            patch("retire.api.simulations.SimulationConfig") as MockConfig,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -312,8 +315,7 @@ class TestRunSimulation:
             MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/v1/simulations/{scenario_id}/run",
-                json={"random_seed": random_seed}
+                f"/api/v1/simulations/{scenario_id}/run", json={"random_seed": random_seed}
             )
 
             assert response.status_code == 200
@@ -355,10 +357,11 @@ class TestRunSimulation:
         """Test that simulation result is saved to repository."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -386,10 +389,11 @@ class TestRunSimulation:
         for success_rate in [0.0, 0.5, 0.75, 0.9, 1.0]:
             mock_simulation_result.success_rate = success_rate
 
-            with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-                 patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-                 patch("retire.api.simulations.Simulator") as MockSimulator:
-
+            with (
+                patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+                patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+                patch("retire.api.simulations.Simulator") as MockSimulator,
+            ):
                 mock_scenario_repo = AsyncMock()
                 mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
                 mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -503,7 +507,6 @@ class TestGetLatestSimulation:
             assert data["run_at"] == "2024-06-15T14:30:00"
 
 
-
 # Integration Tests
 
 
@@ -511,16 +514,21 @@ class TestSimulationIntegration:
     """Integration tests for simulation workflow."""
 
     def test_run_then_get_latest(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario, mock_simulation_result_orm
+        self,
+        mock_scenario_orm,
+        mock_simulation_result,
+        mock_pydantic_scenario,
+        mock_simulation_result_orm,
     ):
         """Test running simulation then getting latest result."""
         scenario_id = mock_scenario_orm.id
 
         # First, run simulation
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -558,10 +566,11 @@ class TestSimulationEdgeCases:
         """Test behavior when num_simulations is set to minimum."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -576,8 +585,7 @@ class TestSimulationEdgeCases:
             MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/v1/simulations/{scenario_id}/run",
-                json={"num_simulations": 1}
+                f"/api/v1/simulations/{scenario_id}/run", json={"num_simulations": 1}
             )
 
             assert response.status_code == 200
@@ -588,10 +596,11 @@ class TestSimulationEdgeCases:
         """Test behavior when num_simulations is very large."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -606,8 +615,7 @@ class TestSimulationEdgeCases:
             MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/v1/simulations/{scenario_id}/run",
-                json={"num_simulations": 10000}
+                f"/api/v1/simulations/{scenario_id}/run", json={"num_simulations": 10000}
             )
 
             assert response.status_code == 200
@@ -618,10 +626,11 @@ class TestSimulationEdgeCases:
         """Test simulation with result showing zero balances."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -649,10 +658,11 @@ class TestSimulationEdgeCases:
         """Test simulation with 100% success rate."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
@@ -678,10 +688,11 @@ class TestSimulationEdgeCases:
         """Test simulation with 0% success rate."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo, \
-             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo, \
-             patch("retire.api.simulations.Simulator") as MockSimulator:
-
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.api.simulations.Simulator") as MockSimulator,
+        ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
             mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)

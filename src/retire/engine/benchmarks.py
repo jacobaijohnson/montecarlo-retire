@@ -17,12 +17,8 @@ References:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
-import numpy as np
-from numpy.typing import NDArray
-
 
 # FIDELITY SALARY MULTIPLIER BENCHMARKS
 
@@ -33,7 +29,7 @@ from numpy.typing import NDArray
 # - 7% average return
 # - 45% replacement ratio from savings (rest from Social Security)
 FIDELITY_SALARY_MULTIPLIERS = {
-    25: 0.0,   # Just starting
+    25: 0.0,  # Just starting
     30: 1.0,
     35: 2.0,
     40: 3.0,
@@ -48,6 +44,7 @@ FIDELITY_SALARY_MULTIPLIERS = {
 @dataclass
 class SalaryMultiplierResult:
     """Result of salary multiplier analysis."""
+
     current_age: int
     current_savings: float
     annual_salary: float
@@ -56,7 +53,7 @@ class SalaryMultiplierResult:
     multiplier_gap: float  # Positive = ahead, negative = behind
     on_track: bool
     status: str  # "ahead", "on_track", "slightly_behind", "significantly_behind"
-    catch_up_savings_rate: Optional[float]  # Additional savings rate needed
+    catch_up_savings_rate: float | None  # Additional savings rate needed
     projected_multiplier_at_67: float
 
 
@@ -159,8 +156,8 @@ def calculate_salary_multiplier(
         gap_to_fill = target_savings - fv_current
 
         if expected_return > 0:
-            required_annual = gap_to_fill * expected_return / (
-                (1 + expected_return) ** years_to_retirement - 1
+            required_annual = (
+                gap_to_fill * expected_return / ((1 + expected_return) ** years_to_retirement - 1)
             )
         else:
             required_annual = gap_to_fill / years_to_retirement
@@ -184,8 +181,10 @@ def calculate_salary_multiplier(
 
 # RETIREMENT READINESS SCORE
 
+
 class ReadinessLevel(Enum):
     """Retirement readiness levels."""
+
     EXCELLENT = "excellent"
     GOOD = "good"
     FAIR = "fair"
@@ -268,7 +267,7 @@ def calculate_readiness_score(
 
     # Project retirement income
     # Assume 4% withdrawal + SS + pension
-    projected_portfolio = current_savings * (1.07 ** years_to_retirement)
+    projected_portfolio = current_savings * (1.07**years_to_retirement)
     portfolio_income = projected_portfolio * 0.04
     total_retirement_income = portfolio_income + expected_social_security + pension_amount
 
@@ -331,11 +330,11 @@ def calculate_readiness_score(
 
     # Calculate overall score
     overall_score = int(
-        savings_score * 0.40 +
-        income_score * 0.25 +
-        healthcare_score * 0.15 +
-        debt_score * 0.10 +
-        planning_score * 0.10
+        savings_score * 0.40
+        + income_score * 0.25
+        + healthcare_score * 0.15
+        + debt_score * 0.10
+        + planning_score * 0.10
     )
 
     # Determine level
@@ -402,9 +401,11 @@ def calculate_readiness_score(
 
 # INCOME REPLACEMENT RATIO ANALYSIS
 
+
 @dataclass
 class ReplacementRatioAnalysis:
     """Analysis of income replacement in retirement."""
+
     current_income: float
     target_replacement_ratio: float  # Typically 70-90%
 
@@ -507,6 +508,7 @@ def analyze_replacement_ratio(
 
 # SAVINGS RATE RECOMMENDATIONS
 
+
 def get_recommended_savings_rate(
     current_age: int,
     current_savings: float,
@@ -537,8 +539,8 @@ def get_recommended_savings_rate(
 
     # Required annual savings (as annuity)
     if expected_return > 0:
-        required_annual = needed * expected_return / (
-            (1 + expected_return) ** years_to_retirement - 1
+        required_annual = (
+            needed * expected_return / ((1 + expected_return) ** years_to_retirement - 1)
         )
     else:
         required_annual = needed / years_to_retirement
@@ -579,6 +581,7 @@ def get_recommended_savings_rate(
 
 
 # BENCHMARK COMPARISON TABLE
+
 
 def get_benchmark_comparison(
     current_age: int,

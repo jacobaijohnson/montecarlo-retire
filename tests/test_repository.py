@@ -1,18 +1,18 @@
 """Tests for database repository layer."""
 
 import os
+from collections.abc import AsyncGenerator
 from datetime import date
-from typing import AsyncGenerator
 
 import pytest
 import pytest_asyncio
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from retire.db.models import Base, ScenarioORM, AccountORM
+from retire.db.models import AccountORM, Base, ScenarioORM
 from retire.db.repository import ScenarioRepository, SimulationResultRepository
-from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
+from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
 from retire.models.simulation import SimulationResult
 
 
@@ -64,7 +64,7 @@ async def async_engine():
 
 
 @pytest_asyncio.fixture
-async def async_session(async_engine) -> AsyncGenerator[AsyncSession, None]:
+async def async_session(async_engine) -> AsyncGenerator[AsyncSession]:
     """Create an async session for testing."""
     async_session_maker = async_sessionmaker(
         async_engine,
@@ -292,9 +292,7 @@ class TestScenarioRepository:
         assert len(fetched.accounts) == len(created.accounts)
 
     @pytest.mark.asyncio
-    async def test_get_by_id_returns_none_for_invalid_id(
-        self, async_session: AsyncSession
-    ):
+    async def test_get_by_id_returns_none_for_invalid_id(self, async_session: AsyncSession):
         """Test that get_by_id returns None for a non-existent ID."""
         repo = ScenarioRepository(async_session)
         fetched = await repo.get_by_id("non-existent-id-12345")
@@ -431,9 +429,7 @@ class TestScenarioRepository:
         assert len(accounts) == 0
 
     @pytest.mark.asyncio
-    async def test_delete_returns_false_for_invalid_id(
-        self, async_session: AsyncSession
-    ):
+    async def test_delete_returns_false_for_invalid_id(self, async_session: AsyncSession):
         """Test that delete() returns False for a non-existent ID."""
         repo = ScenarioRepository(async_session)
         result = await repo.delete("non-existent-id-12345")
@@ -486,9 +482,7 @@ class TestScenarioRepository:
         assert clone_fetched.expected_return == sample_scenario.expected_return
 
     @pytest.mark.asyncio
-    async def test_clone_returns_none_for_invalid_id(
-        self, async_session: AsyncSession
-    ):
+    async def test_clone_returns_none_for_invalid_id(self, async_session: AsyncSession):
         """Test that clone() returns None for a non-existent ID."""
         repo = ScenarioRepository(async_session)
         result = await repo.clone("non-existent-id-12345", "New Name")
@@ -627,7 +621,10 @@ class TestSimulationResultRepository:
         assert saved.detailed_results is not None
         assert saved.detailed_results["years"] == sample_simulation_result.years
         assert saved.detailed_results["balance_p50"] == sample_simulation_result.balance_p50
-        assert saved.detailed_results["average_withdrawal"] == sample_simulation_result.average_withdrawal
+        assert (
+            saved.detailed_results["average_withdrawal"]
+            == sample_simulation_result.average_withdrawal
+        )
 
     @pytest.mark.asyncio
     async def test_get_latest_returns_most_recent(
@@ -666,9 +663,7 @@ class TestSimulationResultRepository:
         assert latest is None
 
     @pytest.mark.asyncio
-    async def test_get_latest_returns_none_for_invalid_scenario(
-        self, async_session: AsyncSession
-    ):
+    async def test_get_latest_returns_none_for_invalid_scenario(self, async_session: AsyncSession):
         """Test that get_latest() returns None for a non-existent scenario."""
         repo = SimulationResultRepository(async_session)
         latest = await repo.get_latest("non-existent-scenario-id")

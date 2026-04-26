@@ -15,16 +15,17 @@ Token verification supports two methods:
 from __future__ import annotations
 
 import logging
-from typing import Annotated, Optional
+from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from retire.config import settings, AuthMode
+from retire.config import AuthMode, settings
 from retire.db.engine import get_db
-from .service import get_auth_service, AuthService
+
 from .models import User, UserRole
+from .service import AuthService, get_auth_service
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +35,9 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=Fals
 
 
 async def get_token_from_header(
-    bearer: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
-    oauth_token: Optional[str] = Depends(oauth2_scheme),
-) -> Optional[str]:
+    bearer: HTTPAuthorizationCredentials | None = Depends(http_bearer),
+    oauth_token: str | None = Depends(oauth2_scheme),
+) -> str | None:
     """Extract authentication token from request headers."""
     if bearer and bearer.credentials:
         return bearer.credentials
@@ -49,7 +50,7 @@ async def _verify_jwt_token(
     token: str,
     auth_service: AuthService,
     db: AsyncSession,
-) -> Optional[User]:
+) -> User | None:
     """
     Verify a JWT token using JWKS (Better Auth) first, then fall back to local HS256.
 
@@ -61,6 +62,7 @@ async def _verify_jwt_token(
     if settings.jwks_enabled:
         try:
             from .jwks_verifier import get_jwks_verifier
+
             verifier = get_jwks_verifier()
             claims = await verifier.verify_token(token)
             if claims:
@@ -138,7 +140,7 @@ async def _verify_jwt_token(
 
 
 async def get_current_user(
-    token: Optional[str] = Depends(get_token_from_header),
+    token: str | None = Depends(get_token_from_header),
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
 ) -> User:
@@ -181,10 +183,10 @@ async def get_current_user(
 
 
 async def get_current_user_optional(
-    token: Optional[str] = Depends(get_token_from_header),
+    token: str | None = Depends(get_token_from_header),
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-) -> Optional[User]:
+) -> User | None:
     """
     Get the current user if authenticated, None otherwise.
 
@@ -234,11 +236,12 @@ def require_auth(
         async def protected_endpoint(user: User = Depends(require_auth())):
             ...
     """
+
     async def dependency(
-        token: Optional[str] = Depends(get_token_from_header),
+        token: str | None = Depends(get_token_from_header),
         db: AsyncSession = Depends(get_db),
         auth_service: AuthService = Depends(get_auth_service),
-    ) -> Optional[User]:
+    ) -> User | None:
         # In LOCAL mode, always return mock user regardless of required setting
         if settings.auth_mode == AuthMode.LOCAL:
             return User(
@@ -295,6 +298,7 @@ def require_role(
         ):
             ...
     """
+
     async def dependency(
         current_user: User = Depends(get_current_user),
     ) -> User:
@@ -310,5 +314,5 @@ def require_role(
 
 # Type aliases for cleaner endpoint signatures
 CurrentUser = Annotated[User, Depends(get_current_user)]
-OptionalUser = Annotated[Optional[User], Depends(get_current_user_optional)]
+OptionalUser = Annotated[User | None, Depends(get_current_user_optional)]
 ActiveUser = Annotated[User, Depends(get_current_active_user)]
