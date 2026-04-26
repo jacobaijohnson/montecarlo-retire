@@ -44,5 +44,9 @@ visualize/
 # Docker
 *.bak
 
+# Docker secrets directory — never commit secret files; only the placeholder is tracked
+secrets/*
+!secrets/.gitkeep
+
 # Streamlit
 .streamlit/

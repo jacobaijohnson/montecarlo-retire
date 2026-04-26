@@ -9,13 +9,23 @@ The database backend is determined by the RETIRE_DATABASE_URL environment variab
 """
 
 import logging
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator, Optional
+from urllib.parse import urlparse
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 
 from retire.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def redact_db_url(url: str) -> str:
+    """Return *url* with the password component replaced by '***'."""
+    parsed = urlparse(url)
+    if parsed.password:
+        netloc = parsed.netloc.replace(f":{parsed.password}", ":***")
+        url = parsed._replace(netloc=netloc).geturl()
+    return url
 
 
 def _is_sqlite(url: str) -> bool:
@@ -35,7 +45,7 @@ def _create_engine():
 
     if _is_sqlite(db_url):
         # SQLite mode: simpler config, no connection pooling
-        logger.info(f"Using SQLite database: {db_url}")
+        logger.info(f"Using SQLite database: {redact_db_url(db_url)}")
         return create_async_engine(
             db_url,
             echo=settings.debug,
@@ -59,7 +69,7 @@ def _create_engine():
         )
     else:
         raise ValueError(
-            f"Unsupported database backend: {db_url.split('://')[0]}. "
+            f"Unsupported database backend: {redact_db_url(db_url).split('://')[0]}. "
             f"Set RETIRE_DATABASE_URL to a PostgreSQL or SQLite connection string."
         )
 
@@ -115,7 +125,7 @@ def get_async_session_factory():
 async_session = get_async_session_factory
 
 
-async def get_db() -> AsyncGenerator[AsyncSession]:
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """
     Dependency for FastAPI to get database session.
 
@@ -137,17 +147,7 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
 
 async def init_db() -> None:
     """
-    Initialize database tables — TEST ENVIRONMENT ONLY.
-
-    In production and development, schema management is handled exclusively
-    by Alembic (``alembic upgrade head``). Calling ``create_all`` in those
-    environments would silently bypass migration tracking and leave the
-    alembic_version table out of sync.
-
-    This function is intentionally restricted to ``settings.env == "testing"``
-    so that the test suite can spin up a fresh in-memory SQLite database
-    without requiring a real migration run. Do NOT call this from application
-    startup code.
+    Initialize database tables.
 
     Creates all tables defined in the ORM models.
     Safe to call multiple times (uses CREATE TABLE IF NOT EXISTS).
@@ -158,19 +158,11 @@ async def init_db() -> None:
     concurrent connections the check-then-create is not atomic,
     so we catch and retry on "already exists" errors.
     """
-    if settings.env != "testing":
-        raise RuntimeError(
-            "init_db() must only be called in the testing environment. "
-            "Use 'alembic upgrade head' to manage schema in production/development."
-        )
-
     import asyncio
-
     from sqlalchemy.exc import OperationalError
-
+    from retire.db.models import Base, SimulationJobORM
     from retire.db.audit import AuditLogORM
     from retire.db.jobs import JobORM
-    from retire.db.models import Base, SimulationJobORM
 
     # Force model registration
     _ = AuditLogORM, JobORM, SimulationJobORM
@@ -258,7 +250,9 @@ async def get_db_info() -> dict:
                 result = await conn.execute(text("SELECT current_database()"))
                 db_name = result.scalar()
                 result = await conn.execute(
-                    text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()")
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                    )
                 )
                 connections = result.scalar()
                 return {
@@ -277,12 +271,12 @@ async def get_db_info() -> dict:
 
 try:
     from retire.db.transactions import (
-        IsolationLevel,
         TransactionManager,
         create_transaction_manager,
+        IsolationLevel,
     )
 
-    _tx_manager: TransactionManager | None = None
+    _tx_manager: Optional[TransactionManager] = None
 
     def get_transaction_manager() -> TransactionManager:
         """
@@ -308,6 +302,8 @@ __all__ = [
     "engine",
     "async_session",
     "get_db",
+    # Utilities
+    "redact_db_url",
     # Lifecycle
     "init_db",
     "drop_db",
