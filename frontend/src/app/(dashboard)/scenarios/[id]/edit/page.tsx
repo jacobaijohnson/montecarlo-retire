@@ -4,6 +4,10 @@ import { useParams, useRouter } from "next/navigation";
 import { useScenario, useUpdateScenario } from "@/lib/hooks/use-scenarios";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/inputs/MoneyInput";
+import { PercentInput } from "@/components/ui/inputs/PercentInput";
+import { AgeInput } from "@/components/ui/inputs/AgeInput";
+import { DateInput } from "@/components/ui/inputs/DateInput";
 import {
   Card,
   CardContent,
@@ -15,70 +19,16 @@ import { ArrowLeft, Save, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import type { ScenarioDetail } from "@/types";
 
-// ---------------------------------------------------------------------------
-// Helpers — keep inputs controlled while user types intermediate states.
-// ---------------------------------------------------------------------------
-
-type RawSetter = React.Dispatch<React.SetStateAction<Record<string, string>>>;
-
-function handleNumber(
-  key: string,
-  raw: string,
-  setRaw: RawSetter,
-  setter: (n: number) => void
-) {
-  setRaw((prev) => ({ ...prev, [key]: raw }));
-  if (raw === "" || raw === "-" || raw === ".") return;
-  const n = parseFloat(raw);
-  if (Number.isFinite(n)) setter(n);
-}
-
-function handleAge(
-  key: string,
-  raw: string,
-  setRaw: RawSetter,
-  setter: (n: number) => void
-) {
-  setRaw((prev) => ({ ...prev, [key]: raw }));
-  if (raw === "") return;
-  const n = parseInt(raw, 10);
-  if (Number.isFinite(n) && n > 0) setter(n);
-}
-
-// ---------------------------------------------------------------------------
-// PersonForm
-// ---------------------------------------------------------------------------
-
 function PersonForm({
-  prefix,
   title,
   person,
   onChange,
 }: {
-  prefix: string;
   title: string;
   person: ScenarioDetail["primary"];
   onChange: (p: ScenarioDetail["primary"]) => void;
 }) {
-  // Raw display strings for integer age fields — prevent NaN from being stored
-  // when the user clears a field mid-edit.
-  const [rawAges, setRawAges] = useState<Record<string, string>>({
-    [`${prefix}_retirement_age`]: String(person.retirement_age),
-    [`${prefix}_life_expectancy`]: String(person.life_expectancy),
-    [`${prefix}_ss_claiming_age`]: String(person.ss_claiming_age),
-  });
-
-  // Sync display strings when the parent passes a new person object (e.g.
-  // when the scenario loads for the first time).
-  useEffect(() => {
-    setRawAges({
-      [`${prefix}_retirement_age`]: String(person.retirement_age),
-      [`${prefix}_life_expectancy`]: String(person.life_expectancy),
-      [`${prefix}_ss_claiming_age`]: String(person.ss_claiming_age),
-    });
-    // Only re-sync on prefix change — not every parent re-render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefix]);
+  const birthDate = person.birth_date ? new Date(person.birth_date) : undefined;
 
   return (
     <Card>
@@ -93,61 +43,44 @@ function PersonForm({
             onChange={(e) => onChange({ ...person, name: e.target.value })}
           />
         </div>
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Birth Date</label>
-          <Input
-            type="date"
-            value={person.birth_date}
-            onChange={(e) =>
-              onChange({ ...person, birth_date: e.target.value })
-            }
-          />
-        </div>
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Retirement Age</label>
-          <Input
-            type="number"
-            value={rawAges[`${prefix}_retirement_age`]}
-            onChange={(e) =>
-              handleAge(
-                `${prefix}_retirement_age`,
-                e.target.value,
-                setRawAges,
-                (n) => onChange({ ...person, retirement_age: n })
-              )
-            }
-          />
-        </div>
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Life Expectancy</label>
-          <Input
-            type="number"
-            value={rawAges[`${prefix}_life_expectancy`]}
-            onChange={(e) =>
-              handleAge(
-                `${prefix}_life_expectancy`,
-                e.target.value,
-                setRawAges,
-                (n) => onChange({ ...person, life_expectancy: n })
-              )
-            }
-          />
-        </div>
-        <div className="space-y-2">
-          <label className="text-sm font-medium">SS Claiming Age</label>
-          <Input
-            type="number"
-            value={rawAges[`${prefix}_ss_claiming_age`]}
-            onChange={(e) =>
-              handleAge(
-                `${prefix}_ss_claiming_age`,
-                e.target.value,
-                setRawAges,
-                (n) => onChange({ ...person, ss_claiming_age: n })
-              )
-            }
-          />
-        </div>
+        <DateInput
+          label="Birth Date"
+          value={birthDate}
+          onChange={(d) =>
+            onChange({
+              ...person,
+              birth_date: d
+                ? d.toISOString().split("T")[0]
+                : person.birth_date,
+            })
+          }
+          minYear={1900}
+          maxYear={new Date().getFullYear() - 18}
+        />
+        <AgeInput
+          label="Retirement Age"
+          value={person.retirement_age}
+          onChange={(v) => onChange({ ...person, retirement_age: v ?? 65 })}
+          min={50}
+          max={80}
+          marks={[55, 60, 62, 65, 67, 70]}
+        />
+        <AgeInput
+          label="Life Expectancy"
+          value={person.life_expectancy}
+          onChange={(v) => onChange({ ...person, life_expectancy: v ?? 95 })}
+          min={65}
+          max={105}
+          marks={[75, 85, 90, 95, 100]}
+        />
+        <AgeInput
+          label="SS Claiming Age"
+          value={person.ss_claiming_age}
+          onChange={(v) => onChange({ ...person, ss_claiming_age: v ?? 67 })}
+          min={62}
+          max={70}
+          marks={[62, 65, 67, 70]}
+        />
         <div className="space-y-2">
           <label className="text-sm font-medium">State of Residence</label>
           <Input
@@ -162,10 +95,6 @@ function PersonForm({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function ScenarioEditPage() {
   const params = useParams();
   const router = useRouter();
@@ -177,20 +106,9 @@ export default function ScenarioEditPage() {
     null
   );
 
-  // Raw display strings for financial-parameter rate/amount inputs.
-  const [rawValues, setRawValues] = useState<Record<string, string>>({});
-
   useEffect(() => {
     if (scenario && !formData) {
       setFormData(scenario);
-      setRawValues({
-        expected_return: String(scenario.expected_return ?? 0.07),
-        return_std_dev: String(scenario.return_std_dev ?? 0.15),
-        inflation_rate: String(scenario.inflation_rate ?? 0.03),
-        withdrawal_rate: String(scenario.withdrawal_rate ?? 0.04),
-        annual_expenses: String(scenario.annual_expenses ?? 80000),
-        roth_conversion_limit: String(scenario.roth_conversion_limit ?? 50000),
-      });
     }
   }, [scenario, formData]);
 
@@ -268,7 +186,6 @@ export default function ScenarioEditPage() {
       {/* Primary Person */}
       {formData.primary && (
         <PersonForm
-          prefix="primary"
           title="Primary Person"
           person={formData.primary}
           onChange={(p) => setFormData({ ...formData, primary: p })}
@@ -278,7 +195,6 @@ export default function ScenarioEditPage() {
       {/* Spouse (if exists) */}
       {formData.spouse && (
         <PersonForm
-          prefix="spouse"
           title="Spouse"
           person={formData.spouse}
           onChange={(p) => setFormData({ ...formData, spouse: p })}
@@ -294,101 +210,70 @@ export default function ScenarioEditPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-3">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Expected Return</label>
-            <Input
-              type="number"
-              step="0.01"
-              value={rawValues.expected_return ?? ""}
-              onChange={(e) =>
-                handleNumber(
-                  "expected_return",
-                  e.target.value,
-                  setRawValues,
-                  (n) => setFormData({ ...formData, expected_return: n })
-                )
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Return Std Dev</label>
-            <Input
-              type="number"
-              step="0.01"
-              value={rawValues.return_std_dev ?? ""}
-              onChange={(e) =>
-                handleNumber(
-                  "return_std_dev",
-                  e.target.value,
-                  setRawValues,
-                  (n) => setFormData({ ...formData, return_std_dev: n })
-                )
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Inflation Rate</label>
-            <Input
-              type="number"
-              step="0.01"
-              value={rawValues.inflation_rate ?? ""}
-              onChange={(e) =>
-                handleNumber(
-                  "inflation_rate",
-                  e.target.value,
-                  setRawValues,
-                  (n) => setFormData({ ...formData, inflation_rate: n })
-                )
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Withdrawal Rate</label>
-            <Input
-              type="number"
-              step="0.01"
-              value={rawValues.withdrawal_rate ?? ""}
-              onChange={(e) =>
-                handleNumber(
-                  "withdrawal_rate",
-                  e.target.value,
-                  setRawValues,
-                  (n) => setFormData({ ...formData, withdrawal_rate: n })
-                )
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Annual Expenses</label>
-            <Input
-              type="number"
-              value={rawValues.annual_expenses ?? ""}
-              onChange={(e) =>
-                handleNumber(
-                  "annual_expenses",
-                  e.target.value,
-                  setRawValues,
-                  (n) => setFormData({ ...formData, annual_expenses: n })
-                )
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Roth Conversion Limit</label>
-            <Input
-              type="number"
-              value={rawValues.roth_conversion_limit ?? ""}
-              onChange={(e) =>
-                handleNumber(
-                  "roth_conversion_limit",
-                  e.target.value,
-                  setRawValues,
-                  (n) =>
-                    setFormData({ ...formData, roth_conversion_limit: n })
-                )
-              }
-            />
-          </div>
+          <PercentInput
+            label="Expected Return"
+            value={formData.expected_return ?? 0.07}
+            onChange={(v) =>
+              setFormData({ ...formData, expected_return: v ?? 0.07 })
+            }
+            min={0}
+            max={0.30}
+            step={0.001}
+            displayDecimals={1}
+            showSlider
+          />
+          <PercentInput
+            label="Return Std Dev"
+            value={formData.return_std_dev ?? 0.15}
+            onChange={(v) =>
+              setFormData({ ...formData, return_std_dev: v ?? 0.15 })
+            }
+            min={0}
+            max={0.40}
+            step={0.001}
+            displayDecimals={1}
+            showSlider
+          />
+          <PercentInput
+            label="Inflation Rate"
+            value={formData.inflation_rate ?? 0.03}
+            onChange={(v) =>
+              setFormData({ ...formData, inflation_rate: v ?? 0.03 })
+            }
+            min={0}
+            max={0.10}
+            step={0.001}
+            displayDecimals={1}
+            showSlider
+          />
+          <PercentInput
+            label="Withdrawal Rate"
+            value={formData.withdrawal_rate ?? 0.04}
+            onChange={(v) =>
+              setFormData({ ...formData, withdrawal_rate: v ?? 0.04 })
+            }
+            min={0}
+            max={0.20}
+            step={0.001}
+            displayDecimals={1}
+            showSlider
+          />
+          <MoneyInput
+            label="Annual Expenses"
+            value={formData.annual_expenses ?? 80000}
+            onChange={(v) =>
+              setFormData({ ...formData, annual_expenses: v ?? 80000 })
+            }
+            min={0}
+          />
+          <MoneyInput
+            label="Roth Conversion Limit"
+            value={formData.roth_conversion_limit ?? 50000}
+            onChange={(v) =>
+              setFormData({ ...formData, roth_conversion_limit: v ?? 50000 })
+            }
+            min={0}
+          />
         </CardContent>
       </Card>
     </div>

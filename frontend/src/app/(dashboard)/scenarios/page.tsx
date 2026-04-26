@@ -14,7 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { MetricCard } from "@/components/ui/metric-card";
-import { formatCurrency, formatPercent, formatDate } from "@/lib/utils";
+import { formatCurrency, formatCurrencyCompact, formatPercent, formatDate } from "@/lib/utils";
 import {
   Plus,
   Play,
@@ -74,8 +74,8 @@ function ScenarioCard({
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
             <p className="text-muted-foreground">Total Balance</p>
-            <p className="font-semibold">
-              {formatCurrency(scenario.total_balance)}
+          <p className="font-semibold" title={formatCurrency(scenario.total_balance)}>
+              {formatCurrencyCompact(scenario.total_balance)}
             </p>
           </div>
           <div>
@@ -224,7 +224,7 @@ export default function ScenariosPage() {
         />
         <MetricCard
           title="Combined Balance"
-          value={formatCurrency(totalBalance)}
+          value={formatCurrencyCompact(totalBalance)}
           icon={DollarSign}
         />
         <MetricCard

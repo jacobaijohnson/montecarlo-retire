@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useAuthStore } from "@/lib/store/auth-store";
+import { PercentInput } from "@/components/ui/inputs/PercentInput";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type Tab = "profile" | "invites" | "simulation" | "ai" | "compliance";
@@ -579,42 +580,42 @@ function SimulationTab() {
               <option value="false">Disabled</option>
             </select>
           </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">
-              Default Inflation Rate
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              value={settings.sim_default_inflation}
-              onChange={(e) => update("sim_default_inflation", e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">
-              Default Return Rate
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              value={settings.sim_default_return}
-              onChange={(e) => update("sim_default_return", e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">
-              Default Std Deviation
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              value={settings.sim_default_std_dev}
-              onChange={(e) => update("sim_default_std_dev", e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            />
-          </div>
+          <PercentInput
+            label="Default Inflation Rate"
+            value={parseFloat(settings.sim_default_inflation) || 0.03}
+            onChange={(v) =>
+              update("sim_default_inflation", String(v ?? 0.03))
+            }
+            min={0}
+            max={0.15}
+            step={0.001}
+            displayDecimals={1}
+            showSlider
+          />
+          <PercentInput
+            label="Default Return Rate"
+            value={parseFloat(settings.sim_default_return) || 0.07}
+            onChange={(v) =>
+              update("sim_default_return", String(v ?? 0.07))
+            }
+            min={0}
+            max={0.30}
+            step={0.001}
+            displayDecimals={1}
+            showSlider
+          />
+          <PercentInput
+            label="Default Std Deviation"
+            value={parseFloat(settings.sim_default_std_dev) || 0.15}
+            onChange={(v) =>
+              update("sim_default_std_dev", String(v ?? 0.15))
+            }
+            min={0}
+            max={0.40}
+            step={0.001}
+            displayDecimals={1}
+            showSlider
+          />
         </div>
 
         <div className="mt-6">
