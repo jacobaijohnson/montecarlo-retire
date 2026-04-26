@@ -123,7 +123,13 @@ def _validate_ollama_host(host: str) -> str:
         if str(ip) in _METADATA_IPS:
             raise ValueError(f"Ollama host {hostname!r} is a cloud metadata IP")
     except ValueError as exc:
-        if "cloud metadata" in str(exc) or "reserved for cloud metadata" in str(exc):
+        # Re-raise our own security-related ValueErrors; swallow
+        # the benign "does not appear to be an IPv4 or IPv6 address"
+        # error from ipaddress.ip_address() for hostname strings.
+        if exc.args and any(
+            phrase in exc.args[0]
+            for phrase in ("cloud metadata", "reserved for cloud metadata")
+        ):
             raise
     return host
 

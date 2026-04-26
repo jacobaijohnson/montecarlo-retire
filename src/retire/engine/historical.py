@@ -62,7 +62,7 @@ class HistoricalEngine:
         Initialize historical return engine.
 
         Args:
-            use_provided_data: If True, use the 2000-2070 projections.
+            use_provided_data: If True, use the 2000-2023 historical data.
                               If False, bootstrap from historical S&P 500 data.
         """
         self.use_provided = use_provided_data

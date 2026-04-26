@@ -313,6 +313,13 @@ async def setup_create_admin(
     body: SetupCreateAdmin,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
+    _: None = Depends(
+        rate_limit(
+            limit=3,
+            window_seconds=60,
+            error_message="Too many setup attempts. Please wait before trying again.",
+        )
+    ),
 ) -> Token:
     """
     Rotate refresh tokens

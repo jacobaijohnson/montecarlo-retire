@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     # Enable JWKS-based token verification (Better Auth JWT bridge)
     # When True, FastAPI verifies tokens via JWKS in addition to local HS256 JWTs
     jwks_enabled: bool = True
+    # Allow JWKS endpoints on private/internal IPs (dev only)
+    allow_internal_jwks: bool = False
+    # Allow JWKS over plain HTTP instead of HTTPS (dev only)
+    allow_insecure_jwks: bool = False
 
     # CORS - security critical
     # In production, set RETIRE_CORS_ORIGINS to your actual domains
