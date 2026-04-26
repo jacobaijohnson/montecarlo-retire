@@ -1,15 +1,15 @@
 """Main simulation engine orchestrator."""
 
+import hashlib
 import logging
+import multiprocessing
 import threading
 from dataclasses import dataclass
 from datetime import date
-from functools import lru_cache
-import hashlib
-import multiprocessing
-from typing import Optional, Callable
+from typing import Callable, Optional
 
 import numpy as np
+from cachetools import LRUCache
 from numpy.typing import NDArray
 
 from retire.exceptions import AgeValidationError
@@ -29,7 +29,6 @@ def _hash_scenario(scenario) -> str:
         )
         for a in scenario.accounts
     )
-    # Income streams hash
     income_hash = (
         tuple(
             (s.name, s.annual_amount, s.start_age, s.end_age)
@@ -38,8 +37,6 @@ def _hash_scenario(scenario) -> str:
         if scenario.income_streams
         else ()
     )
-
-    # Debts hash
     debt_hash = (
         tuple(
             (str(d.name), float(d.current_balance), float(d.interest_rate))
@@ -48,7 +45,6 @@ def _hash_scenario(scenario) -> str:
         if scenario.debts
         else ()
     )
-
     key_values = (
         scenario.total_balance,
         scenario.expected_return,
@@ -69,11 +65,6 @@ def _hash_scenario(scenario) -> str:
     return hashlib.sha256(str(key_values).encode()).hexdigest()
 
 
-_simulation_cache: dict[str, "SimulationResult"] = {}
-_CACHE_MAX_SIZE = 10
-_cache_lock = threading.Lock()  # Thread-safe cache access
-
-
 def _get_cache_key(scenario, config: "SimulationConfig") -> str:
     """Generate cache key from scenario and config."""
     scenario_hash = _hash_scenario(scenario)
@@ -83,38 +74,29 @@ def _get_cache_key(scenario, config: "SimulationConfig") -> str:
     return f"{scenario_hash}:{config_hash}"
 
 
-def cache_simulation_result(func):
-    """Decorator to cache simulation results."""
+# ---------------------------------------------------------------------------
+# Backward-compat shim — was module-global in pre-P4.2e code.
+# Actual per-run caching is now done via Simulator._simulation_cache
+# (a cachetools.LRUCache instance).  This dict is kept so that callers
+# that imported it directly (e.g., test_phase2_3_4_fixes) continue to work.
+# ---------------------------------------------------------------------------
+_simulation_cache: dict = {}
+# Backward-compat lock shim — P4.2e removed the module-global cache so this
+# lock no longer guards anything, but test_phase2_3_4_fixes imports it directly.
+_cache_lock = threading.Lock()
 
-    def wrapper(self, *args, **kwargs):
-        # Only cache if random seed is set (deterministic)
-        if self.config.random_seed is None:
-            return func(self, *args, **kwargs)
 
-        # Bypass cache when progress_callback is set (caller expects callbacks)
-        if self.config.progress_callback is not None:
-            return func(self, *args, **kwargs)
+def clear_engine_caches() -> None:
+    """Clear cached simulation results.
 
-        cache_key = _get_cache_key(self.scenario, self.config)
-
-        # NOTE: Cache read is not locked (benign race — stale read just causes re-computation).
-        # For stricter thread safety, wrap reads with _cache_lock.
-        if cache_key in _simulation_cache:
-            return _simulation_cache[cache_key]
-
-        result = func(self, *args, **kwargs)
-
-        with _cache_lock:
-            # FIFO eviction: remove oldest inserted entry when cache is full.
-            # (Uses dict insertion order, available in Python 3.7+)
-            if len(_simulation_cache) >= _CACHE_MAX_SIZE:
-                oldest_key = next(iter(_simulation_cache))
-                del _simulation_cache[oldest_key]
-
-            _simulation_cache[cache_key] = result
-        return result
-
-    return wrapper
+    P4.2e: @lru_cache sub-engine factories have been removed; sub-engines are
+    constructed once in Simulator.__init__ and reused within that instance.
+    This function is retained for backward-compatibility with callers that
+    called it to release memory in long-running processes.  It now clears only
+    the module-level shim dict; per-instance caches are managed by the garbage
+    collector when a Simulator is discarded.
+    """
+    _simulation_cache.clear()
 
 
 from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy
@@ -127,11 +109,20 @@ from retire.engine.return_generation import (
     CorrelatedPortfolioReturnGenerator,
     EnhancedDynamicsReturnGenerator,
 )
-from retire.engine.tax_application import TaxApplier, StandardTaxApplier
+from retire.engine.tax_application import (
+    TaxApplier,
+    StandardTaxApplier,
+    estimate_effective_tax_rate,
+)
 from retire.engine.withdrawal_routing import WithdrawalRouter, StandardWithdrawalRouter
 from retire.engine.income_streams import (
     IncomeStreamCalculator,
     StandardIncomeStreamCalculator,
+)
+from retire.engine.roth_conversion import (
+    RothConversionPlanner,
+    NoOpRothConversionPlanner,
+    StandardRothConversionPlanner,
 )
 from retire.engine.tax_engine import TaxEngine
 from retire.engine.rmd import RMDCalculator
@@ -153,64 +144,6 @@ from retire.engine.sequence_risk import (
 )
 from retire.engine.fica import calculate_fica
 
-
-# CACHED SUB-ENGINE FACTORIES
-# These functions cache sub-engine instances to avoid recreation on every
-# simulation run. Provides significant performance improvement for Monte Carlo
-# simulations that run thousands of iterations with identical parameters.
-
-
-@lru_cache(maxsize=32)
-def _get_cached_tax_engine(
-    filing_status: str,
-    state: str,
-    inflation_rate: float,
-) -> TaxEngine:
-    """Get or create cached TaxEngine instance."""
-    return TaxEngine(
-        filing_status=filing_status,
-        state=state,
-        inflation_rate=inflation_rate,
-    )
-
-
-@lru_cache(maxsize=64)
-def _get_cached_rmd_calculator(
-    birth_year: int,
-    beneficiary_is_spouse: bool = False,
-    spouse_birth_year: int | None = None,
-) -> RMDCalculator:
-    """Get or create cached RMDCalculator instance."""
-    return RMDCalculator(
-        birth_year,
-        beneficiary_is_spouse=beneficiary_is_spouse,
-        spouse_birth_year=spouse_birth_year,
-    )
-
-
-@lru_cache(maxsize=64)
-def _get_cached_ss_calculator(
-    birth_year: int,
-    life_expectancy: int,
-) -> SocialSecurityCalculator:
-    """Get or create cached SocialSecurityCalculator instance."""
-    return SocialSecurityCalculator(
-        birth_year=birth_year,
-        life_expectancy=life_expectancy,
-    )
-
-
-def clear_engine_caches() -> None:
-    """Clear all cached sub-engine instances.
-
-    Call this periodically to prevent memory accumulation from lru_cache.
-    Useful in long-running processes (FastAPI).
-    """
-    _get_cached_tax_engine.cache_clear()
-    _get_cached_rmd_calculator.cache_clear()
-    _get_cached_ss_calculator.cache_clear()
-    with _cache_lock:
-        _simulation_cache.clear()
 
 
 from retire.engine.withdrawal import (
@@ -310,6 +243,7 @@ class Simulator:
         withdrawal_router: WithdrawalRouter | None = None,
         income_calculator: IncomeStreamCalculator | None = None,
         rebalancer: Rebalancer | None = None,
+        roth_planner: RothConversionPlanner | None = None,
     ):
         """
         Initialize simulator.
@@ -337,6 +271,10 @@ class Simulator:
                 TargetWeightRebalancer is used (replicates the rebalance_vectorized
                 call previously inline in _simulate_distribution_year). Pass a
                 custom rebalancer for alternative allocation strategies.
+            roth_planner: Injectable RothConversionPlanner. If None (default),
+                a NoOpRothConversionPlanner is used when roth_conversion_strategy
+                is False, or a StandardRothConversionPlanner otherwise. Pass a
+                custom planner for testing or alternative conversion strategies.
 
         Raises:
             AgeValidationError: If retirement_age <= current_age or life_expectancy <= retirement_age
@@ -354,24 +292,27 @@ class Simulator:
         self.scenario = scenario
         self.config = config
 
-        # Apply configurable cache size
-        global _CACHE_MAX_SIZE
-        _CACHE_MAX_SIZE = config.cache_max_size
+        # Instance-scoped LRU cache for deterministic results (P4.2e).
+        # Replaces the module-global _simulation_cache dict + @lru_cache factories.
+        self._simulation_cache: LRUCache = LRUCache(
+            maxsize=config.cache_max_size or 32
+        )
 
-        # Initialize sub-engines using cached factories
-        # These are reused across simulations with identical parameters
+        # Construct sub-engines directly (P4.2e: no more @lru_cache factories).
+        # Each Simulator instance owns its own sub-engine objects; they are cheap
+        # to construct and stateless, so there is no benefit to sharing them.
         filing_status_str = (
             scenario.filing_status.value
             if hasattr(scenario.filing_status, "value")
             else str(scenario.filing_status)
         )
-        self.tax_engine = _get_cached_tax_engine(
+        self.tax_engine = TaxEngine(
             filing_status=filing_status_str,
             state=scenario.primary.state_of_residence,
             inflation_rate=scenario.inflation_rate,
         )
 
-        self.rmd_calc_primary = _get_cached_rmd_calculator(
+        self.rmd_calc_primary = RMDCalculator(
             scenario.primary.birth_date.year,
             beneficiary_is_spouse=scenario.spouse is not None,
             spouse_birth_year=scenario.spouse.birth_date.year
@@ -379,7 +320,7 @@ class Simulator:
             else None,
         )
         if scenario.spouse:
-            self.rmd_calc_spouse = _get_cached_rmd_calculator(
+            self.rmd_calc_spouse = RMDCalculator(
                 scenario.spouse.birth_date.year,
                 beneficiary_is_spouse=True,
                 spouse_birth_year=scenario.primary.birth_date.year,
@@ -398,12 +339,12 @@ class Simulator:
             self.rmd_calc_spouse = None
             self._spouse_pretax_ratio = 0.0
 
-        self.ss_calc_primary = _get_cached_ss_calculator(
+        self.ss_calc_primary = SocialSecurityCalculator(
             birth_year=scenario.primary.birth_date.year,
             life_expectancy=scenario.primary.life_expectancy,
         )
         if scenario.spouse:
-            self.ss_calc_spouse = _get_cached_ss_calculator(
+            self.ss_calc_spouse = SocialSecurityCalculator(
                 birth_year=scenario.spouse.birth_date.year,
                 life_expectancy=scenario.spouse.life_expectancy,
             )
@@ -735,16 +676,45 @@ class Simulator:
                 config=self._rebalance_config,
             )
 
-    @cache_simulation_result
+        # P4.2e: Injected RothConversionPlanner (dependency injection).
+        # If the caller supplied one, use it directly; otherwise build the
+        # appropriate default based on the scenario's roth_conversion_strategy flag.
+        if roth_planner is not None:
+            self._roth_planner: RothConversionPlanner = roth_planner
+        elif getattr(scenario, "roth_conversion_strategy", False):
+            self._roth_planner = StandardRothConversionPlanner(
+                tax_engine=self.tax_engine,
+                scenario=scenario,
+                rmd_calc=self.rmd_calc_primary,
+            )
+        else:
+            self._roth_planner = NoOpRothConversionPlanner()
+
     def run(self) -> SimulationResult:
         """
         Run all simulations and aggregate results.
 
-        Results are cached when random_seed is set for deterministic runs.
+        Results are cached (per-instance LRU) when random_seed is set and no
+        progress_callback is registered (deterministic, non-streaming runs).
 
         Returns:
             SimulationResult with success rates and percentile data
         """
+        # Instance-scoped LRU cache (P4.2e — replaces module-global dict).
+        if (
+            self.config.random_seed is not None
+            and self.config.progress_callback is None
+        ):
+            cache_key = _get_cache_key(self.scenario, self.config)
+            if cache_key in self._simulation_cache:
+                return self._simulation_cache[cache_key]
+            result = self._run()
+            self._simulation_cache[cache_key] = result
+            return result
+        return self._run()
+
+    def _run(self) -> SimulationResult:
+        """Inner run — no caching logic."""
         n_sims = self.config.num_simulations
         n_years = self._calculate_simulation_years()
 
@@ -811,14 +781,16 @@ class Simulator:
 
             chunk_returns = self._generate_returns(actual_size, n_years)
 
-            chunk_result = self._run_chunk_simulation_with_progress(
-                chunk_returns,
-                n_years,
-                chunk_idx,
-                num_chunks,
-                processed,
-                n_sims,
+            cfg_cb = self.config.progress_callback
+            cb = (
+                lambda yi, ny, ci=chunk_idx, nc=num_chunks, cb=cfg_cb: cb(
+                    "simulating", yi, ny,
+                    (ci / nc) * 80 + (yi / ny) * (80 / nc),
+                )
+                if cfg_cb is not None
+                else None
             )
+            chunk_result = self._run_chunk_simulation(chunk_returns, n_years, cb)
 
             # Copy directly into pre-allocated arrays (no vstack)
             end = processed + actual_size
@@ -1016,7 +988,9 @@ class Simulator:
                 target_array = target_array + extra_withdrawal_adjustment
 
             # Gross up withdrawals to cover taxes
-            estimated_tax_rate = self._estimate_effective_tax_rate(target_array, ss)
+            estimated_tax_rate = estimate_effective_tax_rate(
+                target_array, ss, self.scenario.filing_status
+            )
             gross_up_factor = np.minimum(1 / (1 - estimated_tax_rate), 1.5)
             grossed_up_target = target_array * gross_up_factor
 
@@ -1066,22 +1040,29 @@ class Simulator:
 
         return new_cost_basis, retirement_start_balance
 
-    def _run_chunk_simulation_with_progress(
+    def _run_chunk_simulation(
         self,
         returns: NDArray,
         n_years: int,
-        chunk_idx: int,
-        num_chunks: int,
-        processed_sims: int,
-        total_sims: int,
+        progress_callback: Callable | None = None,
     ) -> dict:
-        """Run simulation for a chunk with year-by-year progress updates.
+        """Run simulation for a chunk of simulations.
 
-        This version reports progress during the year loop for better UI feedback.
+        Unified replacement for the former ``_run_chunk_simulation`` (no-progress)
+        and ``_run_chunk_simulation_with_progress`` pair.  Pass a callable for
+        ``progress_callback`` to receive ``(year_idx, n_years)`` on each step.
+
+        Args:
+            returns: Return matrix, shape ``(n_chunk, n_years)``.
+            n_years: Number of simulation years.
+            progress_callback: Optional ``(year_idx: int, n_years: int) -> None``
+                called once per year.  Callers that need richer progress (e.g.
+                chunk percentage) should pass a pre-bound lambda.
+
+        Returns:
+            Dict with balance / withdrawal / tax arrays for aggregation.
         """
         n_chunk = returns.shape[0]
-        current_year = date.today().year
-        progress_callback = self.config.progress_callback
 
         # Initialize balance arrays
         pretax = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
@@ -1105,7 +1086,6 @@ class Simulator:
         state_taxes = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
         ss_income = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
 
-        # Use pre-calculated inflation array
         inflation_cumulative = self._inflation_cumulative
 
         retirement_start_balance = None
@@ -1113,12 +1093,8 @@ class Simulator:
         current_age = self.scenario.primary.current_age
 
         for year_idx in range(1, n_years):
-            # Report year-by-year progress within chunk
             if progress_callback is not None:
-                chunk_base_percent = (chunk_idx / num_chunks) * 80
-                year_percent_in_chunk = (year_idx / n_years) * (80 / num_chunks)
-                total_percent = chunk_base_percent + year_percent_in_chunk
-                progress_callback("simulating", year_idx, n_years, total_percent)
+                progress_callback(year_idx, n_years)
 
             cost_basis, retirement_start_balance = self._simulate_year(
                 year_idx=year_idx,
@@ -1151,8 +1127,6 @@ class Simulator:
             "ss_income": ss_income,
             "total_balances": pretax + roth + taxable + hsa,
         }
-
-    def _run_parallel(self, n_sims: int, n_years: int) -> SimulationResult:
         """Run simulations using multiprocessing for parallel execution.
 
         Splits the simulation work across multiple CPU cores using
@@ -1218,80 +1192,6 @@ class Simulator:
 
         # Aggregate chunk results into final result
         return self._aggregate_chunk_results(results_list, n_years)
-
-    def _run_chunk_simulation(
-        self,
-        returns: NDArray,
-        n_years: int,
-    ) -> dict:
-        """Run simulation for a chunk of simulations.
-
-        This is designed to be called in parallel.
-        Returns a dict containing all arrays needed for result aggregation.
-        """
-        n_chunk = returns.shape[0]
-        current_year = date.today().year
-
-        # Initialize balance arrays
-        pretax = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-        roth = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-        taxable = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-        hsa = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-
-        # Set initial balances
-        pretax[:, 0] = self.scenario.pretax_balance
-        roth[:, 0] = self.scenario.roth_balance
-        taxable[:, 0] = self.scenario.taxable_balance
-        hsa[:, 0] = self.scenario.hsa_balance
-
-        # Cost basis tracking
-        cost_basis = np.full(n_chunk, self._initial_cost_basis(), dtype=np.float32)
-
-        # Track withdrawals and taxes
-        withdrawals = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-        taxes = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-        federal_taxes = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-        state_taxes = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-        ss_income = np.zeros((n_chunk, n_years), dtype=np.float32, order="F")
-
-        # Use pre-calculated inflation array
-        inflation_cumulative = self._inflation_cumulative
-
-        retirement_start_balance = None
-        prior_withdrawal = np.zeros(n_chunk, dtype=np.float32)
-        current_age = self.scenario.primary.current_age
-
-        for year_idx in range(1, n_years):
-            cost_basis, retirement_start_balance = self._simulate_year(
-                year_idx=year_idx,
-                returns=returns,
-                current_age=current_age,
-                pretax=pretax,
-                roth=roth,
-                taxable=taxable,
-                hsa=hsa,
-                withdrawals=withdrawals,
-                taxes=taxes,
-                federal_taxes=federal_taxes,
-                state_taxes=state_taxes,
-                ss_income=ss_income,
-                cost_basis=cost_basis,
-                inflation_cumulative=inflation_cumulative,
-                retirement_start_balance=retirement_start_balance,
-                prior_withdrawal=prior_withdrawal,
-            )
-
-        return {
-            "pretax": pretax,
-            "roth": roth,
-            "taxable": taxable,
-            "hsa": hsa,
-            "withdrawals": withdrawals,
-            "taxes": taxes,
-            "federal_taxes": federal_taxes,
-            "state_taxes": state_taxes,
-            "ss_income": ss_income,
-        }
 
     def _aggregate_chunk_results(
         self,
@@ -1603,74 +1503,6 @@ class Simulator:
             )
             return weighted_sum / total_balance
 
-    def _estimate_effective_tax_rate(
-        self, withdrawal_amount: NDArray, ss_income: float
-    ) -> NDArray:
-        """Estimate effective tax rate based on income level.
-
-        This provides an approximation for grossing up withdrawals to cover taxes.
-        Uses simplified brackets based on filing status.
-
-        Args:
-            withdrawal_amount: Array of withdrawal amounts (n_sims,)
-            ss_income: Social Security income (scalar, same for all sims)
-
-        Returns:
-            Array of estimated effective tax rates (n_sims,)
-
-        TODO(P4.2b): This rough gross-up estimate is tightly coupled to the
-        withdrawal-targeting logic (target_array, guaranteed_income) inside
-        _simulate_year and was not routed through TaxApplier.  It uses a
-        simplified income-level heuristic rather than real bracket math.
-        A future pass (P4.3+) should replace this with a proper look-ahead
-        calculation via TaxApplier; for now it remains inline in Simulator.
-        """
-        # Approximate taxable income (pre-tax withdrawals + taxable SS)
-        # Assume ~50% of withdrawals come from pre-tax and ~50% of SS is taxable
-        estimated_taxable_income = withdrawal_amount * 0.5 + ss_income * 0.5
-
-        # Simplified effective tax rate based on income level and filing status
-        # These are rough approximations to avoid circular dependency
-        filing_status = self.scenario.filing_status
-
-        # Use scalar thresholds based on filing status
-        if filing_status.lower() == "married_filing_jointly":
-            # Married filing jointly thresholds (2024 approximate)
-            low_threshold = 30_000
-            mid_threshold = 100_000
-            high_threshold = 200_000
-        else:
-            # Single/other thresholds
-            low_threshold = 15_000
-            mid_threshold = 50_000
-            high_threshold = 100_000
-
-        # Assign effective rates based on income ranges
-        # These include federal + approximate state taxes
-        effective_rates = np.zeros_like(estimated_taxable_income)
-
-        # Very low income: ~5% effective rate
-        mask_low = estimated_taxable_income < low_threshold
-        effective_rates[mask_low] = 0.05
-
-        # Low-mid income: ~12% effective rate
-        mask_mid_low = (estimated_taxable_income >= low_threshold) & (
-            estimated_taxable_income < mid_threshold
-        )
-        effective_rates[mask_mid_low] = 0.12
-
-        # Mid income: ~18% effective rate
-        mask_mid = (estimated_taxable_income >= mid_threshold) & (
-            estimated_taxable_income < high_threshold
-        )
-        effective_rates[mask_mid] = 0.18
-
-        # High income: ~25% effective rate
-        mask_high = estimated_taxable_income >= high_threshold
-        effective_rates[mask_high] = 0.25
-
-        return effective_rates
-
     def _generate_returns(self, n_sims: int, n_years: int) -> NDArray[np.float64]:
         """Generate return matrix for all simulations.
 
@@ -1689,103 +1521,6 @@ class Simulator:
             self.scenario,
             rng,
         )
-
-    def _calculate_roth_conversion(
-        self,
-        age: int,
-        pretax_balance: NDArray,
-        other_income: float,
-        year_idx: int,
-    ) -> tuple[NDArray, NDArray]:
-        """
-        Calculate optimal Roth conversion amount for the year.
-
-        Strategy: Fill up to the 12% or 22% tax bracket during the conversion window
-        to reduce future RMD tax burden.
-
-        Args:
-            age: Current age
-            pretax_balance: Pre-tax account balances (n_sims,)
-            other_income: Other taxable income (SS, pensions, etc.)
-            year_idx: Year index in simulation
-
-        Returns:
-            Tuple of (conversion_amount, tax_on_conversion) arrays
-
-        TODO(P4.2b): Roth conversion tax uses per-simulation scalar calls to
-        TaxEngine.calculate_federal_tax() (one call per sim, in a list
-        comprehension).  This spans both the conversion-window bracket
-        calculation and the tax-on-conversion delta.  It was not routed
-        through TaxApplier because:
-          1. It uses the scalar (Decimal-precision) calculate_federal_tax(),
-             not the vectorized path.
-          2. The conversion amount itself depends on multi-year balance state
-             (rmd_start_age, pretax_balance tracking) that lives in Simulator.
-        A future pass should vectorize this loop and delegate to TaxApplier.
-        """
-        if not self.roth_conversion_enabled:
-            return np.zeros_like(pretax_balance), np.zeros_like(pretax_balance)
-
-        # Determine conversion window boundaries
-        # Start age: use configured start_age, or default to retirement age
-        rmd_start_age = self.rmd_calc_primary.rmd_start_age
-        retirement_age = self.scenario.primary.retirement_age
-
-        conversion_start = self.roth_conversion_start_age
-        if conversion_start is None:
-            conversion_start = retirement_age
-
-        # End age: use configured end_age, or default to RMD start age
-        conversion_end = self.roth_conversion_end_age
-        if conversion_end is None:
-            conversion_end = rmd_start_age
-
-        # Only convert during the conversion window
-        if age < conversion_start or age >= conversion_end:
-            return np.zeros_like(pretax_balance), np.zeros_like(pretax_balance)
-
-        # Get tax bracket thresholds based on filing status
-        filing_status = self.scenario.filing_status
-        if filing_status.lower() == "married_filing_jointly":
-            # 12% bracket ceiling for MFJ (2024)
-            bracket_12_ceiling = 94300
-            bracket_22_ceiling = 201050
-        else:
-            # 12% bracket ceiling for Single (2024)
-            bracket_12_ceiling = 47150
-            bracket_22_ceiling = 100525
-
-        # Target filling the 12% bracket first, then 22% if limit allows
-        # Calculate room in the 12% bracket after other income
-        room_in_12 = np.maximum(0, bracket_12_ceiling - other_income)
-
-        # User-defined conversion limit per year
-        max_conversion = self.roth_conversion_limit
-
-        # Conversion is the minimum of:
-        # 1. Room in the 12% bracket
-        # 2. Available pre-tax balance
-        # 3. User's conversion limit
-        conversion = np.minimum(room_in_12, pretax_balance)
-        conversion = np.minimum(conversion, max_conversion)
-
-        # Calculate tax on conversion using progressive bracket stacking
-        # The conversion income stacks on top of other_income
-        year_offset = year_idx
-        tax_with_conversion = np.array(
-            [
-                self.tax_engine.calculate_federal_tax(
-                    float(other_income + c), year_offset=year_offset
-                )
-                for c in conversion
-            ]
-        )
-        tax_without_conversion = self.tax_engine.calculate_federal_tax(
-            float(other_income), year_offset=year_offset
-        )
-        tax_on_conversion = np.maximum(0, tax_with_conversion - tax_without_conversion)
-
-        return conversion, tax_on_conversion
 
     def _simulate_accumulation_year(
         self,
