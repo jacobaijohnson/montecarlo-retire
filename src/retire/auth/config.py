@@ -17,7 +17,6 @@ import secrets
 from dataclasses import dataclass, field
 from enum import Enum
 from functools import lru_cache
-from typing import Optional
 
 
 class AuthMode(str, Enum):
@@ -36,10 +35,12 @@ class AuthConfig:
     mode: AuthMode = AuthMode.OPTIONAL
 
     # JWT settings (used for local HS256 fallback; primary auth is Better Auth JWKS)
-    secret_key: str = field(default_factory=lambda: os.getenv(
-        "AUTH_SECRET_KEY",
-        secrets.token_urlsafe(32)  # Generate if not provided
-    ))
+    secret_key: str = field(
+        default_factory=lambda: os.getenv(
+            "AUTH_SECRET_KEY",
+            secrets.token_urlsafe(32),  # Generate if not provided
+        )
+    )
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24  # 24 hours
     refresh_token_expire_days: int = 30
@@ -54,7 +55,9 @@ class AuthConfig:
 
     # Session settings
     session_cookie_name: str = "retire_session"
-    session_cookie_secure: bool = field(default_factory=lambda: os.getenv("ENV", "development") == "production")
+    session_cookie_secure: bool = field(
+        default_factory=lambda: os.getenv("ENV", "development") == "production"
+    )
     session_cookie_httponly: bool = True
     session_cookie_samesite: str = "lax"
 
@@ -109,7 +112,7 @@ def _get_cors_origins() -> list[str]:
     ]
 
 
-@lru_cache()
+@lru_cache
 def get_auth_config() -> AuthConfig:
     """
     Get cached authentication configuration.
@@ -133,6 +136,7 @@ def get_auth_config() -> AuthConfig:
     warnings = config.validate()
     if warnings:
         import logging
+
         logger = logging.getLogger(__name__)
         for warning in warnings:
             logger.warning(warning)

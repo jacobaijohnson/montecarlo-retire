@@ -10,11 +10,14 @@ import { getPool, ensureSettingsTable, getUserRole } from "@/lib/db";
  * GET  /api/admin/settings  — Read current settings (scoped by role)
  * PATCH /api/admin/settings — Update settings (admin only)
  *
- * Supports demo mode (DEMO_MODE=true) with in-memory settings.
+ * requireAdmin() / session checks are performed on every request —
+ * no demo short-circuit.
+ *
+ * Refs: Frontend review §Critical 1
  */
 
-// --- In-memory demo settings ---
-const demoSettings: Record<string, string> = {
+// --- All settings with defaults ---
+const DEFAULTS: Record<string, string> = {
   // Access Control
   registration_mode: "closed",
   gates_allowlist: "false",
@@ -44,9 +47,6 @@ const demoSettings: Record<string, string> = {
   report_show_disclaimer: "true",
 };
 
-// --- All settings with defaults (same as demo, used in production) ---
-const DEFAULTS: Record<string, string> = { ...demoSettings };
-
 const PUBLIC_KEYS = [
   "registration_mode",
   "gates_allowlist",
@@ -56,18 +56,10 @@ const PUBLIC_KEYS = [
   "app_tagline",
 ];
 
-function isDemoMode() {
-  return process.env.DEMO_MODE === "true";
-}
-
 // =====================================================================
 // GET
 // =====================================================================
 export async function GET() {
-  if (isDemoMode()) {
-    return NextResponse.json({ settings: { ...demoSettings }, role: "admin" });
-  }
-
   const pool = getPool();
   await ensureSettingsTable();
 
@@ -111,22 +103,7 @@ export async function GET() {
 // PATCH
 // =====================================================================
 export async function PATCH(req: NextRequest) {
-  const body = await req.json();
-  const updates: Record<string, string> = body.settings || body;
-
-  if (isDemoMode()) {
-    for (const [key, value] of Object.entries(updates)) {
-      if (typeof value === "string" && key in demoSettings) {
-        demoSettings[key] = value;
-      }
-    }
-    return NextResponse.json({
-      settings: { ...demoSettings },
-      updated: Object.keys(updates),
-    });
-  }
-
-  // Verify admin
+  // Verify admin on every request — no demo short-circuit
   let role: string = "anonymous";
   try {
     const { auth } = await import("@/lib/auth");
@@ -142,6 +119,9 @@ export async function PATCH(req: NextRequest) {
   if (role !== "admin") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+
+  const body = await req.json();
+  const updates: Record<string, string> = body.settings || body;
 
   const pool = getPool();
   await ensureSettingsTable();

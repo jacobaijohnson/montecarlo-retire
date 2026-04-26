@@ -8,18 +8,17 @@ Tests for the transactions module covering:
 - Ledger transaction validation (Decimal precision)
 """
 
-import asyncio
 from decimal import Decimal
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from retire.db.transactions import (
-    TransactionManager,
-    LedgerTransaction,
     IsolationLevel,
+    LedgerTransaction,
+    TransactionManager,
 )
 
 
@@ -54,6 +53,7 @@ def transaction_manager(mock_session_factory):
 
 
 # TRANSACTION MANAGER TESTS
+
 
 class TestTransactionManager:
     """Test TransactionManager functionality."""
@@ -130,7 +130,7 @@ class TestSerializableTransaction:
 
         # Create a mock PostgreSQL error
         pg_error = MagicMock()
-        pg_error.pgcode = '40001'  # serialization_failure
+        pg_error.pgcode = "40001"  # serialization_failure
 
         op_error = OperationalError("serialization failure", None, pg_error)
         op_error.orig = pg_error
@@ -148,14 +148,18 @@ class TestSerializableTransaction:
                 # Use a sync MagicMock that raises on __aenter__
                 async def raise_error(self):
                     raise op_error
+
                 cm.__aenter__ = raise_error
             else:
+
                 async def success(self):
                     return None
+
                 cm.__aenter__ = success
 
             async def exit_ok(self, *args):
                 return None
+
             cm.__aexit__ = exit_ok
             return cm
 
@@ -177,7 +181,7 @@ class TestSerializableTransaction:
 
         # Create a mock PostgreSQL error
         pg_error = MagicMock()
-        pg_error.pgcode = '40001'  # serialization_failure
+        pg_error.pgcode = "40001"  # serialization_failure
 
         op_error = OperationalError("serialization failure", None, pg_error)
         op_error.orig = pg_error
@@ -185,11 +189,15 @@ class TestSerializableTransaction:
         # Create context manager that always fails
         def create_begin_cm():
             cm = MagicMock()
+
             async def raise_error(self):
                 raise op_error
+
             cm.__aenter__ = raise_error
+
             async def exit_ok(self, *args):
                 return None
+
             cm.__aexit__ = exit_ok
             return cm
 
@@ -209,7 +217,7 @@ class TestSerializableTransaction:
 
         # Create a different PostgreSQL error
         pg_error = MagicMock()
-        pg_error.pgcode = '23505'  # unique_violation (not a serialization error)
+        pg_error.pgcode = "23505"  # unique_violation (not a serialization error)
 
         op_error = OperationalError("unique violation", None, pg_error)
         op_error.orig = pg_error
@@ -221,11 +229,15 @@ class TestSerializableTransaction:
             call_count += 1
 
             cm = MagicMock()
+
             async def raise_error(self):
                 raise op_error
+
             cm.__aenter__ = raise_error
+
             async def exit_ok(self, *args):
                 return None
+
             cm.__aexit__ = exit_ok
             return cm
 
@@ -247,7 +259,7 @@ class TestSerializableTransaction:
 
         # Create a serialization error
         pg_error = MagicMock()
-        pg_error.pgcode = '40001'
+        pg_error.pgcode = "40001"
 
         op_error = OperationalError("serialization failure", None, pg_error)
         op_error.orig = pg_error
@@ -259,11 +271,15 @@ class TestSerializableTransaction:
             call_count += 1
 
             cm = MagicMock()
+
             async def raise_error(self):
                 raise op_error
+
             cm.__aenter__ = raise_error
+
             async def exit_ok(self, *args):
                 return None
+
             cm.__aexit__ = exit_ok
             return cm
 
@@ -281,6 +297,7 @@ class TestSerializableTransaction:
 
 # LEDGER TRANSACTION TESTS
 
+
 class TestLedgerTransaction:
     """Test LedgerTransaction with Decimal precision."""
 
@@ -297,8 +314,8 @@ class TestLedgerTransaction:
         ledger.add_entry("acc2", 100.00, "credit", "Test credit")
 
         assert len(ledger.entries) == 2
-        assert ledger.entries[0]['amount'] == Decimal('100.00')
-        assert ledger.entries[1]['amount'] == Decimal('100.00')
+        assert ledger.entries[0]["amount"] == Decimal("100.00")
+        assert ledger.entries[1]["amount"] == Decimal("100.00")
 
     def test_ledger_debit_credit_helpers(self, mock_session):
         """Test debit() and credit() helper methods."""
@@ -307,8 +324,8 @@ class TestLedgerTransaction:
         ledger.debit("acc1", 50.00, "Debit entry")
         ledger.credit("acc2", 50.00, "Credit entry")
 
-        assert ledger.entries[0]['entry_type'] == 'debit'
-        assert ledger.entries[1]['entry_type'] == 'credit'
+        assert ledger.entries[0]["entry_type"] == "debit"
+        assert ledger.entries[1]["entry_type"] == "credit"
 
     def test_ledger_validate_balanced(self, mock_session):
         """Test validation passes for balanced ledger."""
@@ -346,7 +363,7 @@ class TestLedgerTransaction:
 
         ledger.add_entry("acc1", -100.00, "debit", "Negative input")
 
-        assert ledger.entries[0]['amount'] == Decimal('100.00')
+        assert ledger.entries[0]["amount"] == Decimal("100.00")
 
     def test_ledger_validate_multiple_entries(self, mock_session):
         """Test validation with multiple entries."""
@@ -405,22 +422,23 @@ class TestLedgerTransaction:
 
         result = ledger._to_decimal(123.456)
 
-        assert result == Decimal('123.46')  # Rounded to 2 decimal places
+        assert result == Decimal("123.46")  # Rounded to 2 decimal places
 
     def test_ledger_to_decimal_decimal(self, mock_session):
         """Test _to_decimal with Decimal input."""
         ledger = LedgerTransaction(mock_session)
 
-        result = ledger._to_decimal(Decimal('123.456789'))
+        result = ledger._to_decimal(Decimal("123.456789"))
 
-        assert result == Decimal('123.46')  # Rounded to 2 decimal places
+        assert result == Decimal("123.46")  # Rounded to 2 decimal places
 
     def test_ledger_money_precision_constant(self, mock_session):
         """Test MONEY_PRECISION constant."""
-        assert LedgerTransaction.MONEY_PRECISION == Decimal('0.001')
+        assert Decimal("0.001") == LedgerTransaction.MONEY_PRECISION
 
 
 # ISOLATION LEVEL TESTS
+
 
 class TestIsolationLevel:
     """Test IsolationLevel enum."""

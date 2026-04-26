@@ -15,7 +15,7 @@ import os
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Set test environment before imports
@@ -27,28 +27,18 @@ os.environ["RETIRE_AUTH_SECRET_KEY"] = "test-secret-key-for-testing-only"
 if "RETIRE_DATABASE_URL" not in os.environ:
     os.environ["RETIRE_DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 
-from tests.conftest_auth import (
-    async_engine,
-    db_session,
-    auth_service,
-    valid_user_create,
-    test_user,
-    owner_user,
-    second_user,
-    user_tokens,
-    owner_tokens,
-)
-
 
 # TEST CLIENT FIXTURE
+
 
 @pytest_asyncio.fixture
 async def test_app(async_engine):
     """Create a test application with test database."""
-    from retire.main import app
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from retire.config import AuthMode, settings
     from retire.db.engine import get_db
-    from retire.config import settings, AuthMode
-    from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+    from retire.main import app
 
     # Override settings for auth tests — CI may set AUTH_MODE=local which
     # disables registration. Auth tests need optional mode and a proper key.
@@ -93,6 +83,7 @@ async def client(test_app) -> AsyncClient:
 
 
 # REGISTRATION TESTS
+
 
 class TestRegistrationEndpoint:
     """Tests for POST /api/auth/register."""
@@ -182,6 +173,7 @@ class TestRegistrationEndpoint:
 
 
 # LOGIN TESTS
+
 
 class TestLoginEndpoints:
     """Tests for login endpoints."""
@@ -277,6 +269,7 @@ class TestLoginEndpoints:
 
 # TOKEN REFRESH TESTS
 
+
 class TestTokenRefresh:
     """Tests for POST /api/auth/refresh."""
 
@@ -301,30 +294,31 @@ class TestTokenRefresh:
         )
         tokens = login_response.json()
 
-        # Refresh the token
+        # Refresh the token — must be sent in the request body (not query param)
         response = await client.post(
             "/api/v1/auth/refresh",
-            params={"refresh_token": tokens["refresh_token"]},
+            json={"refresh_token": tokens["refresh_token"]},
         )
 
         assert response.status_code == 200
         data = response.json()
         assert "access_token" in data
-        # The refresh token should remain the same
-        assert data["refresh_token"] == tokens["refresh_token"]
+        # Refresh tokens rotate on each use — new token must differ from original
+        assert data["refresh_token"] != tokens["refresh_token"]
 
     @pytest.mark.asyncio
     async def test_refresh_invalid_token(self, client: AsyncClient):
         """Invalid refresh token should fail."""
         response = await client.post(
             "/api/v1/auth/refresh",
-            params={"refresh_token": "invalid-token"},
+            json={"refresh_token": "invalid-token"},
         )
 
         assert response.status_code == 401
 
 
 # USER PROFILE TESTS
+
 
 class TestUserProfile:
     """Tests for GET /api/auth/me."""
@@ -372,6 +366,7 @@ class TestUserProfile:
 
 # AUTH STATUS TESTS
 
+
 class TestAuthStatus:
     """Tests for GET /api/auth/status."""
 
@@ -386,8 +381,8 @@ class TestAuthStatus:
         assert "registration_enabled" in data
 
 
-
 # LOGOUT TESTS
+
 
 class TestLogout:
     """Tests for POST /api/auth/logout."""
@@ -450,16 +445,17 @@ class TestLogout:
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
 
-        # Try to use the refresh token
+        # Try to use the refresh token — must be body-only
         response = await client.post(
             "/api/v1/auth/refresh",
-            params={"refresh_token": tokens["refresh_token"]},
+            json={"refresh_token": tokens["refresh_token"]},
         )
 
         assert response.status_code == 401
 
 
 # ADMIN ENDPOINT TESTS
+
 
 class TestAdminEndpoints:
     """Tests for admin-only endpoints."""

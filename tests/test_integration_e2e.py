@@ -9,54 +9,46 @@ import time
 from datetime import date
 
 import numpy as np
-import pytest
 
-from retire.models.person import Person
-from retire.models.account import Account, AccountType
-from retire.models.scenario import Scenario, WithdrawalStrategy, ReturnModel
-from retire.engine.simulator import Simulator, SimulationConfig
 from retire.engine.asset_allocation import (
-    CorrelatedReturnGenerator,
-    AssetAllocation,
-    glide_path,
-    ALLOCATION_MODERATE,
     ALLOCATION_AGGRESSIVE,
     ALLOCATION_CONSERVATIVE,
+    ALLOCATION_MODERATE,
+    CorrelatedReturnGenerator,
+    glide_path,
 )
-from retire.engine.stochastic_inflation import StochasticInflationModel
+from retire.engine.dividend_yield import (
+    DividendIncome,
+    calculate_dividend_income,
+    calculate_dividend_income_vectorized,
+)
+from retire.engine.fica import FICAResult, calculate_fica
+from retire.engine.monte_carlo import MonteCarloEngine
+from retire.engine.protocols import (
+    ReturnEngine,
+    TaxCalculator,
+)
 from retire.engine.rebalancing import (
     RebalanceConfig,
     RebalanceFrequency,
     rebalance_vectorized,
 )
-from retire.engine.dividend_yield import (
-    calculate_dividend_income,
-    calculate_portfolio_dividend_income,
-    calculate_dividend_income_vectorized,
-    DividendIncome,
-)
 from retire.engine.sequence_risk import (
-    identify_risk_zone,
     apply_sequence_risk_adjustment,
+    identify_risk_zone,
     sequence_risk_adjusted_returns,
-    calculate_sequence_risk_score,
 )
-from retire.engine.fica import calculate_fica, effective_fica_rate, FICAResult
-from retire.engine.protocols import (
-    ReturnEngine,
-    TaxCalculator,
-    RMDEngine,
-    SocialSecurityEngine,
-    WithdrawalEngine,
-    InflationEngine,
-)
-from retire.engine.monte_carlo import MonteCarloEngine
+from retire.engine.simulator import SimulationConfig, Simulator
+from retire.engine.stochastic_inflation import StochasticInflationModel
 from retire.engine.tax_engine import TaxEngine
-
+from retire.models.account import Account, AccountType
+from retire.models.person import Person
+from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def create_person_with_age(current_age: int, **kwargs) -> Person:
     """Create a person with a specific current age."""
@@ -106,6 +98,7 @@ def _make_basic_scenario(person: Person, accounts: list[Account], **overrides) -
 
 # 1. TestFullPipelineIntegration
 
+
 class TestFullPipelineIntegration:
     """Full simulation pipeline integration tests."""
 
@@ -134,15 +127,35 @@ class TestFullPipelineIntegration:
         """Test with 401k + Roth + Taxable + HSA accounts."""
         person = create_person_with_age(45)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=400_000, annual_contribution=22_500, owner="primary"),
-            Account(name="Roth IRA", account_type=AccountType.ROTH_IRA,
-                    balance=100_000, annual_contribution=7_000, owner="primary"),
-            Account(name="Brokerage", account_type=AccountType.TAXABLE_BROKERAGE,
-                    balance=200_000, annual_contribution=10_000, owner="primary",
-                    cost_basis=150_000),
-            Account(name="HSA", account_type=AccountType.HSA,
-                    balance=30_000, annual_contribution=3_850, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=400_000,
+                annual_contribution=22_500,
+                owner="primary",
+            ),
+            Account(
+                name="Roth IRA",
+                account_type=AccountType.ROTH_IRA,
+                balance=100_000,
+                annual_contribution=7_000,
+                owner="primary",
+            ),
+            Account(
+                name="Brokerage",
+                account_type=AccountType.TAXABLE_BROKERAGE,
+                balance=200_000,
+                annual_contribution=10_000,
+                owner="primary",
+                cost_basis=150_000,
+            ),
+            Account(
+                name="HSA",
+                account_type=AccountType.HSA,
+                balance=30_000,
+                annual_contribution=3_850,
+                owner="primary",
+            ),
         ]
         scenario = _make_basic_scenario(person, accounts)
         config = SimulationConfig(num_simulations=100, random_seed=42)
@@ -157,10 +170,20 @@ class TestFullPipelineIntegration:
         primary = create_person_with_age(50, estimated_ss_benefit=2_500)
         spouse = create_person_with_age(48, name="Spouse", estimated_ss_benefit=2_000)
         accounts = [
-            Account(name="Primary 401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=600_000, annual_contribution=22_500, owner="primary"),
-            Account(name="Spouse 401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=300_000, annual_contribution=15_000, owner="spouse"),
+            Account(
+                name="Primary 401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=600_000,
+                annual_contribution=22_500,
+                owner="primary",
+            ),
+            Account(
+                name="Spouse 401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=300_000,
+                annual_contribution=15_000,
+                owner="spouse",
+            ),
         ]
         scenario = Scenario(
             name="Married Test",
@@ -186,8 +209,12 @@ class TestFullPipelineIntegration:
         """Run with FIXED_PERCENTAGE, FIXED_DOLLAR, VARIABLE_PERCENTAGE."""
         person = create_person_with_age(50)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=800_000, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=800_000,
+                owner="primary",
+            ),
         ]
         strategies = [
             WithdrawalStrategy.FIXED_PERCENTAGE,
@@ -208,8 +235,12 @@ class TestFullPipelineIntegration:
         """Same seed produces identical results."""
         person = create_person_with_age(45)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=500_000, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=500_000,
+                owner="primary",
+            ),
         ]
         scenario = _make_basic_scenario(person, accounts)
 
@@ -223,6 +254,7 @@ class TestFullPipelineIntegration:
 
 
 # 2. TestAssetAllocationIntegration
+
 
 class TestAssetAllocationIntegration:
     """Asset-allocation engine integration tests."""
@@ -242,7 +274,9 @@ class TestAssetAllocationIntegration:
         alloc_mid = glide_path(current_age=55, retirement_age=65, life_expectancy=95)
         alloc_old = glide_path(current_age=75, retirement_age=65, life_expectancy=95)
 
-        equity_young = alloc_young.weights.get("us_equity", 0) + alloc_young.weights.get("intl_equity", 0)
+        equity_young = alloc_young.weights.get("us_equity", 0) + alloc_young.weights.get(
+            "intl_equity", 0
+        )
         equity_mid = alloc_mid.weights.get("us_equity", 0) + alloc_mid.weights.get("intl_equity", 0)
         equity_old = alloc_old.weights.get("us_equity", 0) + alloc_old.weights.get("intl_equity", 0)
 
@@ -272,6 +306,7 @@ class TestAssetAllocationIntegration:
 
 # 3. TestStochasticInflationIntegration
 
+
 class TestStochasticInflationIntegration:
     """Stochastic inflation model integration tests."""
 
@@ -287,7 +322,9 @@ class TestStochasticInflationIntegration:
     def test_inflation_within_bounds(self):
         """All generated values within [floor, ceiling]."""
         model = StochasticInflationModel(
-            floor=-0.03, ceiling=0.15, seed=42,
+            floor=-0.03,
+            ceiling=0.15,
+            seed=42,
         )
         paths = model.generate(n_simulations=200, n_years=40)
 
@@ -309,6 +346,7 @@ class TestStochasticInflationIntegration:
 
 # 4. TestRebalancingIntegration
 
+
 class TestRebalancingIntegration:
     """Rebalancing integration tests."""
 
@@ -323,7 +361,10 @@ class TestRebalancingIntegration:
         total_before = pretax + roth + taxable + hsa
 
         new_p, new_r, new_t, new_h = rebalance_vectorized(
-            pretax, roth, taxable, hsa,
+            pretax,
+            roth,
+            taxable,
+            hsa,
             initial_pretax_pct=np.full(100, 0.50),
             initial_roth_pct=np.full(100, 0.25),
             initial_taxable_pct=np.full(100, 0.20),
@@ -348,7 +389,10 @@ class TestRebalancingIntegration:
         hsa = np.array([10_000.0, 5_000.0, 15_000.0])
 
         new_p, new_r, new_t, new_h = rebalance_vectorized(
-            pretax, roth, taxable, hsa,
+            pretax,
+            roth,
+            taxable,
+            hsa,
         )
 
         assert np.all(new_p >= -1e-9)
@@ -358,6 +402,7 @@ class TestRebalancingIntegration:
 
 
 # 5. TestDividendYieldIntegration
+
 
 class TestDividendYieldIntegration:
     """Dividend yield module integration tests."""
@@ -405,6 +450,7 @@ class TestDividendYieldIntegration:
 
 # 6. TestSequenceRiskIntegration
 
+
 class TestSequenceRiskIntegration:
     """Sequence-of-returns risk integration tests."""
 
@@ -443,6 +489,7 @@ class TestSequenceRiskIntegration:
 
 # 7. TestFICAIntegration
 
+
 class TestFICAIntegration:
     """FICA tax calculation integration tests."""
 
@@ -463,14 +510,13 @@ class TestFICAIntegration:
     def test_additional_medicare_high_earner(self):
         """Additional Medicare applies above threshold."""
         result = calculate_fica(gross_wages=250_000, filing_status="single")
-        assert result.employee_additional_medicare > 0, (
-            "High earner should pay additional Medicare"
-        )
+        assert result.employee_additional_medicare > 0, "High earner should pay additional Medicare"
         low = calculate_fica(gross_wages=100_000, filing_status="single")
         assert low.employee_additional_medicare == 0.0
 
 
 # 8. TestProtocolConformance
+
 
 class TestProtocolConformance:
     """Protocol structural subtyping conformance tests."""
@@ -487,14 +533,13 @@ class TestProtocolConformance:
     def test_tax_engine_implements_protocol(self):
         """TaxEngine satisfies TaxCalculator protocol."""
         te = TaxEngine(filing_status="single", state="CA", inflation_rate=0.03)
-        assert isinstance(te, TaxCalculator), (
-            "TaxEngine should satisfy TaxCalculator protocol"
-        )
+        assert isinstance(te, TaxCalculator), "TaxEngine should satisfy TaxCalculator protocol"
         tax = te.calculate_federal_tax(ordinary_income=100_000)
         assert tax > 0
 
 
 # 9. TestEndToEndWithNewFeatures
+
 
 class TestEndToEndWithNewFeatures:
     """End-to-end tests confirming new Phase 5 features work in the pipeline."""
@@ -503,8 +548,12 @@ class TestEndToEndWithNewFeatures:
         """SimulationResult has success_rate, percentiles, etc."""
         person = create_person_with_age(50)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=600_000, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=600_000,
+                owner="primary",
+            ),
         ]
         scenario = _make_basic_scenario(person, accounts)
         config = SimulationConfig(num_simulations=50, random_seed=42)
@@ -522,8 +571,12 @@ class TestEndToEndWithNewFeatures:
         """1000 simulations completes in < 30 seconds."""
         person = create_person_with_age(45)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=500_000, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=500_000,
+                owner="primary",
+            ),
         ]
         scenario = _make_basic_scenario(person, accounts)
         config = SimulationConfig(num_simulations=1_000, random_seed=42)
@@ -540,9 +593,13 @@ class TestEndToEndWithNewFeatures:
         person = create_person_with_age(35, retirement_age=65)
         initial_balance = 200_000
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=initial_balance, annual_contribution=20_000,
-                    owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=initial_balance,
+                annual_contribution=20_000,
+                owner="primary",
+            ),
         ]
         scenario = _make_basic_scenario(person, accounts)
         config = SimulationConfig(num_simulations=200, random_seed=42)
@@ -558,11 +615,17 @@ class TestEndToEndWithNewFeatures:
         """Balance decreases during distribution phase."""
         person = create_person_with_age(66, retirement_age=65, life_expectancy=95)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=1_000_000, annual_contribution=0, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=1_000_000,
+                annual_contribution=0,
+                owner="primary",
+            ),
         ]
         scenario = _make_basic_scenario(
-            person, accounts,
+            person,
+            accounts,
             withdrawal_rate=0.06,
             annual_expenses=120_000,
         )
@@ -573,8 +636,10 @@ class TestEndToEndWithNewFeatures:
         if len(median_balances) >= 20:
             # With dividends reinvested, high withdrawal + dividends may
             # still see a decline at the 10th percentile (pessimistic path)
-            assert result.balance_p10[-1] < result.balance_p10[0] or \
-                   result.percentile_10_balance < median_balances[0], (
+            assert (
+                result.balance_p10[-1] < result.balance_p10[0]
+                or result.percentile_10_balance < median_balances[0]
+            ), (
                 "Even with dividends, pessimistic scenarios should decline "
                 "under a 6% withdrawal rate"
             )

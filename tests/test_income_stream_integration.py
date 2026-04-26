@@ -11,19 +11,19 @@ from decimal import Decimal
 import numpy as np
 import pytest
 
-from retire.models.income import IncomeStream, IncomeType, COLAType, IncomeTaxTreatment
-from retire.models.real_estate import RealEstateAsset, PropertyType, MortgageType
+from retire.engine.simulator import SimulationConfig, Simulator, _hash_scenario
+from retire.models.account import Account, AccountType
 from retire.models.debt import Debt, DebtType
 from retire.models.healthcare import HealthcareConfig
-from retire.models.account import Account, AccountType
+from retire.models.income import COLAType, IncomeStream, IncomeTaxTreatment, IncomeType
 from retire.models.person import Person
-from retire.models.scenario import Scenario, WithdrawalStrategy, ReturnModel
-from retire.engine.simulator import Simulator, SimulationConfig, _hash_scenario
-
+from retire.models.real_estate import MortgageType, PropertyType, RealEstateAsset
+from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def basic_person() -> Person:
@@ -135,6 +135,7 @@ def sample_debt() -> Debt:
 # Scenario model integration tests
 # ---------------------------------------------------------------------------
 
+
 class TestScenarioModelIntegration:
     """Test that new fields integrate properly with the Scenario model."""
 
@@ -202,8 +203,8 @@ class TestScenarioModelIntegration:
         )
         expected_net_worth = (
             sum(a.balance for a in basic_accounts)  # 1_000_000
-            + 750_000   # real estate equity
-            - 12_000    # debt
+            + 750_000  # real estate equity
+            - 12_000  # debt
         )
         assert scenario.net_worth == expected_net_worth
 
@@ -234,6 +235,7 @@ class TestScenarioModelIntegration:
 # ---------------------------------------------------------------------------
 # Cache key tests
 # ---------------------------------------------------------------------------
+
 
 class TestScenarioCacheKey:
     """Test that _hash_scenario changes when income streams or debts differ."""
@@ -289,6 +291,7 @@ class TestScenarioCacheKey:
 # ---------------------------------------------------------------------------
 # IncomeStream model-level tests
 # ---------------------------------------------------------------------------
+
 
 class TestIncomeStreamModel:
     """Test IncomeStream model behaviour used by the simulator."""
@@ -349,6 +352,7 @@ class TestIncomeStreamModel:
 # Simulator integration tests
 # ---------------------------------------------------------------------------
 
+
 class TestSimulatorIncomeStreamIntegration:
     """Test that the simulator properly integrates income streams."""
 
@@ -393,9 +397,7 @@ class TestSimulatorIncomeStreamIntegration:
         assert result is not None
         assert result.success_rate >= 0
 
-    def test_simulation_runs_without_income_streams(
-        self, basic_person, basic_accounts
-    ):
+    def test_simulation_runs_without_income_streams(self, basic_person, basic_accounts):
         """Baseline: simulator works fine with no income streams."""
         scenario = self._make_scenario(basic_person, basic_accounts)
         result = self._run(scenario)
@@ -406,9 +408,7 @@ class TestSimulatorIncomeStreamIntegration:
     ):
         """Adding income streams should improve (or at least not worsen) the success rate."""
         scenario_no_income = self._make_scenario(basic_person, basic_accounts)
-        scenario_with_income = self._make_scenario(
-            basic_person, basic_accounts, [pension_stream]
-        )
+        scenario_with_income = self._make_scenario(basic_person, basic_accounts, [pension_stream])
 
         result_no = self._run(scenario_no_income)
         result_yes = self._run(scenario_with_income)
@@ -430,9 +430,7 @@ class TestSimulatorIncomeStreamIntegration:
 
         assert result_two.success_rate >= result_one.success_rate
 
-    def test_income_stream_with_end_age(
-        self, basic_person, basic_accounts
-    ):
+    def test_income_stream_with_end_age(self, basic_person, basic_accounts):
         """Income that ends at age 70 should only contribute for 5 years of retirement."""
         short_stream = IncomeStream(
             name="Short Gig",
@@ -449,9 +447,7 @@ class TestSimulatorIncomeStreamIntegration:
         assert result.success_rate >= 0
         assert result is not None
 
-    def test_income_stream_not_active_before_retirement(
-        self, basic_person, basic_accounts
-    ):
+    def test_income_stream_not_active_before_retirement(self, basic_person, basic_accounts):
         """Income starting at 70 shouldn't affect the accumulation phase."""
         late_stream = IncomeStream(
             name="Late Annuity",
@@ -478,7 +474,7 @@ class TestSimulatorIncomeStreamIntegration:
         current_age = basic_person.current_age
         first_retired_year = retirement_age - current_age
 
-        if hasattr(result, 'ss_income') and result.ss_income is not None:
+        if hasattr(result, "ss_income") and result.ss_income is not None:
             # At retirement year, pension is active but SS may not be
             retired_year_income = result.ss_income[:, first_retired_year]
             # Median should include at least the pension amount
@@ -488,6 +484,7 @@ class TestSimulatorIncomeStreamIntegration:
 # ---------------------------------------------------------------------------
 # IncomeStream COLA types in simulation context
 # ---------------------------------------------------------------------------
+
 
 class TestCOLATypesInSimulation:
     """Test different COLA types compute correctly over time."""
@@ -517,7 +514,7 @@ class TestCOLATypesInSimulation:
         )
         # After 10 years: 30000 * 1.03^10
         amount = stream.get_amount_at_age(75)
-        expected = 30_000 * (1.03 ** 10)
+        expected = 30_000 * (1.03**10)
         assert amount == pytest.approx(expected, rel=1e-6)
 
     def test_no_cola_stays_flat(self):

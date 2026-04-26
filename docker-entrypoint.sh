@@ -66,7 +66,7 @@ echo "Database is ready!"
 # Run migrations if requested
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     echo "Running database migrations..."
-    python migrations.py migrate
+    alembic upgrade head
     echo "Migrations complete!"
 fi
 

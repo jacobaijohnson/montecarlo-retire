@@ -2,7 +2,6 @@
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -42,9 +41,7 @@ class LifeEvent(BaseModel):
         from datetime import date as date_type
 
         if v > date_type.today():
-            raise ValueError(
-                f"Life event date cannot be in the future. Received: {v}"
-            )
+            raise ValueError(f"Life event date cannot be in the future. Received: {v}")
         return v
 
 
@@ -93,7 +90,7 @@ class AnnualCheckpoint(BaseModel):
     life_events: list[LifeEvent] = Field(default_factory=list)
 
     # Projection snapshot at checkpoint time
-    projection_snapshot: Optional[ProjectionSnapshot] = None
+    projection_snapshot: ProjectionSnapshot | None = None
 
     # Variance from previous projection
     variance_from_last_projection: float = Field(
@@ -124,9 +121,7 @@ class AnnualCheckpoint(BaseModel):
         """Validate all values in the dictionary are non-negative."""
         for key, value in v.items():
             if value < 0:
-                raise ValueError(
-                    f"Value for '{key}' must be non-negative. Received: {value}"
-                )
+                raise ValueError(f"Value for '{key}' must be non-negative. Received: {value}")
         return v
 
     @field_validator("year")
@@ -135,9 +130,7 @@ class AnnualCheckpoint(BaseModel):
         """Validate year is within reasonable bounds."""
         current_year = date.today().year
         if v < 1900 or v > current_year:
-            raise ValueError(
-                f"Year must be between 1900 and {current_year}. Received: {v}"
-            )
+            raise ValueError(f"Year must be between 1900 and {current_year}. Received: {v}")
         return v
 
     @model_validator(mode="after")
@@ -190,13 +183,13 @@ class CheckpointManager:
         scenario_id: str,
         checkpoint_date: date,
         actual_balances: dict[str, float],
-        actual_contributions: Optional[dict[str, float]] = None,
+        actual_contributions: dict[str, float] | None = None,
         actual_withdrawals: float = 0,
         actual_return: float = 0,
         actual_inflation: float = 0,
         actual_ss_received: float = 0,
-        life_events: Optional[list[LifeEvent]] = None,
-        projection_snapshot: Optional[ProjectionSnapshot] = None,
+        life_events: list[LifeEvent] | None = None,
+        projection_snapshot: ProjectionSnapshot | None = None,
         notes: str = "",
     ) -> AnnualCheckpoint:
         """
@@ -224,7 +217,9 @@ class CheckpointManager:
         if previous_checkpoints:
             last_checkpoint = previous_checkpoints[-1]
             if last_checkpoint.projection_snapshot:
-                projected_balance = last_checkpoint.projection_snapshot.projected_balance_at_retirement
+                projected_balance = (
+                    last_checkpoint.projection_snapshot.projected_balance_at_retirement
+                )
                 actual_balance = sum(actual_balances.values())
                 variance = self.calculate_variance(actual_balance, projected_balance)
 
@@ -275,7 +270,7 @@ class CheckpointManager:
 
         return True
 
-    def get_checkpoint(self, checkpoint_id: str) -> Optional[AnnualCheckpoint]:
+    def get_checkpoint(self, checkpoint_id: str) -> AnnualCheckpoint | None:
         """
         Get a checkpoint by ID.
 
@@ -287,9 +282,7 @@ class CheckpointManager:
         """
         return self._checkpoints.get(checkpoint_id)
 
-    def get_checkpoints_for_scenario(
-        self, scenario_id: str
-    ) -> list[AnnualCheckpoint]:
+    def get_checkpoints_for_scenario(self, scenario_id: str) -> list[AnnualCheckpoint]:
         """
         Get all checkpoints for a scenario, sorted by date.
 
@@ -300,16 +293,10 @@ class CheckpointManager:
             List of checkpoints sorted by checkpoint_date
         """
         checkpoint_ids = self._scenario_checkpoints.get(scenario_id, [])
-        checkpoints = [
-            self._checkpoints[cid]
-            for cid in checkpoint_ids
-            if cid in self._checkpoints
-        ]
+        checkpoints = [self._checkpoints[cid] for cid in checkpoint_ids if cid in self._checkpoints]
         return sorted(checkpoints, key=lambda c: c.checkpoint_date)
 
-    def calculate_variance(
-        self, actual_balance: float, projected_balance: float
-    ) -> float:
+    def calculate_variance(self, actual_balance: float, projected_balance: float) -> float:
         """
         Calculate the variance between actual and projected balance.
 
@@ -387,9 +374,7 @@ class CheckpointManager:
 
         return comparisons
 
-    def update_checkpoint(
-        self, checkpoint_id: str, **updates: object
-    ) -> Optional[AnnualCheckpoint]:
+    def update_checkpoint(self, checkpoint_id: str, **updates: object) -> AnnualCheckpoint | None:
         """
         Update a checkpoint if it's not locked.
 
@@ -443,9 +428,7 @@ class CheckpointManager:
         scenario_id = checkpoint.scenario_id
         if scenario_id in self._scenario_checkpoints:
             self._scenario_checkpoints[scenario_id] = [
-                cid
-                for cid in self._scenario_checkpoints[scenario_id]
-                if cid != checkpoint_id
+                cid for cid in self._scenario_checkpoints[scenario_id] if cid != checkpoint_id
             ]
 
         del self._checkpoints[checkpoint_id]
@@ -464,9 +447,7 @@ class CheckpointManager:
         checkpoints = self.get_checkpoints_for_scenario(scenario_id)
         return sorted(set(c.year for c in checkpoints))
 
-    def get_latest_checkpoint(
-        self, scenario_id: str
-    ) -> Optional[AnnualCheckpoint]:
+    def get_latest_checkpoint(self, scenario_id: str) -> AnnualCheckpoint | None:
         """
         Get the most recent checkpoint for a scenario.
 

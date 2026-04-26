@@ -43,6 +43,14 @@ echo "[init-config] Initializing configuration..."
 # Create config subdirectories if they don't exist
 mkdir -p /config/db /config/logs /config/backups
 
+# Run Alembic migrations before any service starts.
+# On first boot this creates the schema; on upgrades it applies new revisions.
+# Existing databases created before Alembic was introduced must be stamped
+# once with: alembic stamp head
+echo "[init-config] Running database migrations..."
+alembic upgrade head
+echo "[init-config] Migrations complete."
+
 # Initialize SQLite databases if they don't exist
 if [ ! -f /config/db/retirement.db ]; then
     echo "[init-config] Creating retirement database..."
