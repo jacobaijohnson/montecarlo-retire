@@ -6,64 +6,12 @@ Includes institutional-grade modeling frameworks:
 - Fidelity-style: Historical simulation, salary multipliers, readiness scoring
 """
 
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.monte_carlo import MonteCarloEngine
-from retire.engine.historical import HistoricalEngine
-
 # Advanced Monte Carlo with multiple sampling methods
 from retire.engine.advanced_monte_carlo import (
     AdvancedMonteCarloEngine,
-    SamplingMethod,
     DistributionType,
+    SamplingMethod,
     SensitivityAnalyzer,
-)
-
-# Institutional Models (Vanguard/BlackRock/Fidelity frameworks)
-from retire.engine.institutional_models import (
-    HumanCapitalModel,
-    HumanCapitalParams,
-    UtilityOptimizer,
-    UtilityParams,
-    ConsumptionSmoothingModel,
-    ConsumptionSmoothingParams,
-    FactorModel,
-    TaxAlphaTracker,
-    InstitutionalModel,
-)
-
-# Glide Path Strategies
-from retire.engine.glide_paths import (
-    GlidePathPhilosophy,
-    GlidePathParams,
-    GlidePathCalculator,
-    select_glide_path,
-    BLACKROCK_TO_PARAMS,
-    VANGUARD_THROUGH_PARAMS,
-    FIDELITY_EXTENDED_THROUGH_PARAMS,
-    RISING_EQUITY_PARAMS,
-)
-
-# Advanced Risk Metrics
-from retire.engine.risk_metrics import (
-    calculate_var,
-    calculate_multi_var,
-    calculate_cape_adjusted_withdrawal_rate,
-    calculate_downside_metrics,
-    assess_portfolio_risk,
-    run_all_stress_tests,
-    STRESS_SCENARIOS,
-    CAPE_HISTORICAL_DATA,
-)
-
-# Benchmarks and Progress Tracking
-from retire.engine.benchmarks import (
-    calculate_salary_multiplier,
-    get_target_multiplier,
-    calculate_readiness_score,
-    analyze_replacement_ratio,
-    get_recommended_savings_rate,
-    get_benchmark_comparison,
-    FIDELITY_SALARY_MULTIPLIERS,
 )
 
 # Annuity Integration (BlackRock LifePath Paycheck)
@@ -76,13 +24,64 @@ from retire.engine.annuity_integration import (
 
 # Asset Allocation with regime-switching correlations
 from retire.engine.asset_allocation import (
-    MarketRegime,
-    get_correlation_matrix,
-    detect_regime,
     ASSET_CLASS_PARAMS,
     AssetAllocation,
     CorrelatedReturnGenerator,
+    MarketRegime,
+    detect_regime,
+    get_correlation_matrix,
 )
+
+# Benchmarks and Progress Tracking
+from retire.engine.benchmarks import (
+    FIDELITY_SALARY_MULTIPLIERS,
+    analyze_replacement_ratio,
+    calculate_readiness_score,
+    calculate_salary_multiplier,
+    get_benchmark_comparison,
+    get_recommended_savings_rate,
+    get_target_multiplier,
+)
+
+# Glide Path Strategies
+from retire.engine.glide_paths import (
+    BLACKROCK_TO_PARAMS,
+    FIDELITY_EXTENDED_THROUGH_PARAMS,
+    RISING_EQUITY_PARAMS,
+    VANGUARD_THROUGH_PARAMS,
+    GlidePathCalculator,
+    GlidePathParams,
+    GlidePathPhilosophy,
+    select_glide_path,
+)
+from retire.engine.historical import HistoricalEngine
+
+# Institutional Models (Vanguard/BlackRock/Fidelity frameworks)
+from retire.engine.institutional_models import (
+    ConsumptionSmoothingModel,
+    ConsumptionSmoothingParams,
+    FactorModel,
+    HumanCapitalModel,
+    HumanCapitalParams,
+    InstitutionalModel,
+    TaxAlphaTracker,
+    UtilityOptimizer,
+    UtilityParams,
+)
+from retire.engine.monte_carlo import MonteCarloEngine
+
+# Advanced Risk Metrics
+from retire.engine.risk_metrics import (
+    CAPE_HISTORICAL_DATA,
+    STRESS_SCENARIOS,
+    assess_portfolio_risk,
+    calculate_cape_adjusted_withdrawal_rate,
+    calculate_downside_metrics,
+    calculate_multi_var,
+    calculate_var,
+    run_all_stress_tests,
+)
+from retire.engine.simulator import SimulationConfig, Simulator
 
 __all__ = [
     # Core

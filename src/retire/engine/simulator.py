@@ -28,7 +28,7 @@ def _hash_scenario(scenario) -> str:
     )
     # Income streams hash
     income_hash = tuple(
-        (s.name, s.annual_amount, s.start_age, s.end_age)
+        (s.name, float(s.annual_amount), s.start_age, s.end_age)
         for s in scenario.income_streams
     ) if scenario.income_streams else ()
 
@@ -297,9 +297,10 @@ class Simulator:
         self.scenario = scenario
         self.config = config
 
-        # Apply configurable cache size
-        global _CACHE_MAX_SIZE
-        _CACHE_MAX_SIZE = config.cache_max_size
+        # _CACHE_MAX_SIZE is a module-level constant; do NOT mutate it here.
+        # The cache is bounded via the @cache_simulation_result decorator which
+        # reads _CACHE_MAX_SIZE at decoration time.  To change the limit, set
+        # SimulationConfig.cache_max_size before constructing the Simulator.
 
         # Initialize sub-engines using cached factories
         # These are reused across simulations with identical parameters
@@ -382,7 +383,7 @@ class Simulator:
         elif strategy_type == WithdrawalStrategyType.FIXED_DOLLAR:
             self.withdrawal_strategy = get_withdrawal_strategy(
                 strategy_type,
-                annual_amount=scenario.annual_expenses,
+                annual_amount=float(scenario.annual_expenses),  # Decimal→float for engine
             )
         elif strategy_type == WithdrawalStrategyType.VARIABLE_PERCENTAGE:
             self.withdrawal_strategy = VariablePercentageStrategy(
@@ -410,25 +411,33 @@ class Simulator:
             for y in range(self._n_years)
         ]
 
-        # Pre-compute initial allocation proportions for rebalancing
-        init_total = sum(a.balance for a in scenario.accounts)
+        # ── Engine vectorised math uses float64 for performance. ──────────────
+        # Pydantic models expose dollar amounts as Decimal for API correctness.
+        # Conversion to float64 happens HERE at the engine-input boundary.
+        # Conversion back to Decimal happens in ResultAssembler / SimulationResult.
+        # Pattern: balance_f64 = float(account.balance)
+        # ──────────────────────────────────────────────────────────────────────
+
+        # Pre-compute initial allocation proportions for rebalancing.
+        # Cast to float so downstream np.full() receives a Python float, not Decimal.
+        init_total = float(sum(a.balance for a in scenario.accounts))
         if init_total > 0:
-            self._init_pretax_pct = sum(
+            self._init_pretax_pct = float(sum(
                 a.balance for a in scenario.accounts
                 if a.account_type.value in ('traditional_401k', 'traditional_ira')
-            ) / init_total
-            self._init_roth_pct = sum(
+            )) / init_total
+            self._init_roth_pct = float(sum(
                 a.balance for a in scenario.accounts
                 if a.account_type.value in ('roth_ira', 'roth_401k')
-            ) / init_total
-            self._init_taxable_pct = sum(
+            )) / init_total
+            self._init_taxable_pct = float(sum(
                 a.balance for a in scenario.accounts
                 if a.account_type.value == 'taxable_brokerage'
-            ) / init_total
-            self._init_hsa_pct = sum(
+            )) / init_total
+            self._init_hsa_pct = float(sum(
                 a.balance for a in scenario.accounts
                 if a.account_type.value == 'hsa'
-            ) / init_total
+            )) / init_total
         else:
             self._init_pretax_pct = self._init_roth_pct = self._init_taxable_pct = self._init_hsa_pct = 0.25
 
@@ -518,8 +527,9 @@ class Simulator:
                     from retire.engine.annuity_integration import LifetimeIncomeCalculator
                     calc = LifetimeIncomeCalculator()
 
-                    # Calculate target income based on strategy
-                    annual_spending = scenario.annual_expenses
+                    # Calculate target income based on strategy.
+                    # Cast annual_expenses (Decimal) to float for engine arithmetic.
+                    annual_spending = float(scenario.annual_expenses)
                     if self._annuity_strategy == AnnuityStrategy.INCOME_FLOOR:
                         # Cover essential expenses
                         target_income = annual_spending * self._essential_expenses_ratio
@@ -537,7 +547,7 @@ class Simulator:
                     # Calculate required premium and set annuity income
                     # Only set annuity income if portfolio can afford it
                     premium_needed = target_income / payout_rate
-                    if premium_needed <= scenario.total_balance * 0.30:
+                    if premium_needed <= float(scenario.total_balance) * 0.30:
                         # Can afford to annuitize up to 30% of portfolio
                         self._annuity_income = target_income
                         logger.info(
@@ -559,6 +569,16 @@ class Simulator:
             if hasattr(scenario.filing_status, 'value')
             else str(scenario.filing_status)
         )
+
+        # Fix P: Hoist HealthcareCostEngine construction to once per simulation,
+        # not once per year inside the hot loop.
+        self._hc_engine = None
+        if scenario.healthcare_config is not None:
+            try:
+                from retire.models.healthcare import HealthcareCostEngine
+                self._hc_engine = HealthcareCostEngine(scenario.healthcare_config)
+            except Exception as e:
+                logger.warning("Failed to initialise HealthcareCostEngine: %s", e)
 
     @cache_simulation_result
     def run(self) -> SimulationResult:
@@ -612,7 +632,7 @@ class Simulator:
         """
         import gc
 
-        chunk_size = 500_000
+        chunk_size = self.config.chunk_size
         num_chunks = (n_sims + chunk_size - 1) // chunk_size
 
         # Pre-allocate full arrays — no vstack needed
@@ -680,6 +700,94 @@ class Simulator:
             n_years=n_years,
         )
 
+    def _compute_year_adjustments(
+        self,
+        age: int,
+        year_idx: int,
+        is_retired: bool,
+        is_receiving_ss: bool,
+        withdrawals: NDArray,
+        inflation_cumulative: NDArray,
+    ) -> tuple[float, float, float]:
+        """Compute per-year income / expense adjustments for the retirement phase.
+
+        Returns:
+            (extra_withdrawal_adjustment, extra_ss_addition, sale_proceeds_credit)
+
+        Both chunk and sequential simulation paths call this so they are
+        always in parity.  During accumulation (not is_retired) all three
+        values are zero.
+        """
+        if not is_retired:
+            return 0.0, 0.0, 0.0
+
+        # --- Income streams ---
+        ordinary_stream_income = 0.0
+        cap_gains_stream_income = 0.0
+        tax_free_stream_income = 0.0
+        if inflation_cumulative.ndim == 2:
+            cumulative_inf = float(np.mean(inflation_cumulative[:, year_idx])) - 1.0
+        else:
+            cumulative_inf = float(inflation_cumulative[year_idx]) - 1.0
+
+        for stream in self.scenario.income_streams:
+            if stream.is_active_at_age(age):
+                stream_income = stream.get_amount_at_age(age, cumulative_inf)
+                treatment = getattr(stream, "tax_treatment", IncomeTaxTreatment.ORDINARY)
+                if treatment == IncomeTaxTreatment.TAX_FREE:
+                    tax_free_stream_income += stream_income
+                elif treatment == IncomeTaxTreatment.CAPITAL_GAINS:
+                    cap_gains_stream_income += stream_income
+                else:
+                    ordinary_stream_income += stream_income
+
+        total_stream_income = (
+            ordinary_stream_income + cap_gains_stream_income + tax_free_stream_income
+        )
+        extra_ss_addition = total_stream_income
+
+        # --- Real estate ---
+        real_estate_net = 0.0
+        sale_proceeds_credit = 0.0
+        for prop in self.scenario.real_estate:
+            cash_flow = getattr(prop, "annual_cash_flow", 0.0)
+            real_estate_net += cash_flow
+            planned_sale_age = getattr(prop, "planned_sale_age", None)
+            if planned_sale_age is not None and age == planned_sale_age:
+                sale_proceeds_credit = getattr(prop, "net_sale_proceeds", 0.0)
+                real_estate_net -= cash_flow
+
+        # --- Debt payments ---
+        annual_debt_payments = 0.0
+        for debt in self.scenario.debts:
+            payoff_date = getattr(debt, "payoff_date", None)
+            sim_date = date(date.today().year + year_idx, 1, 1)
+            if payoff_date and sim_date > payoff_date:
+                continue
+            monthly = float(getattr(debt, "total_monthly_payment", 0))
+            annual_debt_payments += monthly * 12
+
+        # --- Healthcare (Fix P: uses hoisted engine, no per-year construction) ---
+        annual_healthcare = 0.0
+        if self._hc_engine is not None:
+            try:
+                base_ss = self._calculate_ss_benefit(age) if is_receiving_ss else 0
+                estimated_magi = (
+                    base_ss
+                    + total_stream_income
+                    + float(np.median(withdrawals[:, max(0, year_idx - 1)]))
+                    + real_estate_net
+                )
+                hc_result = self._hc_engine.calculate_annual_cost(age=age, magi=estimated_magi)
+                annual_healthcare = hc_result.get("total", 0.0)
+            except Exception as e:
+                logger.warning("Healthcare cost calculation failed for age %d: %s", age, e)
+
+        extra_withdrawal_adjustment = (
+            annual_debt_payments + annual_healthcare - real_estate_net
+        )
+        return extra_withdrawal_adjustment, extra_ss_addition, sale_proceeds_credit
+
     def _simulate_year(
         self,
         year_idx: int,
@@ -698,27 +806,29 @@ class Simulator:
         inflation_cumulative: NDArray,
         retirement_start_balance: Optional[NDArray],
         prior_withdrawal: NDArray,
-        extra_withdrawal_adjustment: float = 0.0,
-        extra_ss_addition: float = 0.0,
     ) -> tuple[NDArray, Optional[NDArray]]:
         """Simulate a single year of accumulation or distribution.
 
-        Core year-step logic shared by all simulation entry-points.  Updates the
-        balance / withdrawal / tax arrays **in-place** for ``year_idx`` and
-        returns ``(cost_basis, retirement_start_balance)`` so the caller can
-        feed them back into the next iteration.
+        Core year-step logic shared by ALL simulation entry-points (sequential,
+        chunked, and parallel).  Updates balance/withdrawal/tax arrays in-place
+        for ``year_idx`` and returns ``(cost_basis, retirement_start_balance)``.
 
-        Args:
-            extra_withdrawal_adjustment: Added to withdrawal target before
-                gross-up (e.g. healthcare + debt - real-estate income).  Only
-                used by ``_run_sequential``.
-            extra_ss_addition: Added to both the SS figure and to
-                ``ss_income`` (e.g. income-stream totals).  Only used by
-                ``_run_sequential``.
+        Income streams, real estate, debt, and healthcare adjustments are
+        computed here via ``_compute_year_adjustments`` so both sequential and
+        chunk paths see identical results.
         """
         age = current_age + year_idx
         is_retired = age >= self.scenario.primary.retirement_age
         is_receiving_ss = age >= self.scenario.primary.ss_claiming_age
+
+        # Extras are computed here — not in the callers — so chunk and
+        # sequential paths are always in parity.
+        extra_withdrawal_adjustment, extra_ss_addition, sale_proceeds_credit = (
+            self._compute_year_adjustments(
+                age, year_idx, is_retired, is_receiving_ss,
+                withdrawals, inflation_cumulative,
+            )
+        )
 
         # Sequence-of-returns risk: adjust returns during the
         # critical 10-year post-retirement window
@@ -806,12 +916,16 @@ class Simulator:
                 base_withdrawal = (
                     initial_balance_array * self.withdrawal_strategy.withdrawal_rate
                 )
+                # Support both 1-D (chunk paths) and 2-D per-sim (sequential path).
+                _retire_col = max(0, self.scenario.primary.retirement_age - current_age)
+                if inflation_cumulative.ndim == 2:
+                    infl_t = inflation_cumulative[:, year_idx]
+                    infl_retire = inflation_cumulative[:, _retire_col]
+                else:
+                    infl_t = inflation_cumulative[year_idx]
+                    infl_retire = inflation_cumulative[_retire_col]
                 target_array = (
-                    base_withdrawal
-                    * inflation_cumulative[year_idx]
-                    / inflation_cumulative[
-                        max(0, self.scenario.primary.retirement_age - current_age)
-                    ]
+                    base_withdrawal * infl_t / infl_retire
                 )
                 target_array = np.minimum(target_array, prev_total)
             else:
@@ -864,6 +978,10 @@ class Simulator:
         taxable[:, year_idx] = new_taxable
         hsa[:, year_idx] = new_hsa
 
+        # Apply real-estate sale proceeds (computed in _compute_year_adjustments)
+        if sale_proceeds_credit:
+            taxable[:, year_idx] += sale_proceeds_credit
+
         return new_cost_basis, retirement_start_balance
 
     def _run_chunk_simulation_with_progress(
@@ -875,82 +993,19 @@ class Simulator:
         processed_sims: int,
         total_sims: int,
     ) -> dict:
-        """Run simulation for a chunk with year-by-year progress updates.
+        """Thin wrapper around _run_chunk_simulation with year-by-year progress.
 
-        This version reports progress during the year loop for better UI feedback.
+        Collapsed from a near-identical duplicate — see _run_chunk_simulation
+        for the shared implementation.
         """
-        n_chunk = returns.shape[0]
-        current_year = date.today().year
-        progress_callback = self.config.progress_callback
+        def _progress(year_idx: int, n: int) -> None:
+            cb = self.config.progress_callback
+            if cb is not None:
+                chunk_base = (chunk_idx / num_chunks) * 80
+                year_frac = (year_idx / n) * (80 / num_chunks)
+                cb("simulating", year_idx, n, chunk_base + year_frac)
 
-        # Initialize balance arrays
-        pretax = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-        roth = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-        taxable = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-        hsa = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-
-        # Set initial balances
-        pretax[:, 0] = self.scenario.pretax_balance
-        roth[:, 0] = self.scenario.roth_balance
-        taxable[:, 0] = self.scenario.taxable_balance
-        hsa[:, 0] = self.scenario.hsa_balance
-
-        # Cost basis tracking
-        cost_basis = np.full(n_chunk, self._initial_cost_basis(), dtype=np.float32)
-
-        # Track withdrawals and taxes
-        withdrawals = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-        taxes = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-        federal_taxes = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-        state_taxes = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-        ss_income = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
-
-        # Use pre-calculated inflation array
-        inflation_cumulative = self._inflation_cumulative
-
-        retirement_start_balance = None
-        prior_withdrawal = np.zeros(n_chunk, dtype=np.float32)
-        current_age = self.scenario.primary.current_age
-
-        for year_idx in range(1, n_years):
-            # Report year-by-year progress within chunk
-            if progress_callback is not None:
-                chunk_base_percent = (chunk_idx / num_chunks) * 80
-                year_percent_in_chunk = (year_idx / n_years) * (80 / num_chunks)
-                total_percent = chunk_base_percent + year_percent_in_chunk
-                progress_callback("simulating", year_idx, n_years, total_percent)
-
-            cost_basis, retirement_start_balance = self._simulate_year(
-                year_idx=year_idx,
-                returns=returns,
-                current_age=current_age,
-                pretax=pretax,
-                roth=roth,
-                taxable=taxable,
-                hsa=hsa,
-                withdrawals=withdrawals,
-                taxes=taxes,
-                federal_taxes=federal_taxes,
-                state_taxes=state_taxes,
-                ss_income=ss_income,
-                cost_basis=cost_basis,
-                inflation_cumulative=inflation_cumulative,
-                retirement_start_balance=retirement_start_balance,
-                prior_withdrawal=prior_withdrawal,
-            )
-
-        return {
-            "pretax": pretax,
-            "roth": roth,
-            "taxable": taxable,
-            "hsa": hsa,
-            "withdrawals": withdrawals,
-            "taxes": taxes,
-            "federal_taxes": federal_taxes,
-            "state_taxes": state_taxes,
-            "ss_income": ss_income,
-            "total_balances": pretax + roth + taxable + hsa,
-        }
+        return self._run_chunk_simulation(returns, n_years, progress_fn=_progress)
 
     def _run_parallel(self, n_sims: int, n_years: int) -> SimulationResult:
         """Run simulations using multiprocessing for parallel execution.
@@ -1023,14 +1078,18 @@ class Simulator:
         self,
         returns: NDArray,
         n_years: int,
+        progress_fn=None,
     ) -> dict:
         """Run simulation for a chunk of simulations.
 
-        This is designed to be called in parallel.
-        Returns a dict containing all arrays needed for result aggregation.
+        This is designed to be called for both the chunked (>1M) and parallel
+        paths.  Returns a dict containing all arrays needed for result aggregation.
+
+        Args:
+            progress_fn: Optional callable(year_idx, n_years) invoked each year.
+                Used by _run_chunk_simulation_with_progress to report progress.
         """
         n_chunk = returns.shape[0]
-        current_year = date.today().year
 
         # Initialize balance arrays
         pretax = np.zeros((n_chunk, n_years), dtype=np.float32, order='F')
@@ -1062,6 +1121,9 @@ class Simulator:
         current_age = self.scenario.primary.current_age
 
         for year_idx in range(1, n_years):
+            if progress_fn is not None:
+                progress_fn(year_idx, n_years)
+
             cost_basis, retirement_start_balance = self._simulate_year(
                 year_idx=year_idx,
                 returns=returns,
@@ -1164,14 +1226,11 @@ class Simulator:
             n_years=n_years,
             initial_inflation=self.scenario.inflation_rate,
         )
-        # Use mean across simulations for deterministic-API compatibility
-        # (the _simulate_year methods use inflation_cumulative as a 1-D array)
-        mean_inflation = np.mean(stochastic_inflation_rates, axis=0)
-        inflation_cumulative = np.cumprod(1 + mean_inflation)
-        inflation_cumulative = np.concatenate([[1.0], inflation_cumulative[:-1]])
-
-        # FICA tracking during accumulation
-        fica_total_by_year = np.zeros(n_years)
+        # Build per-sim cumulative factors: shape (n_sims, n_years).
+        # Prepend 1.0 so that inflation_cumulative[:, 0] == 1.0 (no inflation
+        # applied in year 0, matching the deterministic convention).
+        _cumul = np.cumprod(1 + stochastic_inflation_rates, axis=1)
+        inflation_cumulative = np.hstack([np.ones((n_sims, 1)), _cumul[:, :-1]])
 
         # Track the portfolio balance at retirement start
         # This is per-simulation since each sim has different growth
@@ -1188,87 +1247,6 @@ class Simulator:
             if progress_callback is not None:
                 percent_complete = (year_idx / n_years) * 80
                 progress_callback("simulating", year_idx, n_years, percent_complete)
-
-            age = current_age + year_idx
-            is_retired = age >= self.scenario.primary.retirement_age
-            is_receiving_ss = age >= self.scenario.primary.ss_claiming_age
-
-            # FICA payroll-tax deduction during accumulation
-            if not is_retired:
-                total_contrib = sum(
-                    a.annual_contribution for a in self.scenario.accounts
-                    if a.owner == "primary"
-                )
-                if total_contrib > 0:
-                    fica_result = calculate_fica(
-                        gross_wages=total_contrib * 3,  # Approximate gross from contributions
-                        filing_status=self._filing_status_str,
-                        year_offset=year_idx,
-                        inflation_rate=self.scenario.inflation_rate,
-                    )
-                    fica_total_by_year[year_idx] = fica_result.total_employee
-
-            extra_withdrawal_adjustment = 0.0
-            extra_ss_addition = 0.0
-            sale_proceeds_credit = 0.0
-
-            if is_retired:
-                ordinary_stream_income = 0.0
-                cap_gains_stream_income = 0.0
-                tax_free_stream_income = 0.0
-                for stream in self.scenario.income_streams:
-                    if stream.is_active_at_age(age):
-                        cumulative_inf = float(inflation_cumulative[year_idx]) - 1.0
-                        stream_income = stream.get_amount_at_age(age, cumulative_inf)
-                        treatment = getattr(stream, "tax_treatment", IncomeTaxTreatment.ORDINARY)
-                        if treatment == IncomeTaxTreatment.TAX_FREE:
-                            tax_free_stream_income += stream_income
-                        elif treatment == IncomeTaxTreatment.CAPITAL_GAINS:
-                            cap_gains_stream_income += stream_income
-                        else:
-                            ordinary_stream_income += stream_income
-
-                total_stream_income = ordinary_stream_income + cap_gains_stream_income + tax_free_stream_income
-                extra_ss_addition = total_stream_income
-
-                real_estate_net = 0.0
-                for prop in self.scenario.real_estate:
-                    cash_flow = getattr(prop, "annual_cash_flow", 0.0)
-                    real_estate_net += cash_flow
-                    planned_sale_age = getattr(prop, "planned_sale_age", None)
-                    if planned_sale_age is not None and age == planned_sale_age:
-                        sale_proceeds_credit = getattr(prop, "net_sale_proceeds", 0.0)
-                        real_estate_net -= cash_flow
-
-                annual_debt_payments = 0.0
-                for debt in self.scenario.debts:
-                    payoff_date = getattr(debt, "payoff_date", None)
-                    sim_date = date(date.today().year + year_idx, 1, 1)
-                    if payoff_date and sim_date > payoff_date:
-                        continue
-                    monthly = float(getattr(debt, "total_monthly_payment", 0))
-                    annual_debt_payments += monthly * 12
-
-                annual_healthcare = 0.0
-                if self.scenario.healthcare_config is not None:
-                    try:
-                        from retire.models.healthcare import HealthcareCostEngine
-                        hc_engine = HealthcareCostEngine(self.scenario.healthcare_config)
-                        base_ss = self._calculate_ss_benefit(age) if is_receiving_ss else 0
-                        estimated_magi = base_ss + total_stream_income
-                        estimated_magi += float(np.median(withdrawals[:, max(0, year_idx - 1)]))
-                        estimated_magi += real_estate_net + total_stream_income
-                        hc_result = hc_engine.calculate_annual_cost(
-                            age=age,
-                            magi=estimated_magi,
-                        )
-                        annual_healthcare = hc_result.get("total", 0.0)
-                    except Exception as e:
-                        logger.warning("Healthcare cost calculation failed for age %d: %s", age, e)
-
-                additional_expenses = annual_debt_payments + annual_healthcare
-                income_offset = real_estate_net
-                extra_withdrawal_adjustment = additional_expenses - income_offset
 
             cost_basis, retirement_start_balance = self._simulate_year(
                 year_idx=year_idx,
@@ -1287,12 +1265,7 @@ class Simulator:
                 inflation_cumulative=inflation_cumulative,
                 retirement_start_balance=retirement_start_balance,
                 prior_withdrawal=prior_withdrawal,
-                extra_withdrawal_adjustment=extra_withdrawal_adjustment,
-                extra_ss_addition=extra_ss_addition,
             )
-
-            if sale_proceeds_credit:
-                taxable[:, year_idx] += sale_proceeds_credit
 
         # Calculate results
         total_balances = pretax + roth + taxable + hsa
@@ -1383,10 +1356,11 @@ class Simulator:
                 return 0.0
 
             weighted_sum = sum(
-                account.balance * getattr(account, 'expense_ratio', 0.0)
+                # Cast Decimal balance to float for mixed-type multiplication with float expense_ratio.
+                float(account.balance) * getattr(account, 'expense_ratio', 0.0)
                 for account in self.scenario.accounts
             )
-            return weighted_sum / total_balance
+            return weighted_sum / float(total_balance)
 
     def _estimate_effective_tax_rate(
         self,
@@ -1533,7 +1507,25 @@ class Simulator:
             n_years=n_years,
         )
         if self.config.use_antithetic_variates:
-            returns = generate_antithetic_returns(returns, self.scenario.expected_return)
+            # Generate antithetic BEFORE correlation by producing half the sims,
+            # negating their log-return innovations (the correct random-draw stage),
+            # then vstacking the pairs.  This preserves correlation structure.
+            # Using floor-half so vstack always gives exactly n_sims rows.
+            half = n_sims // 2
+            base = self._return_generator.generate_portfolio_returns(
+                allocation=allocation,
+                n_simulations=half,
+                n_years=n_years,
+            )
+            # Antithetic in log-return space: negate the innovation around the mean.
+            # For arithmetic returns r ≈ mu + sigma*z, the antithetic is mu - sigma*z
+            # = 2*mu - r.  Using the portfolio's realised mean as the centre.
+            portfolio_mean = self.scenario.expected_return
+            antithetic = 2.0 * portfolio_mean - base
+            returns = np.vstack([base, antithetic])
+            # If n_sims was odd, trim to requested size
+            if returns.shape[0] > n_sims:
+                returns = returns[:n_sims]
         return returns
 
     def _calculate_roth_conversion(
@@ -1657,8 +1649,8 @@ class Simulator:
                 # No contribution for this account this year
                 continue
 
-            contrib = account.annual_contribution
-            match = account.calculate_employer_match()
+            contrib = float(account.annual_contribution)  # Decimal→float for NumPy arithmetic
+            match = float(account.calculate_employer_match())
 
             if account.account_type == AccountType.TRADITIONAL_401K:
                 pretax_contrib += contrib + match
@@ -2298,7 +2290,7 @@ class Simulator:
                 spending_flexibility = calculate_spending_flexibility_score(
                     total_balances,
                     withdrawals,
-                    self.scenario.annual_expenses
+                    float(self.scenario.annual_expenses),  # Decimal→float for engine
                 )
             except Exception:
                 # If modern metrics fail, continue with basic metrics

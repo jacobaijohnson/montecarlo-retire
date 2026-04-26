@@ -8,7 +8,9 @@ import { getPool, requireAuth } from "@/lib/db";
  * GET  /api/invites  — List invite codes
  * POST /api/invites  — Generate a new invite code
  *
- * Supports demo mode with in-memory invite storage.
+ * requireAuth() is called on every request — no demo short-circuit.
+ *
+ * Refs: Frontend review §Critical 1
  */
 
 function generateInviteCode(): string {
@@ -16,46 +18,6 @@ function generateInviteCode(): string {
   const hex = bytes.toString("hex").toUpperCase();
   return `RTR-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
 }
-
-// In-memory demo invites
-const demoInvites: Array<{
-  id: number;
-  code: string;
-  created_by: string;
-  created_at: string;
-  expires_at: string;
-  used: boolean;
-  used_by: string | null;
-  used_at: string | null;
-  label: string | null;
-  status: string;
-}> = [
-  {
-    id: 1,
-    code: "RTR-A1B2-C3D4",
-    created_by: "admin",
-    created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
-    expires_at: new Date(Date.now() + 1 * 86400000).toISOString(),
-    used: false,
-    used_by: null,
-    used_at: null,
-    label: "For team member",
-    status: "active",
-  },
-  {
-    id: 2,
-    code: "RTR-E5F6-G7H8",
-    created_by: "admin",
-    created_at: new Date(Date.now() - 10 * 86400000).toISOString(),
-    expires_at: new Date(Date.now() - 7 * 86400000).toISOString(),
-    used: true,
-    used_by: "jane@example.com",
-    used_at: new Date(Date.now() - 7 * 86400000).toISOString(),
-    label: "Jane's invite",
-    status: "used",
-  },
-];
-let demoIdCounter = 3;
 
 // --- Ensure invite_codes table exists (lazy singleton) ---
 let _tableReady = false;
@@ -80,11 +42,7 @@ async function ensureInviteTable() {
 
 // GET: List invite codes
 export async function GET() {
-  if (process.env.DEMO_MODE === "true") {
-    return NextResponse.json({ invites: demoInvites });
-  }
-
-  // Production — require admin or trusted role
+  // Require authentication on every request — no demo short-circuit
   let user: { userId: string; email: string; role: string };
   try {
     user = await requireAuth();
@@ -134,36 +92,7 @@ export async function GET() {
 
 // POST: Generate a new invite code
 export async function POST(req: NextRequest) {
-  if (process.env.DEMO_MODE === "true") {
-    let label: string | null = null;
-    let expiryHours = 72;
-    try {
-      const body = await req.json();
-      label = body.label || null;
-      if (body.expiryHours) expiryHours = body.expiryHours;
-    } catch {
-      // no body
-    }
-
-    const code = generateInviteCode();
-    const expiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
-    const invite = {
-      id: demoIdCounter++,
-      code,
-      created_by: "admin",
-      created_at: new Date().toISOString(),
-      expires_at: expiresAt.toISOString(),
-      used: false,
-      used_by: null,
-      used_at: null,
-      label,
-      status: "active",
-    };
-    demoInvites.unshift(invite);
-    return NextResponse.json({ invite });
-  }
-
-  // Production — require admin or trusted role
+  // Require authentication on every request — no demo short-circuit
   let user: { userId: string; email: string; role: string };
   try {
     user = await requireAuth();

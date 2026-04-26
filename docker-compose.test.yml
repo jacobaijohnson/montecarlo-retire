@@ -2,8 +2,6 @@
 # Lightweight configuration for integration testing
 # Run with: docker-compose -f docker-compose.test.yml up -d
 
-version: '3.8'
-
 services:
   # PostgreSQL Database for Testing
   postgres-test:
@@ -13,8 +11,9 @@ services:
       POSTGRES_USER: retire_test
       POSTGRES_PASSWORD: retire_test_pw
       POSTGRES_DB: retire_test
+    # Bind to 127.0.0.1 only; use a reverse proxy (Caddy, Traefik) to expose externally.
     ports:
-      - "5433:5432"  # Use port 5433 to avoid conflicts with dev DB
+      - "127.0.0.1:5433:5432"  # Use port 5433 to avoid conflicts with dev DB
     tmpfs:
       - /var/lib/postgresql/data  # Use tmpfs for speed (data not persisted)
     healthcheck:
@@ -24,6 +23,13 @@ services:
       retries: 10
     networks:
       - retire-test-net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
 
 networks:
   retire-test-net:

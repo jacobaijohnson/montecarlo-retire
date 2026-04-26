@@ -10,12 +10,22 @@ The database backend is determined by the RETIRE_DATABASE_URL environment variab
 
 import logging
 from typing import AsyncGenerator, Optional
+from urllib.parse import urlparse
 
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 
 from retire.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def redact_db_url(url: str) -> str:
+    """Return *url* with the password component replaced by '***'."""
+    parsed = urlparse(url)
+    if parsed.password:
+        netloc = parsed.netloc.replace(f":{parsed.password}", ":***")
+        url = parsed._replace(netloc=netloc).geturl()
+    return url
 
 
 def _is_sqlite(url: str) -> bool:
@@ -35,7 +45,7 @@ def _create_engine():
 
     if _is_sqlite(db_url):
         # SQLite mode: simpler config, no connection pooling
-        logger.info(f"Using SQLite database: {db_url}")
+        logger.info(f"Using SQLite database: {redact_db_url(db_url)}")
         return create_async_engine(
             db_url,
             echo=settings.debug,
@@ -46,7 +56,7 @@ def _create_engine():
         # PostgreSQL mode: full production config
         logger.info("Using PostgreSQL database")
         # Use PgBouncer URL for app traffic if configured, else direct connection
-        effective_url = getattr(settings, 'pgbouncer_url', None) or db_url
+        effective_url = getattr(settings, "pgbouncer_url", None) or db_url
 
         return create_async_engine(
             effective_url,
@@ -59,7 +69,7 @@ def _create_engine():
         )
     else:
         raise ValueError(
-            f"Unsupported database backend: {db_url.split('://')[0]}. "
+            f"Unsupported database backend: {redact_db_url(db_url).split('://')[0]}. "
             f"Set RETIRE_DATABASE_URL to a PostgreSQL or SQLite connection string."
         )
 
@@ -79,6 +89,7 @@ def _get_engine():
 # Property-like access to engine for backward compatibility
 class _EngineProxy:
     """Proxy to lazily initialize the engine on first access."""
+
     def __getattr__(self, name):
         return getattr(_get_engine(), name)
 
@@ -168,6 +179,7 @@ async def init_db() -> None:
     from retire.db.models import Base, SimulationJobORM
     from retire.db.audit import AuditLogORM
     from retire.db.jobs import JobORM
+
     # Force model registration
     _ = AuditLogORM, JobORM, SimulationJobORM
 
@@ -253,9 +265,11 @@ async def get_db_info() -> dict:
                 version = result.scalar()
                 result = await conn.execute(text("SELECT current_database()"))
                 db_name = result.scalar()
-                result = await conn.execute(text(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                ))
+                result = await conn.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                    )
+                )
                 connections = result.scalar()
                 return {
                     "database": db_name,
@@ -272,7 +286,11 @@ async def get_db_info() -> dict:
 # TRANSACTION MANAGER
 
 try:
-    from retire.db.transactions import TransactionManager, create_transaction_manager, IsolationLevel
+    from retire.db.transactions import (
+        TransactionManager,
+        create_transaction_manager,
+        IsolationLevel,
+    )
 
     _tx_manager: Optional[TransactionManager] = None
 
@@ -300,6 +318,8 @@ __all__ = [
     "engine",
     "async_session",
     "get_db",
+    # Utilities
+    "redact_db_url",
     # Lifecycle
     "init_db",
     "drop_db",

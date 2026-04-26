@@ -12,15 +12,15 @@ Architecture supports:
 - Cloud deployment (full auth with Better Auth)
 """
 
-from .models import User, UserCreate, UserLogin, Token, TokenData
-from .service import AuthService, get_auth_service
+from .config import AuthConfig, get_auth_config
 from .dependencies import (
+    get_current_active_user,
     get_current_user,
     get_current_user_optional,
-    get_current_active_user,
     require_auth,
 )
-from .config import AuthConfig, get_auth_config
+from .models import Token, TokenData, User, UserCreate, UserLogin
+from .service import AuthService, get_auth_service
 
 __all__ = [
     # Models

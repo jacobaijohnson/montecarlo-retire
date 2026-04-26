@@ -10,68 +10,11 @@ import { getPool, requireAdmin } from "@/lib/db";
  *     ?status=active   — only show active users
  *     ?status=banned   — only show banned users
  *
- * Supports demo mode with mock user data.
+ * Refs: Frontend review §Critical 1
  */
 
-const demoUsers = [
-  {
-    id: "demo-admin-001",
-    name: "Admin",
-    email: "admin",
-    role: "admin",
-    banned: false,
-    banReason: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    status: "active",
-  },
-  {
-    id: "demo-user-002",
-    name: "Jane Smith",
-    email: "jane@example.com",
-    role: "trusted",
-    banned: false,
-    banReason: null,
-    createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
-    updatedAt: new Date(Date.now() - 7 * 86400000).toISOString(),
-    status: "active",
-  },
-  {
-    id: "demo-user-003",
-    name: "Bob Johnson",
-    email: "bob@example.com",
-    role: "user",
-    banned: false,
-    banReason: null,
-    createdAt: new Date(Date.now() - 14 * 86400000).toISOString(),
-    updatedAt: new Date(Date.now() - 14 * 86400000).toISOString(),
-    status: "active",
-  },
-  {
-    id: "demo-user-004",
-    name: "Alice Pending",
-    email: "alice@example.com",
-    role: "user",
-    banned: true,
-    banReason: "pending_approval",
-    createdAt: new Date(Date.now() - 1 * 86400000).toISOString(),
-    updatedAt: new Date(Date.now() - 1 * 86400000).toISOString(),
-    status: "pending",
-  },
-];
-
 export async function GET(req: NextRequest) {
-  // Demo mode
-  if (process.env.DEMO_MODE === "true") {
-    const status = req.nextUrl.searchParams.get("status");
-    let filtered = demoUsers;
-    if (status && status !== "all") {
-      filtered = demoUsers.filter((u) => u.status === status);
-    }
-    return NextResponse.json({ users: filtered });
-  }
-
-  // Production — verify admin
+  // Verify admin on every request — no demo short-circuit
   try {
     await requireAdmin();
   } catch {
