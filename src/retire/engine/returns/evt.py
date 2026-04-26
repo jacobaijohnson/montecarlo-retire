@@ -240,8 +240,9 @@ class ExtremeValueTheory:
             raise ValueError("Must fit model first or provide left_params")
 
         params = self.left_params
+        u = self.rng.random(n_samples)
 
-        # Probability of exceeding threshold
+        if abs(params.xi) < 1e-10:
             # Exponential case
             exceedances = -params.beta * np.log(1 - u)
         else:
