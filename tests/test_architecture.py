@@ -289,7 +289,135 @@ class TestTestQuality:
         )
 
 
-class TestErrorExposure:
+class TestOwnerScopingArchitecture:
+    """Verify every scenario-scoped route resolves to an owner-scoped repository call."""
+
+    # Routes that carry {scenario_id} but do NOT access the scenarios table
+    # (e.g. purely static option lists) are excluded.
+    _EXCLUDED_ROUTE_NAMES: frozenset[str] = frozenset(
+        {
+            "get_simulation_options",  # returns static data, no DB lookup
+        }
+    )
+
+    def _collect_scenario_routes(self) -> list[APIRoute]:
+        """Return all routes whose path contains {scenario_id}."""
+        routes = []
+        for route in app.routes:
+            if not isinstance(route, APIRoute):
+                continue
+            if "{scenario_id}" not in route.path:
+                continue
+            if route.endpoint.__name__ in self._EXCLUDED_ROUTE_NAMES:
+                continue
+            routes.append(route)
+        return routes
+
+    def _source_calls_get_by_id_with_user_id(self, fn) -> bool:
+        """
+        AST-walk the function source to confirm every call to
+        ``get_by_id`` or ``repo.get_by_id`` passes ``user_id=`` as a
+        keyword argument.
+        """
+        try:
+            source = inspect.getsource(fn)
+            tree = ast.parse(source)
+        except (OSError, SyntaxError):
+            return False
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+
+            # Match bare get_by_id(...) or anything.get_by_id(...)
+            func = node.func
+            is_get_by_id = (
+                (isinstance(func, ast.Name) and func.id == "get_by_id")
+                or (isinstance(func, ast.Attribute) and func.attr == "get_by_id")
+            )
+            if not is_get_by_id:
+                continue
+
+            kwarg_names = {kw.arg for kw in node.keywords}
+            if "user_id" not in kwarg_names:
+                return False
+
+        return True
+
+    def _source_calls_get_all_with_user_id(self, fn) -> bool:
+        """
+        AST-walk the function source to confirm every call to
+        ``get_all`` passes ``user_id=`` as a keyword argument.
+        """
+        try:
+            source = inspect.getsource(fn)
+            tree = ast.parse(source)
+        except (OSError, SyntaxError):
+            return False
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+
+            func = node.func
+            is_get_all = (
+                (isinstance(func, ast.Name) and func.id == "get_all")
+                or (isinstance(func, ast.Attribute) and func.attr == "get_all")
+            )
+            if not is_get_all:
+                continue
+
+            kwarg_names = {kw.arg for kw in node.keywords}
+            if "user_id" not in kwarg_names:
+                return False
+
+        return True
+
+    def test_every_scenario_route_uses_owner_scoped_query(self):
+        """
+        Every route that carries {scenario_id} must pass user_id= to every
+        get_by_id call in its source body (AST check).
+        Routes using get_all must also pass user_id=.
+        """
+        violations = []
+
+        for route in self._collect_scenario_routes():
+            fn = route.endpoint
+
+            if not self._source_calls_get_by_id_with_user_id(fn):
+                violations.append(
+                    f"{', '.join(sorted(route.methods))} {route.path} "
+                    f"({fn.__name__}) — get_by_id call missing user_id= kwarg"
+                )
+
+            if not self._source_calls_get_all_with_user_id(fn):
+                violations.append(
+                    f"{', '.join(sorted(route.methods))} {route.path} "
+                    f"({fn.__name__}) — get_all call missing user_id= kwarg"
+                )
+
+        assert not violations, (
+            f"Found {len(violations)} route(s) with un-scoped repository call(s):\n"
+            + "\n".join(f"  - {v}" for v in violations)
+            + "\n\nAll scenario-scoped routes must pass user_id= to repository calls."
+        )
+
+    def test_scenario_routes_require_auth(self):
+        """Every route with {scenario_id} must require authentication."""
+        violations = []
+
+        for route in self._collect_scenario_routes():
+            if not _has_auth_dependency(route):
+                violations.append(
+                    f"{', '.join(sorted(route.methods))} {route.path} "
+                    f"({route.endpoint.__name__}) — missing auth dependency"
+                )
+
+        assert not violations, (
+            f"Found {len(violations)} scenario route(s) without authentication:\n"
+            + "\n".join(f"  - {v}" for v in violations)
+        )
+
     """Verify API code doesn't expose internal error details to clients."""
 
     def test_no_str_exception_in_api(self):
