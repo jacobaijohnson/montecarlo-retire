@@ -196,9 +196,9 @@ from retire.engine.withdrawal import (
 from retire.engine.modern_techniques import (
     calculate_mwps,
     calculate_expected_shortfall,
-    calculate_sequence_risk_score,
     calculate_spending_flexibility_score,
 )
+from retire.engine.sequence_risk import calculate_sequence_risk_score
 from retire.engine.sampling.antithetic import generate_antithetic_returns
 
 
