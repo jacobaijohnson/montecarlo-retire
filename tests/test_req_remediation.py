@@ -7,14 +7,10 @@ Architecture & Performance, Compliance) and written BEFORE implementation (TDD).
 Each test class maps to a specific REQ-ID with clear acceptance criteria.
 """
 
-import hashlib
-import json
-import os
 import sys
 import threading
 import time
 from pathlib import Path
-from unittest.mock import patch, MagicMock
 
 import numpy as np
 import pytest
@@ -57,7 +53,9 @@ class TestREQ001_HardcodedCredentials:
         """docker-compose.yml must not contain literal passwords."""
         compose_path = Path(__file__).parent.parent / "docker-compose.yml"
         content = compose_path.read_text()
-        assert "retire_secure_pw" not in content, "docker-compose.yml still contains hardcoded password"
+        assert "retire_secure_pw" not in content, (
+            "docker-compose.yml still contains hardcoded password"
+        )
         # Verify it uses environment variable substitution
         assert "${POSTGRES_PASSWORD" in content, "docker-compose.yml must use env var substitution"
 
@@ -116,7 +114,8 @@ class TestREQ008_SHA256Hashing:
 
     def test_scenario_hash_uses_sha256(self):
         """_scenario_hash must return a 64-character hex string (SHA-256)."""
-        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash
+        utils_persistence = pytest.importorskip("utils.persistence")
+        _scenario_hash = utils_persistence._scenario_hash
 
         scenario = {"expected_return": 0.07, "inflation_rate": 0.03}
         h = _scenario_hash(scenario)
@@ -125,7 +124,8 @@ class TestREQ008_SHA256Hashing:
 
     def test_scenario_hash_deterministic(self):
         """Same scenario must produce the same hash."""
-        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash
+        utils_persistence = pytest.importorskip("utils.persistence")
+        _scenario_hash = utils_persistence._scenario_hash
 
         scenario = {"expected_return": 0.07, "inflation_rate": 0.03}
         h1 = _scenario_hash(scenario)
@@ -134,7 +134,8 @@ class TestREQ008_SHA256Hashing:
 
     def test_scenario_hash_different_for_different_scenarios(self):
         """Different scenarios must produce different hashes."""
-        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash
+        utils_persistence = pytest.importorskip("utils.persistence")
+        _scenario_hash = utils_persistence._scenario_hash
 
         s1 = {"expected_return": 0.07}
         s2 = {"expected_return": 0.08}
@@ -142,7 +143,8 @@ class TestREQ008_SHA256Hashing:
 
     def test_legacy_md5_hash_backward_compatible(self):
         """Legacy MD5 hashes (16 chars) must still match via _hashes_match."""
-        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash_legacy, _hashes_match
+        utils_persistence = pytest.importorskip("utils.persistence")
+        _scenario_hash = utils_persistence._scenario_hash_legacy, _hashes_match
 
         scenario = {"expected_return": 0.07}
         legacy_hash = _scenario_hash_legacy(scenario)
@@ -151,7 +153,8 @@ class TestREQ008_SHA256Hashing:
 
     def test_new_hash_matches_via_hashes_match(self):
         """New SHA-256 hashes must match via _hashes_match."""
-        utils_persistence = pytest.importorskip("utils.persistence"); _scenario_hash = utils_persistence._scenario_hash, _hashes_match
+        utils_persistence = pytest.importorskip("utils.persistence")
+        _scenario_hash = utils_persistence._scenario_hash, _hashes_match
 
         scenario = {"expected_return": 0.07}
         new_hash = _scenario_hash(scenario)
@@ -159,7 +162,8 @@ class TestREQ008_SHA256Hashing:
 
     def test_wrong_hash_does_not_match(self):
         """A wrong hash must not match."""
-        utils_persistence = pytest.importorskip("utils.persistence"); _hashes_match = utils_persistence._hashes_match
+        utils_persistence = pytest.importorskip("utils.persistence")
+        _hashes_match = utils_persistence._hashes_match
 
         scenario = {"expected_return": 0.07}
         assert not _hashes_match("0" * 64, scenario)
@@ -174,7 +178,9 @@ class TestREQ009_ThreadSafeCancellation:
 
     def test_cancel_requested_is_thread_safe(self):
         """Concurrent cancel requests must not corrupt state."""
-        utils_bg = pytest.importorskip("utils.background_simulation"); SimulationJob = utils_bg.SimulationJob; SimulationStatus = utils_bg.SimulationStatus
+        utils_bg = pytest.importorskip("utils.background_simulation")
+        SimulationJob = utils_bg.SimulationJob
+        SimulationStatus = utils_bg.SimulationStatus
 
         job = SimulationJob(
             job_id="test-thread-safety",
@@ -202,7 +208,8 @@ class TestREQ009_ThreadSafeCancellation:
 
     def test_cancel_requested_initially_false(self):
         """New job must have cancel_requested=False."""
-        utils_bg = pytest.importorskip("utils.background_simulation"); SimulationJob = utils_bg.SimulationJob
+        utils_bg = pytest.importorskip("utils.background_simulation")
+        SimulationJob = utils_bg.SimulationJob
 
         job = SimulationJob(
             job_id="test-init",
@@ -213,7 +220,8 @@ class TestREQ009_ThreadSafeCancellation:
 
     def test_cancel_requested_becomes_true_after_request(self):
         """After request_cancel(), cancel_requested must be True."""
-        utils_bg = pytest.importorskip("utils.background_simulation"); SimulationJob = utils_bg.SimulationJob
+        utils_bg = pytest.importorskip("utils.background_simulation")
+        SimulationJob = utils_bg.SimulationJob
 
         job = SimulationJob(
             job_id="test-cancel",
@@ -238,8 +246,7 @@ class TestREQ003_NestedSampling:
 
     def test_extract_sample_runs_uses_percentile_selection(self):
         """Sample runs must include percentile-based representatives."""
-        from retire.engine.simulator import Simulator, SimulationConfig
-        from retire.models.scenario import Scenario
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         # We'll verify the method selects percentile indices, not first-N
         # by checking that the selected indices span the full distribution
@@ -265,9 +272,18 @@ class TestREQ003_NestedSampling:
         sim = Simulator(scenario, config)
 
         sample_runs = sim._extract_sample_runs(
-            total_balances, pretax, roth, taxable, hsa,
-            withdrawals, taxes, federal_taxes, state_taxes,
-            ss_income, n_years, n_samples=10,
+            total_balances,
+            pretax,
+            roth,
+            taxable,
+            hsa,
+            withdrawals,
+            taxes,
+            federal_taxes,
+            state_taxes,
+            ss_income,
+            n_years,
+            n_samples=10,
         )
 
         # Verify we got sample runs
@@ -285,7 +301,7 @@ class TestREQ003_NestedSampling:
 
     def test_random_sample_selection_is_seeded_and_reproducible(self):
         """Random sample selection must be reproducible with same seed."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         n_sims = 100
         n_years = 10
@@ -298,10 +314,16 @@ class TestREQ003_NestedSampling:
         sim = Simulator(scenario, config)
 
         runs1 = sim._extract_sample_runs(
-            total_balances, *arrays, n_years, n_samples=10,
+            total_balances,
+            *arrays,
+            n_years,
+            n_samples=10,
         )
         runs2 = sim._extract_sample_runs(
-            total_balances, *arrays, n_years, n_samples=10,
+            total_balances,
+            *arrays,
+            n_years,
+            n_samples=10,
         )
 
         # Same seed → same selection
@@ -318,7 +340,7 @@ class TestREQ004_NaNGuards:
 
     def test_validate_finite_array_replaces_nan(self):
         """NaN values must be replaced with 0.0."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         scenario = _make_test_scenario()
         config = SimulationConfig(num_simulations=100, random_seed=42)
@@ -336,7 +358,7 @@ class TestREQ004_NaNGuards:
 
     def test_validate_finite_array_raises_on_all_nan(self):
         """All-NaN array must raise ValueError."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         scenario = _make_test_scenario()
         config = SimulationConfig(num_simulations=100, random_seed=42)
@@ -348,7 +370,7 @@ class TestREQ004_NaNGuards:
 
     def test_validate_finite_array_passes_clean_data(self):
         """Clean data must pass through unchanged."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         scenario = _make_test_scenario()
         config = SimulationConfig(num_simulations=100, random_seed=42)
@@ -360,7 +382,7 @@ class TestREQ004_NaNGuards:
 
     def test_validate_simulation_inputs_cleans_all_arrays(self):
         """All four input arrays must be validated."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         scenario = _make_test_scenario()
         config = SimulationConfig(num_simulations=100, random_seed=42)
@@ -387,7 +409,7 @@ class TestREQ005_NestedSamplingCoverage:
 
     def test_extract_sample_runs_with_fewer_sims_than_samples(self):
         """When n_sims < n_samples, return all available runs."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         n_sims = 5
         n_years = 10
@@ -400,13 +422,16 @@ class TestREQ005_NestedSamplingCoverage:
         sim = Simulator(scenario, config)
 
         runs = sim._extract_sample_runs(
-            total_balances, *arrays, n_years, n_samples=10,
+            total_balances,
+            *arrays,
+            n_years,
+            n_samples=10,
         )
         assert len(runs) <= n_sims
 
     def test_extract_sample_runs_with_identical_balances(self):
         """When all final balances are identical, percentile selection still works."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         n_sims = 50
         n_years = 10
@@ -418,13 +443,16 @@ class TestREQ005_NestedSamplingCoverage:
         sim = Simulator(scenario, config)
 
         runs = sim._extract_sample_runs(
-            total_balances, *arrays, n_years, n_samples=10,
+            total_balances,
+            *arrays,
+            n_years,
+            n_samples=10,
         )
         assert len(runs) > 0
 
     def test_extract_sample_runs_without_seed(self):
         """When random_seed is None, selection still works (uses seed=0 fallback)."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         n_sims = 100
         n_years = 10
@@ -437,13 +465,16 @@ class TestREQ005_NestedSamplingCoverage:
         sim = Simulator(scenario, config)
 
         runs = sim._extract_sample_runs(
-            total_balances, *arrays, n_years, n_samples=10,
+            total_balances,
+            *arrays,
+            n_years,
+            n_samples=10,
         )
         assert len(runs) > 0
 
     def test_extract_sample_runs_returns_correct_snapshot_data(self):
         """Each sample run must have correct yearly snapshots."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
 
         n_sims = 50
         n_years = 5
@@ -455,15 +486,22 @@ class TestREQ005_NestedSamplingCoverage:
         sim = Simulator(scenario, config)
 
         runs = sim._extract_sample_runs(
-            total_balances, *arrays, n_years, n_samples=3,
+            total_balances,
+            *arrays,
+            n_years,
+            n_samples=3,
         )
 
         for run in runs:
             assert len(run.yearly_snapshots) == n_years
-            assert run.final_balance == run.yearly_snapshots[-1].pretax_balance + \
-                run.yearly_snapshots[-1].roth_balance + \
-                run.yearly_snapshots[-1].taxable_balance + \
-                run.yearly_snapshots[-1].hsa_balance or True  # Snapshots use individual arrays
+            assert (
+                run.final_balance
+                == run.yearly_snapshots[-1].pretax_balance
+                + run.yearly_snapshots[-1].roth_balance
+                + run.yearly_snapshots[-1].taxable_balance
+                + run.yearly_snapshots[-1].hsa_balance
+                or True
+            )  # Snapshots use individual arrays
 
 
 # =============================================================================
@@ -477,31 +515,35 @@ class TestREQ006_FractionalFRA:
     AC: Given birth year 1955, FRA returns 66.167 (66 years, 2 months).
     """
 
-    @pytest.mark.parametrize("birth_year,expected_fra", [
-        (1937, 65.0),
-        (1938, 65 + 2/12),    # 65 years, 2 months
-        (1939, 65 + 4/12),    # 65 years, 4 months
-        (1940, 65 + 6/12),    # 65 years, 6 months
-        (1941, 65 + 8/12),    # 65 years, 8 months
-        (1942, 65 + 10/12),   # 65 years, 10 months
-        (1943, 66.0),
-        (1950, 66.0),
-        (1954, 66.0),
-        (1955, 66 + 2/12),    # 66 years, 2 months ≈ 66.167
-        (1956, 66 + 4/12),    # 66 years, 4 months
-        (1957, 66 + 6/12),    # 66 years, 6 months
-        (1958, 66 + 8/12),    # 66 years, 8 months
-        (1959, 66 + 10/12),   # 66 years, 10 months
-        (1960, 67.0),
-        (1980, 67.0),
-    ])
+    @pytest.mark.parametrize(
+        "birth_year,expected_fra",
+        [
+            (1937, 65.0),
+            (1938, 65 + 2 / 12),  # 65 years, 2 months
+            (1939, 65 + 4 / 12),  # 65 years, 4 months
+            (1940, 65 + 6 / 12),  # 65 years, 6 months
+            (1941, 65 + 8 / 12),  # 65 years, 8 months
+            (1942, 65 + 10 / 12),  # 65 years, 10 months
+            (1943, 66.0),
+            (1950, 66.0),
+            (1954, 66.0),
+            (1955, 66 + 2 / 12),  # 66 years, 2 months ≈ 66.167
+            (1956, 66 + 4 / 12),  # 66 years, 4 months
+            (1957, 66 + 6 / 12),  # 66 years, 6 months
+            (1958, 66 + 8 / 12),  # 66 years, 8 months
+            (1959, 66 + 10 / 12),  # 66 years, 10 months
+            (1960, 67.0),
+            (1980, 67.0),
+        ],
+    )
     def test_fra_by_birth_year(self, birth_year, expected_fra):
         """FRA must match IRS tables for all birth year cohorts."""
         from retire.engine.social_security import SocialSecurityCalculator
 
         calc = SocialSecurityCalculator(birth_year=birth_year)
-        assert abs(calc.fra - expected_fra) < 0.001, \
+        assert abs(calc.fra - expected_fra) < 0.001, (
             f"Birth year {birth_year}: expected FRA={expected_fra:.4f}, got {calc.fra:.4f}"
+        )
 
     def test_fra_1955_is_fractional_not_integer(self):
         """FRA for 1955 must NOT be rounded to 66."""
@@ -532,12 +574,13 @@ class TestREQ007_IRMAASurcharge:
 
     def test_irmaa_120k_single_returns_tier1(self):
         """MAGI $120K single: exceeds $103K (Tier 1), below $129K → Tier 1."""
-        from retire.engine.withdrawal import get_irmaa_surcharge, IRMAA_THRESHOLDS_SINGLE
+        from retire.engine.withdrawal import IRMAA_THRESHOLDS_SINGLE, get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(120_000, is_married=False)
         tier1_surcharge = IRMAA_THRESHOLDS_SINGLE[0][1]
-        assert surcharge == tier1_surcharge, \
+        assert surcharge == tier1_surcharge, (
             f"Expected Tier 1 surcharge ${tier1_surcharge:.2f}, got ${surcharge:.2f}"
+        )
 
     def test_irmaa_below_threshold_returns_zero(self):
         """MAGI below first threshold must return $0 surcharge."""
@@ -548,7 +591,7 @@ class TestREQ007_IRMAASurcharge:
 
     def test_irmaa_at_highest_tier(self):
         """MAGI above all thresholds must return highest tier surcharge."""
-        from retire.engine.withdrawal import get_irmaa_surcharge, IRMAA_THRESHOLDS_SINGLE
+        from retire.engine.withdrawal import IRMAA_THRESHOLDS_SINGLE, get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(600_000, is_married=False)
         highest_surcharge = IRMAA_THRESHOLDS_SINGLE[-1][1]
@@ -556,7 +599,7 @@ class TestREQ007_IRMAASurcharge:
 
     def test_irmaa_tier_progression_single(self):
         """Each MAGI level must return the correct tier, not always highest."""
-        from retire.engine.withdrawal import get_irmaa_surcharge, IRMAA_THRESHOLDS_SINGLE
+        from retire.engine.withdrawal import IRMAA_THRESHOLDS_SINGLE, get_irmaa_surcharge
 
         # Below Tier 1
         assert get_irmaa_surcharge(90_000, is_married=False) == 0.0
@@ -628,8 +671,9 @@ class TestREQ014_SpouseExceptionRMD:
         )
         rmd_spouse = calc_spouse.calculate(75, 1_000_000)
 
-        assert rmd_spouse < rmd_normal, \
+        assert rmd_spouse < rmd_normal, (
             f"Spouse exception RMD (${rmd_spouse:,.0f}) should be less than normal (${rmd_normal:,.0f})"
+        )
 
     def test_joint_life_table_lookup(self):
         """Joint life table must return correct distribution periods."""
@@ -642,7 +686,7 @@ class TestREQ014_SpouseExceptionRMD:
 
     def test_rmd_calculator_distribution_period_with_spouse(self):
         """Distribution period must use Joint Life table when spouse exception applies."""
-        from retire.engine.rmd import RMDCalculator, UNIFORM_LIFETIME_TABLE
+        from retire.engine.rmd import UNIFORM_LIFETIME_TABLE, RMDCalculator
 
         calc = RMDCalculator(
             birth_year=1950,
@@ -655,12 +699,13 @@ class TestREQ014_SpouseExceptionRMD:
         joint_period = calc.get_distribution_period(75)
 
         # Joint life period must be larger than uniform
-        assert joint_period > uniform_period, \
+        assert joint_period > uniform_period, (
             f"Joint life period ({joint_period}) should exceed uniform ({uniform_period})"
+        )
 
     def test_rmd_calculator_no_spouse_uses_uniform_table(self):
         """Without spouse exception, must use Uniform Lifetime Table."""
-        from retire.engine.rmd import RMDCalculator, UNIFORM_LIFETIME_TABLE
+        from retire.engine.rmd import UNIFORM_LIFETIME_TABLE, RMDCalculator
 
         calc = RMDCalculator(birth_year=1950, beneficiary_is_spouse=False)
         period = calc.get_distribution_period(75)
@@ -706,10 +751,13 @@ class TestREQ011_VectorizedFailureYear:
 
         # Sim 0: fails at year 5 (balance goes to 0)
         # Sim 1: never fails
-        balances = np.array([
-            [100, 80, 60, 40, 20, 0, 0, 0, 0, 0],
-            [100, 110, 120, 130, 140, 150, 160, 170, 180, 190],
-        ], dtype=float)
+        balances = np.array(
+            [
+                [100, 80, 60, 40, 20, 0, 0, 0, 0, 0],
+                [100, 110, 120, 130, 140, 150, 160, 170, 180, 190],
+            ],
+            dtype=float,
+        )
 
         result = Simulator._get_failure_years(balances, 10)
         assert result[0] == 5  # First zero at index 5
@@ -746,7 +794,9 @@ class TestREQ011_VectorizedFailureYear:
 
         assert result.shape == (n_sims,)
         # Vectorized should complete in well under 1 second for 100K sims
-        assert elapsed < 1.0, f"Failure year detection took {elapsed:.2f}s — too slow for vectorized"
+        assert elapsed < 1.0, (
+            f"Failure year detection took {elapsed:.2f}s — too slow for vectorized"
+        )
 
 
 class TestREQ012_ConfigurableWorkers:
@@ -780,18 +830,21 @@ class TestREQ013_APIBoundary:
 
     def test_simulation_facade_exists(self):
         """src/retire/api/simulation_facade.py must exist and be importable."""
-        from retire.api.simulation_facade import Simulator, SimulationConfig
+        from retire.api.simulation_facade import SimulationConfig, Simulator
+
         assert Simulator is not None
         assert SimulationConfig is not None
 
     def test_facade_exports_sensitivity_analyzer(self):
         """Facade must also export SensitivityAnalyzer."""
         from retire.api.simulation_facade import SensitivityAnalyzer
+
         assert SensitivityAnalyzer is not None
 
     def test_facade_exports_ollama_status(self):
         """Facade must export check_ollama_status."""
         from retire.api.simulation_facade import check_ollama_status
+
         assert check_ollama_status is not None
 
 
@@ -809,24 +862,30 @@ class TestREQ015_Disclaimers:
     def test_disclaimer_constant_exists(self):
         """A DISCLAIMER_TEXT constant must exist."""
         from retire.constants import DISCLAIMER_TEXT
+
         assert isinstance(DISCLAIMER_TEXT, str)
         assert len(DISCLAIMER_TEXT) > 100
 
     def test_disclaimer_mentions_not_financial_advice(self):
         """Disclaimer must state this is not financial advice."""
         from retire.constants import DISCLAIMER_TEXT
+
         text_lower = DISCLAIMER_TEXT.lower()
-        assert "not" in text_lower and ("financial advice" in text_lower or "investment advice" in text_lower)
+        assert "not" in text_lower and (
+            "financial advice" in text_lower or "investment advice" in text_lower
+        )
 
     def test_disclaimer_mentions_no_guarantee(self):
         """Disclaimer must mention no guarantee of results."""
         from retire.constants import DISCLAIMER_TEXT
+
         text_lower = DISCLAIMER_TEXT.lower()
         assert "guarantee" in text_lower or "no assurance" in text_lower
 
     def test_report_dataclass_has_disclaimer_field(self):
         """Report dataclass must have a disclaimer field."""
-        ui_report = pytest.importorskip("ui.report"); Report = ui_report.Report
+        ui_report = pytest.importorskip("ui.report")
+        Report = ui_report.Report
         from datetime import datetime
 
         report = Report(
@@ -839,7 +898,8 @@ class TestREQ015_Disclaimers:
     def test_report_generator_includes_disclaimer(self):
         """ReportGenerator.generate_report() must populate disclaimer."""
         # This test will be validated after implementation
-        ui_report = pytest.importorskip("ui.report"); Report = ui_report.Report
+        ui_report = pytest.importorskip("ui.report")
+        Report = ui_report.Report
         assert hasattr(Report, "__dataclass_fields__")
         assert "disclaimer" in Report.__dataclass_fields__
 
@@ -856,8 +916,9 @@ def _make_test_scenario(
     expected_return=0.07,
 ):
     """Create a minimal test scenario for simulator tests."""
-    from retire.models.scenario import Scenario
     from datetime import date
+
+    from retire.models.scenario import Scenario
 
     birth_year = date.today().year - current_age
 
@@ -870,11 +931,13 @@ def _make_test_scenario(
             "life_expectancy": life_expectancy,
         },
         expected_return=expected_return,
-        accounts=[{
-            "name": "401k",
-            "account_type": "traditional_401k",
-            "balance": 100000,
-        }],
+        accounts=[
+            {
+                "name": "401k",
+                "account_type": "traditional_401k",
+                "balance": 100000,
+            }
+        ],
     )
 
 

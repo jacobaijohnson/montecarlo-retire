@@ -15,17 +15,17 @@ This module implements two advanced approaches to retirement planning:
    - ANOVA identifies which variables matter most
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Optional, List, Dict, Tuple
-import numpy as np
-from numpy.typing import NDArray
 
+import numpy as np
 
 # PART 1: GUARDRAILS WITHDRAWAL STRATEGY
 
+
 class GuardrailTrigger(Enum):
     """What triggered a guardrail adjustment."""
+
     PORTFOLIO_DROP = "portfolio_drop"
     PORTFOLIO_SURGE = "portfolio_surge"
     MARKET_BEAR = "market_bear"
@@ -39,6 +39,7 @@ class GuardrailTrigger(Enum):
 @dataclass
 class GuardrailAction:
     """A recommended spending adjustment based on guardrails."""
+
     trigger: GuardrailTrigger
     current_spending: float
     recommended_spending: float
@@ -50,38 +51,40 @@ class GuardrailAction:
 @dataclass
 class SpendingBand:
     """A spending band with floor, base, and ceiling."""
+
     floor: float  # Minimum spending (essential expenses)
-    base: float   # Normal/planned spending
+    base: float  # Normal/planned spending
     ceiling: float  # Maximum spending in good times
 
 
 @dataclass
 class GuardrailsConfig:
     """Configuration for guardrails-based withdrawal strategy."""
+
     # Portfolio decline triggers (from peak)
-    mild_decline_threshold: float = -0.10      # 10% decline from peak
-    mild_decline_adjustment: float = -0.05     # Reduce spending 5%
+    mild_decline_threshold: float = -0.10  # 10% decline from peak
+    mild_decline_adjustment: float = -0.05  # Reduce spending 5%
 
     moderate_decline_threshold: float = -0.20  # 20% decline from peak
-    moderate_decline_adjustment: float = -0.10 # Reduce spending 10%
+    moderate_decline_adjustment: float = -0.10  # Reduce spending 10%
 
-    severe_decline_threshold: float = -0.30    # 30% decline from peak
-    severe_decline_adjustment: float = -0.15   # Reduce spending 15%
+    severe_decline_threshold: float = -0.30  # 30% decline from peak
+    severe_decline_adjustment: float = -0.15  # Reduce spending 15%
 
     # Portfolio surge triggers
-    mild_surge_threshold: float = 0.20   # 20% above peak
+    mild_surge_threshold: float = 0.20  # 20% above peak
     mild_surge_adjustment: float = 0.05  # Can increase spending 5%
 
     strong_surge_threshold: float = 0.50  # 50% above initial
-    strong_surge_cap: float = 0.10        # Cap increase at 10%
+    strong_surge_cap: float = 0.10  # Cap increase at 10%
 
     # Spending bounds (as % of base)
-    spending_floor_percent: float = 0.75   # Never go below 75% of base
-    spending_ceiling_percent: float = 1.25 # Never exceed 125% of base
+    spending_floor_percent: float = 0.75  # Never go below 75% of base
+    spending_ceiling_percent: float = 1.25  # Never exceed 125% of base
 
     # Recovery rules
     recovery_threshold: float = 0.95  # When portfolio recovers to 95% of peak
-    gradual_recovery_steps: int = 3   # Increase spending gradually over N years
+    gradual_recovery_steps: int = 3  # Increase spending gradually over N years
 
 
 class GuardrailsStrategy:
@@ -100,7 +103,7 @@ class GuardrailsStrategy:
         self,
         initial_portfolio: float,
         base_spending: float,
-        config: Optional[GuardrailsConfig] = None,
+        config: GuardrailsConfig | None = None,
     ):
         self.initial_portfolio = initial_portfolio
         self.base_spending = base_spending
@@ -115,9 +118,9 @@ class GuardrailsStrategy:
         self.spending_ceiling = base_spending * self.config.spending_ceiling_percent
 
         # History tracking
-        self.spending_history: List[float] = [base_spending]
-        self.portfolio_history: List[float] = [initial_portfolio]
-        self.actions_history: List[GuardrailAction] = []
+        self.spending_history: list[float] = [base_spending]
+        self.portfolio_history: list[float] = [initial_portfolio]
+        self.actions_history: list[GuardrailAction] = []
 
         # Recovery tracking
         self.in_recovery_mode = False
@@ -128,7 +131,7 @@ class GuardrailsStrategy:
         current_portfolio: float,
         market_return: float,
         inflation_rate: float = 0.03,
-    ) -> Tuple[float, Optional[GuardrailAction]]:
+    ) -> tuple[float, GuardrailAction | None]:
         """
         Calculate recommended withdrawal with guardrails.
 
@@ -157,7 +160,9 @@ class GuardrailsStrategy:
                 if self.recovery_year <= self.config.gradual_recovery_steps:
                     restore_pct = self.recovery_year / self.config.gradual_recovery_steps
                     target = self.base_spending * (1 + inflation_rate)
-                    recommended = self.current_spending + (target - self.current_spending) * restore_pct
+                    recommended = (
+                        self.current_spending + (target - self.current_spending) * restore_pct
+                    )
                     action = GuardrailAction(
                         trigger=GuardrailTrigger.RECOVERY,
                         current_spending=self.current_spending,
@@ -178,7 +183,7 @@ class GuardrailsStrategy:
                 current_spending=self.current_spending,
                 recommended_spending=recommended,
                 adjustment_percent=adjustment * 100,
-                reason=f"⚠️ Portfolio down {abs(change_from_peak)*100:.0f}% from peak - SEVERE decline. Immediate spending reduction needed.",
+                reason=f"⚠️ Portfolio down {abs(change_from_peak) * 100:.0f}% from peak - SEVERE decline. Immediate spending reduction needed.",
                 urgency="immediate",
             )
         elif change_from_peak <= self.config.moderate_decline_threshold:
@@ -191,7 +196,7 @@ class GuardrailsStrategy:
                 current_spending=self.current_spending,
                 recommended_spending=recommended,
                 adjustment_percent=adjustment * 100,
-                reason=f"⚠️ Portfolio down {abs(change_from_peak)*100:.0f}% from peak - moderate decline. Consider reducing spending.",
+                reason=f"⚠️ Portfolio down {abs(change_from_peak) * 100:.0f}% from peak - moderate decline. Consider reducing spending.",
                 urgency="consider",
             )
         elif change_from_peak <= self.config.mild_decline_threshold:
@@ -202,7 +207,7 @@ class GuardrailsStrategy:
                 current_spending=self.current_spending,
                 recommended_spending=recommended,
                 adjustment_percent=adjustment * 100,
-                reason=f"Portfolio down {abs(change_from_peak)*100:.0f}% from peak - mild decline. Small adjustment optional.",
+                reason=f"Portfolio down {abs(change_from_peak) * 100:.0f}% from peak - mild decline. Small adjustment optional.",
                 urgency="optional",
             )
         # Check surge triggers (only if not in decline)
@@ -210,16 +215,13 @@ class GuardrailsStrategy:
             portfolio_growth = (current_portfolio - self.initial_portfolio) / self.initial_portfolio
             if portfolio_growth >= self.config.strong_surge_threshold:
                 adjustment = self.config.strong_surge_cap
-                recommended = min(
-                    self.current_spending * (1 + adjustment),
-                    self.spending_ceiling
-                )
+                recommended = min(self.current_spending * (1 + adjustment), self.spending_ceiling)
                 action = GuardrailAction(
                     trigger=GuardrailTrigger.PORTFOLIO_SURGE,
                     current_spending=self.current_spending,
                     recommended_spending=recommended,
                     adjustment_percent=((recommended / self.current_spending) - 1) * 100,
-                    reason=f"✅ Portfolio up {portfolio_growth*100:.0f}% from start - you can safely spend more!",
+                    reason=f"✅ Portfolio up {portfolio_growth * 100:.0f}% from start - you can safely spend more!",
                     urgency="optional",
                 )
             elif market_return >= self.config.mild_surge_threshold:
@@ -230,7 +232,7 @@ class GuardrailsStrategy:
                     current_spending=self.current_spending,
                     recommended_spending=recommended,
                     adjustment_percent=adjustment * 100,
-                    reason=f"Strong year (+{market_return*100:.0f}%) - modest spending increase possible.",
+                    reason=f"Strong year (+{market_return * 100:.0f}%) - modest spending increase possible.",
                     urgency="optional",
                 )
 
@@ -284,21 +286,27 @@ class GuardrailsStrategy:
             return {"years": 0, "adjustments": 0}
 
         spending_changes = [
-            abs(self.spending_history[i] - self.spending_history[i-1])
+            abs(self.spending_history[i] - self.spending_history[i - 1])
             for i in range(1, len(self.spending_history))
         ]
 
         return {
             "years": len(self.spending_history) - 1,
             "total_adjustments": len(self.actions_history),
-            "downward_adjustments": sum(1 for a in self.actions_history if a.adjustment_percent < 0),
+            "downward_adjustments": sum(
+                1 for a in self.actions_history if a.adjustment_percent < 0
+            ),
             "upward_adjustments": sum(1 for a in self.actions_history if a.adjustment_percent > 0),
             "average_spending": np.mean(self.spending_history),
             "min_spending": min(self.spending_history),
             "max_spending": max(self.spending_history),
             "spending_volatility": np.std(spending_changes) if spending_changes else 0,
-            "floor_hits": sum(1 for a in self.actions_history if a.trigger == GuardrailTrigger.SPENDING_FLOOR),
-            "ceiling_hits": sum(1 for a in self.actions_history if a.trigger == GuardrailTrigger.SPENDING_CEILING),
+            "floor_hits": sum(
+                1 for a in self.actions_history if a.trigger == GuardrailTrigger.SPENDING_FLOOR
+            ),
+            "ceiling_hits": sum(
+                1 for a in self.actions_history if a.trigger == GuardrailTrigger.SPENDING_CEILING
+            ),
         }
 
 
@@ -307,9 +315,11 @@ class GuardrailsStrategy:
 # NOTE: Orthogonal array implementation provides quasi-random sampling
 # for more uniform coverage of the parameter space than pure random.
 
+
 @dataclass
 class OrthogonalArrayConfig:
     """Configuration for orthogonal array simulation."""
+
     array_type: str = "L27"  # L9, L12, L27, L81
     sigma_range: float = 3.0  # How many std devs to span (±3σ = 99.7%)
 
@@ -337,33 +347,37 @@ class OrthogonalArrayEngine:
 
     # Pre-defined orthogonal arrays
     # L9: 9 experiments, 3 levels, up to 4 variables
-    L9 = np.array([
-        [0, 0, 0, 0],
-        [0, 1, 1, 1],
-        [0, 2, 2, 2],
-        [1, 0, 1, 2],
-        [1, 1, 2, 0],
-        [1, 2, 0, 1],
-        [2, 0, 2, 1],
-        [2, 1, 0, 2],
-        [2, 2, 1, 0],
-    ])
+    L9 = np.array(
+        [
+            [0, 0, 0, 0],
+            [0, 1, 1, 1],
+            [0, 2, 2, 2],
+            [1, 0, 1, 2],
+            [1, 1, 2, 0],
+            [1, 2, 0, 1],
+            [2, 0, 2, 1],
+            [2, 1, 0, 2],
+            [2, 2, 1, 0],
+        ]
+    )
 
     # L12: 12 experiments, 2 levels, up to 11 variables
-    L12 = np.array([
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
-        [0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1],
-        [0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1],
-        [0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0],
-        [0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0],
-        [1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0],
-        [1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1],
-        [1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0],
-        [1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 1],
-        [1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1],
-        [1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0],
-    ])
+    L12 = np.array(
+        [
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
+            [0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1],
+            [0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1],
+            [0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0],
+            [0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0],
+            [1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0],
+            [1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1],
+            [1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0],
+            [1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 1],
+            [1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1],
+            [1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0],
+        ]
+    )
 
     # L27: 27 experiments, 3 levels, up to 13 variables
     # (Simplified version - full array would be larger)
@@ -371,8 +385,8 @@ class OrthogonalArrayEngine:
 
     def __init__(
         self,
-        variables: Dict[str, Tuple[float, float]],  # name -> (mean, std_dev)
-        config: Optional[OrthogonalArrayConfig] = None,
+        variables: dict[str, tuple[float, float]],  # name -> (mean, std_dev)
+        config: OrthogonalArrayConfig | None = None,
     ):
         """
         Initialize orthogonal array engine.
@@ -388,10 +402,10 @@ class OrthogonalArrayEngine:
 
         # Select appropriate array
         if self.config.array_type == "L9":
-            self.array = self.L9[:, :min(4, self.n_vars)]
+            self.array = self.L9[:, : min(4, self.n_vars)]
             self.n_levels = 3
         elif self.config.array_type == "L12":
-            self.array = self.L12[:, :min(11, self.n_vars)]
+            self.array = self.L12[:, : min(11, self.n_vars)]
             self.n_levels = 2
         else:  # L27 or larger - generate dynamically
             self.array = self._generate_array(27, 3, self.n_vars)
@@ -407,7 +421,7 @@ class OrthogonalArrayEngine:
                 array[i, j] = base[(i + j) % n_levels]
         return array
 
-    def generate_scenarios(self) -> List[Dict[str, float]]:
+    def generate_scenarios(self) -> list[dict[str, float]]:
         """
         Generate scenarios from orthogonal array.
 
@@ -436,8 +450,8 @@ class OrthogonalArrayEngine:
     def run_analysis(
         self,
         function: callable,
-        scenarios: Optional[List[Dict[str, float]]] = None,
-    ) -> Dict:
+        scenarios: list[dict[str, float]] | None = None,
+    ) -> dict:
         """
         Run orthogonal array analysis.
 
@@ -473,14 +487,16 @@ class OrthogonalArrayEngine:
                 # Calculate effect of this variable
                 level_means = []
                 for level in range(self.n_levels):
-                    mask = self.array[:len(results), j] == level
+                    mask = self.array[: len(results), j] == level
                     if np.any(mask):
                         level_means.append(np.mean(results[mask]))
 
                 # Sum of squares for this variable
                 if level_means:
                     overall_mean = np.mean(level_means)
-                    ss = sum((lm - overall_mean) ** 2 for lm in level_means) * (len(results) / self.n_levels)
+                    ss = sum((lm - overall_mean) ** 2 for lm in level_means) * (
+                        len(results) / self.n_levels
+                    )
                     contribution = (ss / total_ss * 100) if total_ss > 0 else 0
                     variable_effects[name] = {
                         "sum_of_squares": ss,
@@ -500,18 +516,21 @@ class OrthogonalArrayEngine:
 
 # PART 3: WHAT-IF SCENARIO ANALYZER
 
+
 @dataclass
 class WhatIfScenario:
     """A pre-defined what-if scenario for stress testing."""
+
     name: str
     description: str
-    market_returns: List[float]  # Annual returns
-    inflation_rates: List[float]  # Annual inflation
+    market_returns: list[float]  # Annual returns
+    inflation_rates: list[float]  # Annual inflation
 
 
 @dataclass
 class WhatIfResult:
     """Results from analyzing a what-if scenario."""
+
     scenario_name: str
     starting_portfolio: float
     ending_portfolio: float
@@ -519,11 +538,11 @@ class WhatIfResult:
     adjustments_count: int
     years_below_floor: int
     ran_out_of_money: bool
-    ran_out_year: Optional[int]
+    ran_out_year: int | None
     average_spending: float
-    portfolio_trajectory: List[float]
-    spending_trajectory: List[float]
-    actions_taken: List[str]
+    portfolio_trajectory: list[float]
+    spending_trajectory: list[float]
+    actions_taken: list[str]
 
 
 class WhatIfAnalyzer:
@@ -593,7 +612,7 @@ class WhatIfAnalyzer:
         initial_portfolio: float,
         base_spending: float,
         use_guardrails: bool = True,
-        guardrails_config: Optional[GuardrailsConfig] = None,
+        guardrails_config: GuardrailsConfig | None = None,
     ):
         """
         Initialize what-if analyzer.
@@ -642,9 +661,9 @@ class WhatIfAnalyzer:
         ran_out = False
         ran_out_year = None
 
-        for year, (market_return, inflation) in enumerate(zip(
-            scenario.market_returns, scenario.inflation_rates
-        )):
+        for year, (market_return, inflation) in enumerate(
+            zip(scenario.market_returns, scenario.inflation_rates)
+        ):
             if portfolio <= 0:
                 ran_out = True
                 ran_out_year = year
@@ -658,10 +677,10 @@ class WhatIfAnalyzer:
                     inflation_rate=inflation,
                 )
                 if action:
-                    actions_taken.append(f"Year {year+1}: {action.reason}")
+                    actions_taken.append(f"Year {year + 1}: {action.reason}")
             else:
                 withdrawal = portfolio * withdrawal_rate
-                withdrawal *= (1 + inflation)  # Adjust for inflation
+                withdrawal *= 1 + inflation  # Adjust for inflation
 
             # Track floor hits
             if withdrawal < floor:
@@ -673,7 +692,7 @@ class WhatIfAnalyzer:
             total_withdrawals += withdrawal
 
             # Apply market return
-            portfolio *= (1 + market_return)
+            portfolio *= 1 + market_return
 
             # Track
             portfolio_trajectory.append(max(0, portfolio))
@@ -688,13 +707,15 @@ class WhatIfAnalyzer:
             years_below_floor=years_below_floor,
             ran_out_of_money=ran_out,
             ran_out_year=ran_out_year,
-            average_spending=np.mean(spending_trajectory[1:]) if len(spending_trajectory) > 1 else 0,
+            average_spending=np.mean(spending_trajectory[1:])
+            if len(spending_trajectory) > 1
+            else 0,
             portfolio_trajectory=portfolio_trajectory,
             spending_trajectory=spending_trajectory,
             actions_taken=actions_taken,
         )
 
-    def run_all_scenarios(self, withdrawal_rate: float = 0.04) -> Dict[str, WhatIfResult]:
+    def run_all_scenarios(self, withdrawal_rate: float = 0.04) -> dict[str, WhatIfResult]:
         """Run all preset scenarios and return results."""
         results = {}
         for name, scenario in self.PRESET_SCENARIOS.items():
@@ -704,7 +725,7 @@ class WhatIfAnalyzer:
     def compare_strategies(
         self,
         scenario_name: str = "2008_crisis",
-    ) -> Dict:
+    ) -> dict:
         """
         Compare guardrails vs fixed withdrawal for a scenario.
 
@@ -739,7 +760,9 @@ class WhatIfAnalyzer:
                 "ran_out": fixed_result.ran_out_of_money,
             },
             "difference": {
-                "portfolio_preserved": guardrails_result.ending_portfolio - fixed_result.ending_portfolio,
-                "spending_difference": guardrails_result.average_spending - fixed_result.average_spending,
+                "portfolio_preserved": guardrails_result.ending_portfolio
+                - fixed_result.ending_portfolio,
+                "spending_difference": guardrails_result.average_spending
+                - fixed_result.average_spending,
             },
         }

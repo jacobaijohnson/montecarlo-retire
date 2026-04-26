@@ -17,26 +17,25 @@ Usage:
 """
 
 # Re-export core simulation classes
-from retire.engine.simulator import (
-    Simulator,
-    SimulationConfig,
-    SimulationResult,
-    SimulationRun,
-    YearlySnapshot,
-)
-
 # Re-export sensitivity analysis
 from retire.engine.advanced_monte_carlo import SensitivityAnalyzer
 
 # Re-export Ollama advisor status check
 from retire.engine.ollama_advisor import check_ollama_status
+from retire.engine.simulator import (
+    SimulationConfig,
+    SimulationResult,
+    SimulationRun,
+    Simulator,
+    YearlySnapshot,
+)
 
 __all__ = [
-    "Simulator",
+    "SensitivityAnalyzer",
     "SimulationConfig",
     "SimulationResult",
     "SimulationRun",
+    "Simulator",
     "YearlySnapshot",
-    "SensitivityAnalyzer",
     "check_ollama_status",
 ]

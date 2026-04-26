@@ -5,12 +5,11 @@ and health check functionality.
 """
 
 import pytest
-from datetime import date
-from unittest.mock import patch, MagicMock
 
 # Try to import FastAPI test client
 try:
     from fastapi.testclient import TestClient
+
     FASTAPI_AVAILABLE = True
 except ImportError:
     FASTAPI_AVAILABLE = False
@@ -32,6 +31,7 @@ def client():
     if not FASTAPI_AVAILABLE:
         pytest.skip("FastAPI not available")
     from retire.main import app
+
     with TestClient(app, raise_server_exceptions=False) as c:
         yield c
 
@@ -48,7 +48,7 @@ def sample_scenario_payload():
             "life_expectancy": 90,
             "ss_claiming_age": 67,
             "estimated_ss_benefit": 2500,
-            "state_of_residence": "CA"
+            "state_of_residence": "CA",
         },
         "accounts": [
             {
@@ -56,14 +56,14 @@ def sample_scenario_payload():
                 "account_type": "traditional_401k",
                 "balance": 500000,
                 "annual_contribution": 20000,
-                "expense_ratio": 0.001
+                "expense_ratio": 0.001,
             }
         ],
         "expected_return": 0.07,
         "return_std_dev": 0.15,
         "withdrawal_rate": 0.04,
         "annual_expenses": 60000,
-        "inflation_rate": 0.03
+        "inflation_rate": 0.03,
     }
 
 
@@ -112,11 +112,7 @@ class TestScenarioEndpoints:
 
     def test_create_scenario_empty_name(self, client):
         """Test POST /api/v1/scenarios with empty name fails."""
-        payload = {
-            "name": "",
-            "primary": {"name": "Test"},
-            "accounts": []
-        }
+        payload = {"name": "", "primary": {"name": "Test"}, "accounts": []}
         response = client.post("/api/v1/scenarios", json=payload)
         assert response.status_code == 422
 
@@ -131,10 +127,7 @@ class TestSimulationEndpoints:
 
     def test_simulation_config_negative_sims(self, client):
         """Test simulation rejects negative num_simulations."""
-        response = client.post(
-            "/api/v1/simulations/test-id",
-            json={"num_simulations": -100}
-        )
+        response = client.post("/api/v1/simulations/test-id", json={"num_simulations": -100})
         # Either 404 (scenario not found) or 422 (validation)
         assert response.status_code in [404, 422]
 
@@ -147,16 +140,14 @@ class TestErrorHandling:
         response = client.post(
             "/api/v1/scenarios",
             content="{invalid json syntax",
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json"},
         )
         assert response.status_code == 422
 
     def test_wrong_content_type(self, client):
         """Test handling of wrong content type."""
         response = client.post(
-            "/api/v1/scenarios",
-            content="name=test",
-            headers={"Content-Type": "text/plain"}
+            "/api/v1/scenarios", content="name=test", headers={"Content-Type": "text/plain"}
         )
         assert response.status_code in [415, 422]
 

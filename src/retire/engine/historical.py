@@ -6,7 +6,6 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-
 # IMPORTANT: This is deterministic historical/projected data, NOT stochastic.
 # For Monte Carlo simulation, use bootstrap_returns() which samples with replacement.
 # Direct use of this data produces identical results every run.
@@ -121,18 +120,102 @@ class HistoricalEngine:
         """Load historical S&P 500 annual returns."""
         # S&P 500 annual returns 1928-2023 (subset for bootstrapping)
         returns = [
-            0.4381, -0.0830, -0.2512, -0.4384, -0.0864, 0.4998, -0.0119, 0.4674,
-            0.3194, -0.3534, 0.2928, -0.0110, -0.1067, -0.1277, 0.1917, 0.2506,
-            0.1903, 0.3582, -0.0843, 0.0548, 0.0570, 0.1830, 0.2368, 0.1815,
-            0.0006, -0.1046, 0.4372, 0.1953, 0.0656, -0.1085, 0.4317, 0.1194,
-            0.0034, 0.2664, -0.0881, 0.2261, 0.1642, 0.1245, -0.0997, 0.2380,
-            0.1081, -0.0824, 0.0400, 0.1431, 0.1898, -0.1466, -0.2647, 0.3723,
-            0.2393, -0.0718, 0.0656, 0.1844, 0.3242, -0.0491, 0.2155, 0.2256,
-            0.0627, 0.3173, 0.1867, 0.0525, 0.1661, 0.3169, -0.0310, 0.3047,
-            0.0762, 0.1008, 0.0132, 0.3758, 0.2296, 0.3336, 0.2858, 0.2104,
-            -0.0910, -0.1189, -0.2210, 0.2869, 0.1088, 0.0491, 0.1579, 0.0549,
-            -0.3700, 0.2646, 0.1506, 0.0211, 0.1600, 0.3239, 0.1369, 0.0138,
-            0.1196, 0.2183, -0.0438, 0.3149, 0.1840, 0.2871, -0.1811, 0.2629,
+            0.4381,
+            -0.0830,
+            -0.2512,
+            -0.4384,
+            -0.0864,
+            0.4998,
+            -0.0119,
+            0.4674,
+            0.3194,
+            -0.3534,
+            0.2928,
+            -0.0110,
+            -0.1067,
+            -0.1277,
+            0.1917,
+            0.2506,
+            0.1903,
+            0.3582,
+            -0.0843,
+            0.0548,
+            0.0570,
+            0.1830,
+            0.2368,
+            0.1815,
+            0.0006,
+            -0.1046,
+            0.4372,
+            0.1953,
+            0.0656,
+            -0.1085,
+            0.4317,
+            0.1194,
+            0.0034,
+            0.2664,
+            -0.0881,
+            0.2261,
+            0.1642,
+            0.1245,
+            -0.0997,
+            0.2380,
+            0.1081,
+            -0.0824,
+            0.0400,
+            0.1431,
+            0.1898,
+            -0.1466,
+            -0.2647,
+            0.3723,
+            0.2393,
+            -0.0718,
+            0.0656,
+            0.1844,
+            0.3242,
+            -0.0491,
+            0.2155,
+            0.2256,
+            0.0627,
+            0.3173,
+            0.1867,
+            0.0525,
+            0.1661,
+            0.3169,
+            -0.0310,
+            0.3047,
+            0.0762,
+            0.1008,
+            0.0132,
+            0.3758,
+            0.2296,
+            0.3336,
+            0.2858,
+            0.2104,
+            -0.0910,
+            -0.1189,
+            -0.2210,
+            0.2869,
+            0.1088,
+            0.0491,
+            0.1579,
+            0.0549,
+            -0.3700,
+            0.2646,
+            0.1506,
+            0.0211,
+            0.1600,
+            0.3239,
+            0.1369,
+            0.0138,
+            0.1196,
+            0.2183,
+            -0.0438,
+            0.3149,
+            0.1840,
+            0.2871,
+            -0.1811,
+            0.2629,
         ]
         return np.array(returns)
 
@@ -164,17 +247,16 @@ class HistoricalEngine:
 
         return returns
 
-    def _get_projection_returns(
-        self, start_year: int, n_years: int
-    ) -> NDArray[np.float64]:
+    def _get_projection_returns(self, start_year: int, n_years: int) -> NDArray[np.float64]:
         """Extract returns from 2000-2070 projections."""
         returns = []
         for year in range(start_year, start_year + n_years):
             if year in self.data:
                 returns.append(self.data[year]["return"])
             else:
-              # Beyond projection range, use long-term average
+                # Beyond projection range, use long-term average
                 import logging
+
                 logger = logging.getLogger(__name__)
                 logger.info(
                     f"Year {year} beyond historical data range. Using default return of 7%. "

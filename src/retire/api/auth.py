@@ -16,7 +16,6 @@ These routes provide the backend's own auth for direct API access and admin oper
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -24,23 +23,23 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from retire.config import settings, AuthMode
-from retire.db.engine import get_db
-from retire.auth.service import get_auth_service, AuthService
-from retire.auth.models import (
-    User,
-    UserCreate,
-    UserLogin,
-    Token,
-    UserRole,
-    AuthProvider,
-)
-from retire.db.models import UserORM
+from retire.api.rate_limit import rate_limit, rate_limit_login, rate_limit_register
 from retire.auth.dependencies import (
     get_current_active_user,
     require_role,
 )
-from retire.api.rate_limit import rate_limit_login, rate_limit_register, rate_limit
+from retire.auth.models import (
+    AuthProvider,
+    Token,
+    User,
+    UserCreate,
+    UserLogin,
+    UserRole,
+)
+from retire.auth.service import AuthService, get_auth_service
+from retire.config import AuthMode, settings
+from retire.db.engine import get_db
+from retire.db.models import UserORM
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +54,7 @@ router = APIRouter(
 
 
 # Registration
+
 
 @router.post("/register", response_model=User, status_code=status.HTTP_201_CREATED)
 async def register(
@@ -95,6 +95,7 @@ async def register(
 
 
 # Login
+
 
 @router.post("/login", response_model=Token)
 async def login(
@@ -169,6 +170,7 @@ async def login_json(
 
 # Token Refresh
 
+
 @router.post("/refresh", response_model=Token)
 async def refresh_token(
     refresh_token: str,
@@ -194,9 +196,10 @@ async def refresh_token(
 
 # Logout
 
+
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
-    refresh_token: Optional[str] = None,
+    refresh_token: str | None = None,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
     current_user: User = Depends(get_current_active_user),
@@ -216,6 +219,7 @@ async def logout(
 
 
 # User Profile
+
 
 @router.get("/me", response_model=User)
 async def get_current_user_profile(
@@ -240,6 +244,7 @@ async def get_auth_status() -> dict:
 
 # Setup Routes (first-boot wizard)
 
+
 @router.get("/setup/status")
 async def setup_status(
     db: AsyncSession = Depends(get_db),
@@ -251,9 +256,7 @@ async def setup_status(
     Used by the frontend setup wizard to decide whether to show
     the admin creation form or redirect to login.
     """
-    result = await db.execute(
-        select(UserORM).where(UserORM.role.in_(["admin", "owner"]))
-    )
+    result = await db.execute(select(UserORM).where(UserORM.role.in_(["admin", "owner"])))
     has_admin = result.scalar_one_or_none() is not None
     return {
         "setupRequired": not has_admin,
@@ -263,9 +266,10 @@ async def setup_status(
 
 class SetupCreateAdmin(BaseModel):
     """Request body for first-boot admin creation."""
+
     email: EmailStr
     password: str = Field(..., min_length=8)
-    name: Optional[str] = None
+    name: str | None = None
 
 
 @router.post("/setup/create-admin")
@@ -273,7 +277,11 @@ async def setup_create_admin(
     body: SetupCreateAdmin,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-    _: None = Depends(rate_limit(limit=3, window_seconds=60, error_message="Too many setup attempts. Please wait.")),
+    _: None = Depends(
+        rate_limit(
+            limit=3, window_seconds=60, error_message="Too many setup attempts. Please wait."
+        )
+    ),
 ) -> dict:
     """
     Create the initial admin account during first-boot setup.
@@ -285,9 +293,7 @@ async def setup_create_admin(
     ADMIN_PASSWORD environment variables for automated deployments.
     """
     # Guard: only allow if no admin exists
-    result = await db.execute(
-        select(UserORM).where(UserORM.role.in_(["admin", "owner"]))
-    )
+    result = await db.execute(select(UserORM).where(UserORM.role.in_(["admin", "owner"])))
     if result.scalar_one_or_none() is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -310,7 +316,9 @@ async def setup_create_admin(
     await db.refresh(user_orm)
     await db.commit()
 
-    logger.info(f"[setup] Created admin account via setup wizard: {user_orm.email} (id={user_orm.id})")
+    logger.info(
+        f"[setup] Created admin account via setup wizard: {user_orm.email} (id={user_orm.id})"
+    )
 
     return {
         "success": True,
@@ -321,6 +329,7 @@ async def setup_create_admin(
 
 # Admin Routes
 
+
 @router.get("/users", response_model=list[User])
 async def list_users(
     db: AsyncSession = Depends(get_db),
@@ -330,6 +339,7 @@ async def list_users(
     List all users (admin only).
     """
     from sqlalchemy import select
+
     from retire.db.models import UserORM
 
     result = await db.execute(select(UserORM))

@@ -1,17 +1,14 @@
 """AI Advisor API endpoints for retirement planning assistance."""
 
-import asyncio
 import base64
-import logging
-import httpx
 import io
 import json
+import logging
 import re
 from datetime import date, datetime
 from enum import Enum
-from pathlib import Path
-from typing import Any, Optional
 
+import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -29,6 +26,7 @@ router = APIRouter()
 
 
 # Configuration
+
 
 class AdvisorConfig(BaseModel):
     """Configuration for the AI advisor."""
@@ -115,6 +113,7 @@ TASK_CAPABILITIES = {
 
 # Request/Response Models
 
+
 class AnalysisType(str, Enum):
     """Types of analysis that can be performed."""
 
@@ -195,63 +194,64 @@ class PullProgressResponse(BaseModel):
 
     status: str
     model: str
-    progress: Optional[float] = None
+    progress: float | None = None
     completed: bool = False
 
 
 class ExtractedData(BaseModel):
     """Data extracted from uploaded documents."""
 
-    document_type: Optional[str] = None
+    document_type: str | None = None
     extracted_at: datetime = Field(default_factory=datetime.utcnow)
 
     # Personal information
-    name: Optional[str] = None
-    birth_date: Optional[date] = None
-    retirement_age: Optional[int] = None
+    name: str | None = None
+    birth_date: date | None = None
+    retirement_age: int | None = None
 
     # Account information
     accounts: list[dict] = Field(default_factory=list)
 
     # Income information
-    annual_income: Optional[float] = None
-    social_security_estimate: Optional[float] = None
+    annual_income: float | None = None
+    social_security_estimate: float | None = None
 
     # Expense information
-    annual_expenses: Optional[float] = None
+    annual_expenses: float | None = None
 
     # Raw extracted text (for reference)
-    raw_text: Optional[str] = None
-    confidence_score: Optional[float] = None
+    raw_text: str | None = None
+    confidence_score: float | None = None
 
 
 class MergeRequest(BaseModel):
     """Request to merge extracted data into a scenario."""
 
     # Personal information
-    name: Optional[str] = None
-    birth_date: Optional[date] = None
-    retirement_age: Optional[int] = None
+    name: str | None = None
+    birth_date: date | None = None
+    retirement_age: int | None = None
 
     # Account information
     accounts: list[dict] = Field(default_factory=list)
 
     # Income information
-    annual_income: Optional[float] = None
-    social_security_estimate: Optional[float] = None
+    annual_income: float | None = None
+    social_security_estimate: float | None = None
 
     # Expense information
-    annual_expenses: Optional[float] = None
+    annual_expenses: float | None = None
 
 
 # OllamaAdvisor Class
+
 
 class OllamaAdvisor:
     """AI advisor using Ollama for retirement planning insights."""
 
     def __init__(self, config: AdvisorConfig):
         self.config = config
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     @property
     def client(self) -> httpx.AsyncClient:
@@ -291,9 +291,9 @@ class OllamaAdvisor:
     async def generate(
         self,
         prompt: str,
-        model: Optional[str] = None,
-        system_prompt: Optional[str] = None,
-        images: Optional[list[str]] = None,
+        model: str | None = None,
+        system_prompt: str | None = None,
+        images: list[str] | None = None,
     ) -> str:
         """Generate a response from the AI model."""
         model = model or self.config.default_model
@@ -323,13 +323,13 @@ class OllamaAdvisor:
                 status_code=504,
                 detail="AI model request timed out. Try a simpler query or use a faster model.",
             )
-        except httpx.HTTPStatusError as e:
+        except httpx.HTTPStatusError:
             logger.exception("Ollama HTTP error")
             raise HTTPException(
                 status_code=502,
                 detail="AI service returned an error. Please try again later.",
             )
-        except Exception as e:
+        except Exception:
             logger.exception("Failed to connect to Ollama")
             raise HTTPException(
                 status_code=503,
@@ -352,16 +352,20 @@ class OllamaAdvisor:
                             yield data
                         except json.JSONDecodeError:
                             continue
-        except Exception as e:
+        except Exception:
             logger.exception("Error pulling model %s", model_name)
             yield {"status": "error", "error": "An error occurred while pulling the model."}
 
     def _format_scenario_context(self, scenario: Scenario) -> str:
         """Format scenario data for AI context."""
-        accounts_text = "\n".join(
-            f"  - {a['name']} ({a['account_type']}): ${a['balance']:,.2f}"
-            for a in scenario.accounts
-        ) if hasattr(scenario, 'accounts') else "No accounts"
+        accounts_text = (
+            "\n".join(
+                f"  - {a['name']} ({a['account_type']}): ${a['balance']:,.2f}"
+                for a in scenario.accounts
+            )
+            if hasattr(scenario, "accounts")
+            else "No accounts"
+        )
 
         # Handle both dict and object access patterns
         if isinstance(scenario, dict):
@@ -376,16 +380,30 @@ class OllamaAdvisor:
             inflation_rate = scenario.get("inflation_rate", 0.03)
             total_balance = sum(a.get("balance", 0) for a in scenario.get("accounts", []))
         else:
-            primary = scenario.primary if hasattr(scenario, 'primary') else {}
-            spouse = scenario.spouse if hasattr(scenario, 'spouse') else None
-            name = scenario.name if hasattr(scenario, 'name') else "Unknown"
-            withdrawal_strategy = scenario.withdrawal_strategy if hasattr(scenario, 'withdrawal_strategy') else "unknown"
-            withdrawal_rate = scenario.withdrawal_rate if hasattr(scenario, 'withdrawal_rate') else 0.04
-            annual_expenses = scenario.annual_expenses if hasattr(scenario, 'annual_expenses') else 0
-            expected_return = scenario.expected_return if hasattr(scenario, 'expected_return') else 0.07
-            return_std_dev = scenario.return_std_dev if hasattr(scenario, 'return_std_dev') else 0.15
-            inflation_rate = scenario.inflation_rate if hasattr(scenario, 'inflation_rate') else 0.03
-            total_balance = scenario.total_balance if hasattr(scenario, 'total_balance') else 0
+            primary = scenario.primary if hasattr(scenario, "primary") else {}
+            spouse = scenario.spouse if hasattr(scenario, "spouse") else None
+            name = scenario.name if hasattr(scenario, "name") else "Unknown"
+            withdrawal_strategy = (
+                scenario.withdrawal_strategy
+                if hasattr(scenario, "withdrawal_strategy")
+                else "unknown"
+            )
+            withdrawal_rate = (
+                scenario.withdrawal_rate if hasattr(scenario, "withdrawal_rate") else 0.04
+            )
+            annual_expenses = (
+                scenario.annual_expenses if hasattr(scenario, "annual_expenses") else 0
+            )
+            expected_return = (
+                scenario.expected_return if hasattr(scenario, "expected_return") else 0.07
+            )
+            return_std_dev = (
+                scenario.return_std_dev if hasattr(scenario, "return_std_dev") else 0.15
+            )
+            inflation_rate = (
+                scenario.inflation_rate if hasattr(scenario, "inflation_rate") else 0.03
+            )
+            total_balance = scenario.total_balance if hasattr(scenario, "total_balance") else 0
 
         # Format primary person info
         if isinstance(primary, dict):
@@ -539,6 +557,7 @@ Avoid intimidating the reader with too many numbers at once."""
 
 # DocumentProcessor Class
 
+
 class DocumentProcessor:
     """Process documents to extract retirement-related data."""
 
@@ -680,7 +699,7 @@ Only include fields with actual data. Return ONLY JSON."""
         """Parse the AI response into ExtractedData."""
         try:
             # Try to find JSON in the response
-            json_match = re.search(r'\{[\s\S]*\}', response)
+            json_match = re.search(r"\{[\s\S]*\}", response)
             if json_match:
                 data = json.loads(json_match.group())
 
@@ -688,9 +707,7 @@ Only include fields with actual data. Return ONLY JSON."""
                 birth_date = None
                 if data.get("birth_date"):
                     try:
-                        birth_date = datetime.strptime(
-                            data["birth_date"], "%Y-%m-%d"
-                        ).date()
+                        birth_date = datetime.strptime(data["birth_date"], "%Y-%m-%d").date()
                     except ValueError:
                         pass
 
@@ -719,6 +736,7 @@ Only include fields with actual data. Return ONLY JSON."""
 
 # Dependency Injection
 
+
 def get_advisor() -> OllamaAdvisor:
     """Get OllamaAdvisor instance."""
     return OllamaAdvisor(get_config())
@@ -733,10 +751,11 @@ def get_document_processor(
 
 # API Endpoints
 
+
 @router.get("/status", response_model=StatusResponse)
 async def get_status(
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Check if Ollama is running and available.
@@ -769,7 +788,7 @@ async def analyze_scenario(
     request: AnalysisRequest,
     db: AsyncSession = Depends(get_db),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Run AI analysis on a retirement scenario.
@@ -810,7 +829,7 @@ async def ask_question(
     request: QuestionRequest,
     db: AsyncSession = Depends(get_db),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Ask a custom question about a retirement scenario.
@@ -848,7 +867,7 @@ async def explain_scenario(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     Get a beginner-friendly explanation of a retirement scenario.
@@ -883,7 +902,7 @@ async def explain_scenario(
 @router.get("/models", response_model=ModelsResponse)
 async def list_models(
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User | None = Depends(require_auth(required=False)),
 ):
     """
     List recommended AI models with descriptions.
@@ -897,8 +916,7 @@ async def list_models(
     for name, info in RECOMMENDED_MODELS.items():
         # Check if installed (handle version tags like "llama3.2:latest")
         is_installed = any(
-            name in installed or installed.startswith(f"{name}:")
-            for installed in installed_models
+            name in installed or installed.startswith(f"{name}:") for installed in installed_models
         )
 
         models.append(
@@ -983,10 +1001,11 @@ async def upload_document(
     # Sanitize filename (prevent path traversal)
     import os
     import re
+
     raw_filename = file.filename or "unknown"
     safe_filename = os.path.basename(raw_filename)
-    safe_filename = re.sub(r'[^\w\-_\.]', '_', safe_filename)
-    if not safe_filename or safe_filename.startswith('.'):
+    safe_filename = re.sub(r"[^\w\-_\.]", "_", safe_filename)
+    if not safe_filename or safe_filename.startswith("."):
         safe_filename = "upload"
 
     # Validate file type
@@ -1008,22 +1027,26 @@ async def upload_document(
         )
 
     # Allowed extensions whitelist
-    ALLOWED_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.txt', '.csv'}
+    ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".txt", ".csv"}
     _, ext = os.path.splitext(safe_filename.lower())
-    if ext not in ALLOWED_EXTENSIONS and not content_type.startswith(("image/", "text/")) and content_type != "application/pdf":
+    if (
+        ext not in ALLOWED_EXTENSIONS
+        and not content_type.startswith(("image/", "text/"))
+        and content_type != "application/pdf"
+    ):
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported file type: {content_type}. Supported: images, PDFs, text files.",
         )
 
     # Process based on type
-    if content_type.startswith("image/") or ext in {'.png', '.jpg', '.jpeg', '.gif', '.webp'}:
+    if content_type.startswith("image/") or ext in {".png", ".jpg", ".jpeg", ".gif", ".webp"}:
         return await processor.extract_from_image(content, safe_filename)
 
-    elif content_type == "application/pdf" or ext == '.pdf':
+    elif content_type == "application/pdf" or ext == ".pdf":
         return await processor.extract_from_pdf(content, safe_filename)
 
-    elif content_type.startswith("text/") or ext in {'.txt', '.csv'}:
+    elif content_type.startswith("text/") or ext in {".txt", ".csv"}:
         text = content.decode("utf-8", errors="ignore")
         return await processor.extract_from_text(text)
 
@@ -1123,13 +1146,13 @@ async def merge_extracted_data(
         new_accounts.append(new_account)
 
     if new_accounts:
-        existing_accounts = list(scenario.accounts) if hasattr(scenario, 'accounts') else []
+        existing_accounts = list(scenario.accounts) if hasattr(scenario, "accounts") else []
         updates["accounts"] = existing_accounts + new_accounts
 
     # Apply updates if any
     if updates:
         # Create updated scenario
-        scenario_dict = scenario.model_dump() if hasattr(scenario, 'model_dump') else dict(scenario)
+        scenario_dict = scenario.model_dump() if hasattr(scenario, "model_dump") else dict(scenario)
         scenario_dict.update(updates)
 
         # Handle nested models
@@ -1137,11 +1160,11 @@ async def merge_extracted_data(
             scenario_dict["primary"] = scenario_dict["primary"]
         if "accounts" in scenario_dict:
             scenario_dict["accounts"] = [
-                a if isinstance(a, Account) else Account(**a)
-                for a in scenario_dict["accounts"]
+                a if isinstance(a, Account) else Account(**a) for a in scenario_dict["accounts"]
             ]
 
         from retire.models.scenario import Scenario as ScenarioModel
+
         updated_scenario = ScenarioModel(**scenario_dict)
 
         # Save to database

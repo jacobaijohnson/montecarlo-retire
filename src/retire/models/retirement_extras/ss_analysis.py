@@ -1,8 +1,6 @@
 """Social Security claiming strategy analysis."""
 
 from dataclasses import dataclass, field
-from typing import Optional
-
 
 # SSA early/delayed adjustment factors
 _EARLY_REDUCTION_FIRST_36 = 5 / 9 / 100  # per month, first 36 months before FRA
@@ -15,15 +13,15 @@ MAX_CLAIMING_AGE = 70
 # Full Retirement Age by birth year (IRS rules, fractional years)
 # Must use exact fractional ages for all birth cohorts
 FRA_BY_BIRTH_YEAR = {
-    1938: 65 + 2 / 12,   # 65 years, 2 months
-    1939: 65 + 4 / 12,   # 65 years, 4 months
-    1940: 65 + 6 / 12,   # 65 years, 6 months
-    1941: 65 + 8 / 12,   # 65 years, 8 months
+    1938: 65 + 2 / 12,  # 65 years, 2 months
+    1939: 65 + 4 / 12,  # 65 years, 4 months
+    1940: 65 + 6 / 12,  # 65 years, 6 months
+    1941: 65 + 8 / 12,  # 65 years, 8 months
     1942: 65 + 10 / 12,  # 65 years, 10 months
-    1955: 66 + 2 / 12,   # 66 years, 2 months
-    1956: 66 + 4 / 12,   # 66 years, 4 months
-    1957: 66 + 6 / 12,   # 66 years, 6 months
-    1958: 66 + 8 / 12,   # 66 years, 8 months
+    1955: 66 + 2 / 12,  # 66 years, 2 months
+    1956: 66 + 4 / 12,  # 66 years, 4 months
+    1957: 66 + 6 / 12,  # 66 years, 6 months
+    1958: 66 + 8 / 12,  # 66 years, 8 months
     1959: 66 + 10 / 12,  # 66 years, 10 months
 }
 
@@ -59,7 +57,9 @@ def _monthly_benefit_at_age(pia: float, claiming_age: int, fra: float) -> float:
         if months_early <= 36:
             reduction = months_early * _EARLY_REDUCTION_FIRST_36
         else:
-            reduction = 36 * _EARLY_REDUCTION_FIRST_36 + (months_early - 36) * _EARLY_REDUCTION_BEYOND_36
+            reduction = (
+                36 * _EARLY_REDUCTION_FIRST_36 + (months_early - 36) * _EARLY_REDUCTION_BEYOND_36
+            )
         return pia * (1 - reduction)
     elif months_from_fra > 0:
         # Delayed claiming — credits
@@ -111,7 +111,11 @@ class SSClaimingAnalysis:
 
 
 def _find_breakeven(
-    pia: float, age_a: int, age_b: int, fra: float, cola: float = 0.02,
+    pia: float,
+    age_a: int,
+    age_b: int,
+    fra: float,
+    cola: float = 0.02,
 ) -> int:
     """Find the age where cumulative benefits of age_b surpass age_a."""
     monthly_a = _monthly_benefit_at_age(pia, age_a, fra)
@@ -137,7 +141,7 @@ def analyze_ss_claiming(
     life_expectancy: int,
     discount_rate: float = 0.03,
     cola: float = 0.02,
-    birth_year: Optional[int] = None,
+    birth_year: int | None = None,
 ) -> SSClaimingAnalysis:
     """Analyze Social Security claiming strategies across ages 62-70.
 
@@ -154,6 +158,7 @@ def analyze_ss_claiming(
     """
     if birth_year is None:
         from datetime import date
+
         birth_year = date.today().year - current_age
 
     fra = _get_fra(birth_year)
@@ -176,7 +181,11 @@ def analyze_ss_claiming(
     for age in range(max(MIN_CLAIMING_AGE, current_age), MAX_CLAIMING_AGE + 1):
         npv = _npv_at_claiming_age(pia, age, current_age, life_expectancy, fra, discount_rate, cola)
         monthly = _monthly_benefit_at_age(pia, age, fra)
-        all_ages[age] = {"monthly_benefit": round(monthly, 2), "annual_benefit": round(monthly * 12, 2), "npv": npv}
+        all_ages[age] = {
+            "monthly_benefit": round(monthly, 2),
+            "annual_benefit": round(monthly * 12, 2),
+            "npv": npv,
+        }
         if npv > best_npv:
             best_npv = npv
             best_age = age

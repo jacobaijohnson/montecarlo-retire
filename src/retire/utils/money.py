@@ -12,8 +12,7 @@ Key design decisions:
   Decimal→float at exit for storage/display
 """
 
-from decimal import Decimal, ROUND_HALF_UP, getcontext
-from typing import Union
+from decimal import ROUND_HALF_UP, Decimal, getcontext
 
 # Set precision high enough for 30+ year compound calculations
 getcontext().prec = 28
@@ -24,7 +23,7 @@ CENTS = Decimal("0.01")
 RATE_PRECISION = Decimal("0.000001")
 
 
-def to_decimal(value: Union[float, int, str, Decimal]) -> Decimal:
+def to_decimal(value: float | int | str | Decimal) -> Decimal:
     """Convert a numeric value to Decimal safely.
 
     Uses string conversion from float to avoid float→Decimal precision artifacts.
@@ -51,7 +50,12 @@ def rate_round(value: Decimal) -> Decimal:
     return value.quantize(RATE_PRECISION, rounding=ROUND_HALF_UP)
 
 
-def calculate_progressive_tax(taxable_income: float, brackets: list[tuple[float, float]], year_offset: int = 0, inflation_rate: float = 0.0) -> float:
+def calculate_progressive_tax(
+    taxable_income: float,
+    brackets: list[tuple[float, float]],
+    year_offset: int = 0,
+    inflation_rate: float = 0.0,
+) -> float:
     """Calculate progressive tax using Decimal precision.
 
     Args:
@@ -80,7 +84,11 @@ def calculate_progressive_tax(taxable_income: float, brackets: list[tuple[float,
     prev_ceiling = Decimal("0")
 
     for ceiling, rate in brackets:
-        adj_ceiling = to_decimal(ceiling) * inflation_factor if ceiling != float("inf") else to_decimal("999999999999")
+        adj_ceiling = (
+            to_decimal(ceiling) * inflation_factor
+            if ceiling != float("inf")
+            else to_decimal("999999999999")
+        )
         bracket_rate = to_decimal(rate)
 
         if income <= prev_ceiling:
@@ -170,7 +178,7 @@ def calculate_npv(cash_flows: list[float], discount_rate: float) -> float:
     rate = Decimal("1") + to_decimal(discount_rate)
     npv = Decimal("0")
     for i, cf in enumerate(cash_flows):
-        npv += to_decimal(cf) / (rate ** i)
+        npv += to_decimal(cf) / (rate**i)
     return to_float(money_round(npv))
 
 

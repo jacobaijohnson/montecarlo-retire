@@ -1,73 +1,93 @@
-# Dependabot configuration — automated dependency update PRs
+# Dependabot configuration — quarterly dependency updates, grouped PRs
 # Docs: https://docs.github.com/en/code-security/dependabot/dependabot-version-updates
 version: 2
 
 updates:
-  # Python (pip) — backend dependencies in pyproject.toml / uv.lock
+  # Python (pip) — backend dependencies in pyproject.toml
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "quarterly"
     commit-message:
       prefix: "deps"
       include: "scope"
     labels:
       - "dependencies"
       - "python"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+      python-major:
+        update-types:
+          - "major"
+    ignore:
+      - dependency-name: "pydantic"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "sqlalchemy"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "fastapi"
+        update-types: ["version-update:semver-major"]
 
   # npm — frontend dependencies in frontend/package.json
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "quarterly"
     commit-message:
       prefix: "deps"
       include: "scope"
     labels:
       - "dependencies"
       - "javascript"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
+    groups:
+      frontend-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+      frontend-major:
+        update-types:
+          - "major"
+    ignore:
+      - dependency-name: "next"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
-  # Docker — base images in Dockerfile, frontend/Dockerfile, Dockerfile.lsio
+  # Docker — base images in Dockerfile.lsio
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "quarterly"
     commit-message:
       prefix: "deps"
       include: "scope"
     labels:
       - "dependencies"
       - "docker"
-    open-pull-requests-limit: 5
-
-  - package-ecosystem: "docker"
-    directory: "/frontend"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    commit-message:
-      prefix: "deps"
-      include: "scope"
-    labels:
-      - "dependencies"
-      - "docker"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions — keep CI/CD action versions current
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "quarterly"
     commit-message:
       prefix: "ci"
       include: "scope"
     labels:
       - "dependencies"
       - "ci"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    groups:
+      ci-actions:
+        patterns:
+          - "*"

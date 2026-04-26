@@ -10,34 +10,25 @@ Tests cover:
 """
 
 import hashlib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.conftest_auth import (
-    async_engine,
-    db_session,
-    auth_service,
-    valid_user_create,
-    test_user,
-    owner_user,
-    second_user,
-    user_tokens,
-    create_expired_token,
-    create_locked_user,
-)
-from retire.db.models import UserORM, RefreshTokenORM
-from retire.auth.service import AuthService
 from retire.auth.models import (
     UserCreate,
     UserRole,
-    AuthProvider,
+)
+from retire.auth.service import AuthService
+from retire.db.models import RefreshTokenORM, UserORM
+from tests.conftest_auth import (
+    create_expired_token,
+    create_locked_user,
 )
 
-
 # USER REGISTRATION TESTS
+
 
 class TestUserRegistration:
     """Tests for user registration."""
@@ -138,6 +129,7 @@ class TestUserRegistration:
 
 # PASSWORD VERIFICATION TESTS
 
+
 class TestPasswordVerification:
     """Tests for password hashing and verification."""
 
@@ -165,6 +157,7 @@ class TestPasswordVerification:
 
 
 # AUTHENTICATION TESTS
+
 
 class TestAuthentication:
     """Tests for user authentication."""
@@ -231,7 +224,7 @@ class TestAuthentication:
         await auth_service.create_user(db_session, valid_user_create)
         await db_session.commit()
 
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
 
         await auth_service.authenticate_user(
             db_session,
@@ -246,7 +239,7 @@ class TestAuthentication:
         # Compare timezone-aware datetimes (PostgreSQL returns tz-aware)
         last_login = user_orm.last_login
         if last_login.tzinfo is None:
-            last_login = last_login.replace(tzinfo=timezone.utc)
+            last_login = last_login.replace(tzinfo=UTC)
         assert last_login >= before
 
     @pytest.mark.asyncio
@@ -296,8 +289,8 @@ class TestAuthentication:
         # Compare timezone-aware datetimes (PostgreSQL returns tz-aware)
         locked_until = user_orm.locked_until
         if locked_until.tzinfo is None:
-            locked_until = locked_until.replace(tzinfo=timezone.utc)
-        assert locked_until > datetime.now(timezone.utc)
+            locked_until = locked_until.replace(tzinfo=UTC)
+        assert locked_until > datetime.now(UTC)
 
     @pytest.mark.asyncio
     async def test_locked_account_cannot_login(
@@ -318,6 +311,7 @@ class TestAuthentication:
 
 
 # JWT TOKEN TESTS
+
 
 class TestJWTTokens:
     """Tests for JWT token creation and validation."""
@@ -347,7 +341,7 @@ class TestJWTTokens:
 
         assert token is not None
         assert token_hash is not None
-        assert expires_at > datetime.now(timezone.utc)
+        assert expires_at > datetime.now(UTC)
 
         # Verify hash matches
         expected_hash = hashlib.sha256(token.encode()).hexdigest()
@@ -398,18 +392,17 @@ class TestJWTTokens:
         """Token with invalid signature should return None."""
         # Create token with a different (but sufficiently long) secret key
         import jwt as pyjwt
+
         payload = {
             "sub": "user-123",
             "email": "test@example.com",
             "role": "user",
             "type": "access",
-            "exp": datetime.now(timezone.utc) + timedelta(hours=1),
-            "iat": datetime.now(timezone.utc),
+            "exp": datetime.now(UTC) + timedelta(hours=1),
+            "iat": datetime.now(UTC),
         }
         invalid_token = pyjwt.encode(
-            payload,
-            "this-is-a-wrong-secret-key-that-is-long-enough-for-hs256",
-            algorithm="HS256"
+            payload, "this-is-a-wrong-secret-key-that-is-long-enough-for-hs256", algorithm="HS256"
         )
 
         token_data = auth_service.decode_token(invalid_token)
@@ -463,8 +456,8 @@ class TestJWTTokens:
         assert new_tokens is None
 
 
-
 # USER LOOKUP TESTS
+
 
 class TestUserLookup:
     """Tests for user lookup functions."""

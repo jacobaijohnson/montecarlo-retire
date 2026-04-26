@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 # Key age milestones in retirement planning
-RULE_OF_55_AGE: int = 55       # Penalty-free 401k access if separated from service
-PENALTY_FREE_AGE: int = 59     # 59½ — penalty-free IRA/401k withdrawals (int approx)
-MEDICARE_AGE: int = 65         # Medicare eligibility
+RULE_OF_55_AGE: int = 55  # Penalty-free 401k access if separated from service
+PENALTY_FREE_AGE: int = 59  # 59½ — penalty-free IRA/401k withdrawals (int approx)
+MEDICARE_AGE: int = 65  # Medicare eligibility
 IRMAA_LOOKBACK_YEARS: int = 2  # MAGI lookback for Medicare premium surcharges
 
 
@@ -36,7 +34,9 @@ def analyze_retirement_timing(scenario) -> dict:
     annual_expenses = getattr(scenario, "annual_expenses", 60_000)
     expected_return = getattr(scenario, "expected_return", 0.07)
     inflation_rate = getattr(scenario, "inflation_rate", 0.03)
-    annual_contribution = sum(getattr(a, "annual_contribution", 0) for a in getattr(scenario, "accounts", []))
+    annual_contribution = sum(
+        getattr(a, "annual_contribution", 0) for a in getattr(scenario, "accounts", [])
+    )
 
     years_to_retire = max(0, retirement_age - current_age)
     retirement_years = max(1, life_expectancy - retirement_age)
@@ -56,29 +56,37 @@ def analyze_retirement_timing(scenario) -> dict:
     # Gap analysis
     gaps = []
     if retirement_age < RULE_OF_55_AGE:
-        gaps.append({
-            "gap": "Pre-55 Access",
-            "years": RULE_OF_55_AGE - retirement_age,
-            "note": "Need taxable or Roth contributions for bridge income.",
-        })
+        gaps.append(
+            {
+                "gap": "Pre-55 Access",
+                "years": RULE_OF_55_AGE - retirement_age,
+                "note": "Need taxable or Roth contributions for bridge income.",
+            }
+        )
     if retirement_age < PENALTY_FREE_AGE:
-        gaps.append({
-            "gap": "Pre-59½ Penalty",
-            "years": PENALTY_FREE_AGE - retirement_age,
-            "note": "IRA/401k withdrawals subject to 10% penalty (SEPP/72t exception available).",
-        })
+        gaps.append(
+            {
+                "gap": "Pre-59½ Penalty",
+                "years": PENALTY_FREE_AGE - retirement_age,
+                "note": "IRA/401k withdrawals subject to 10% penalty (SEPP/72t exception available).",
+            }
+        )
     if retirement_age < MEDICARE_AGE:
-        gaps.append({
-            "gap": "Healthcare Coverage",
-            "years": MEDICARE_AGE - retirement_age,
-            "note": "Need ACA marketplace, COBRA, or private insurance until Medicare.",
-        })
+        gaps.append(
+            {
+                "gap": "Healthcare Coverage",
+                "years": MEDICARE_AGE - retirement_age,
+                "note": "Need ACA marketplace, COBRA, or private insurance until Medicare.",
+            }
+        )
     if retirement_age < ss_claiming_age:
-        gaps.append({
-            "gap": "Pre-Social Security",
-            "years": ss_claiming_age - retirement_age,
-            "note": "No SS income; portfolio must cover full expenses.",
-        })
+        gaps.append(
+            {
+                "gap": "Pre-Social Security",
+                "years": ss_claiming_age - retirement_age,
+                "note": "No SS income; portfolio must cover full expenses.",
+            }
+        )
 
     # Milestones timeline
     milestones = [
@@ -86,12 +94,14 @@ def analyze_retirement_timing(scenario) -> dict:
     ]
     if retirement_age <= RULE_OF_55_AGE:
         milestones.append({"age": RULE_OF_55_AGE, "event": "🔓 Rule of 55 Access"})
-    milestones.extend([
-        {"age": PENALTY_FREE_AGE, "event": "🔓 Penalty-Free Withdrawals (59½)"},
-        {"age": 62, "event": "📋 Earliest SS Claiming"},
-        {"age": MEDICARE_AGE, "event": "🏥 Medicare Eligibility"},
-        {"age": ss_claiming_age, "event": "💰 Planned SS Claiming"},
-    ])
+    milestones.extend(
+        [
+            {"age": PENALTY_FREE_AGE, "event": "🔓 Penalty-Free Withdrawals (59½)"},
+            {"age": 62, "event": "📋 Earliest SS Claiming"},
+            {"age": MEDICARE_AGE, "event": "🏥 Medicare Eligibility"},
+            {"age": ss_claiming_age, "event": "💰 Planned SS Claiming"},
+        ]
+    )
     milestones.sort(key=lambda m: m["age"])
 
     feasible = years_funded >= retirement_years
@@ -107,7 +117,12 @@ def analyze_retirement_timing(scenario) -> dict:
         "gaps": gaps,
         "milestones": milestones,
         "recommendations": _timing_recommendations(
-            feasible, gaps, years_funded, retirement_years, current_age, retirement_age,
+            feasible,
+            gaps,
+            years_funded,
+            retirement_years,
+            current_age,
+            retirement_age,
         ),
     }
 
@@ -183,6 +198,7 @@ def _years_portfolio_lasts(balance: float, annual_withdrawal: float, real_return
 
     # Solve: balance = W * (1 - (1+r)^-n) / r  →  n = -log(1 - balance*r/W) / log(1+r)
     import math
+
     ratio = balance * real_return / annual_withdrawal
     if ratio >= 1.0:
         return 100.0  # Portfolio never depletes (interest covers withdrawals)
@@ -209,11 +225,15 @@ def _timing_recommendations(
             f"⚠️ Portfolio projected to last {years_funded:.0f} years but "
             f"{years_needed} needed — {shortfall_years:.0f}-year shortfall."
         )
-        recs.append("Consider: delaying retirement 2-3 years, reducing expenses, or increasing savings rate.")
+        recs.append(
+            "Consider: delaying retirement 2-3 years, reducing expenses, or increasing savings rate."
+        )
 
     for gap in gaps:
         if gap["gap"] == "Healthcare Coverage":
-            recs.append(f"🏥 Plan for {gap['years']} years of private/ACA healthcare (~$800-1,500/mo).")
+            recs.append(
+                f"🏥 Plan for {gap['years']} years of private/ACA healthcare (~$800-1,500/mo)."
+            )
         elif gap["gap"] == "Pre-Social Security":
             recs.append(f"💰 Need portfolio to cover {gap['years']} years before SS income begins.")
 
