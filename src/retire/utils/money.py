@@ -10,12 +10,20 @@ Key design decisions:
   Decimal cannot be vectorized and the stochastic nature dominates precision
 - Conversion helpers make the boundary clean: float→Decimal at entry,
   Decimal→float at exit for storage/display
+
+Rounding conventions:
+- money_round_half_up: ROUND_HALF_UP — standard currency display rounding
+- money_round_banker:  ROUND_HALF_EVEN — statistically unbiased for aggregates
+- money_round:         deprecated alias for money_round_half_up (emits DeprecationWarning)
 """
 
-from decimal import ROUND_HALF_UP, Decimal, getcontext
+import warnings
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
-# Set precision high enough for 30+ year compound calculations
-getcontext().prec = 28
+# NOTE: We intentionally do NOT call getcontext().prec = N here.
+# Mutating the global Decimal context at import time affects every thread in
+# the process and has caused hard-to-diagnose precision surprises.  The
+# default precision (28) is sufficient for 30+ year compound calculations.
 
 # Standard rounding for currency display (2 decimal places)
 CENTS = Decimal("0.01")
@@ -40,9 +48,36 @@ def to_float(value: Decimal) -> float:
     return float(value)
 
 
-def money_round(value: Decimal) -> Decimal:
-    """Round to 2 decimal places (cents) using banker's rounding."""
+def money_round_half_up(value: Decimal) -> Decimal:
+    """Round to 2 decimal places (cents) using ROUND_HALF_UP.
+
+    Use for individual transaction display where "round half up" matches user
+    expectations (e.g. $0.005 → $0.01).
+    """
     return value.quantize(CENTS, rounding=ROUND_HALF_UP)
+
+
+def money_round_banker(value: Decimal) -> Decimal:
+    """Round to 2 decimal places (cents) using banker's rounding (ROUND_HALF_EVEN).
+
+    Statistically unbiased over large numbers of transactions; preferred for
+    aggregate calculations such as tax totals and portfolio summaries.
+    """
+    return value.quantize(CENTS, rounding=ROUND_HALF_EVEN)
+
+
+def money_round(value: Decimal) -> Decimal:
+    """Deprecated alias for money_round_half_up.
+
+    .. deprecated::
+        Use money_round_half_up() or money_round_banker() instead.
+    """
+    warnings.warn(
+        "money_round() is deprecated; use money_round_half_up() or money_round_banker().",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return money_round_half_up(value)
 
 
 def rate_round(value: Decimal) -> Decimal:
@@ -87,7 +122,7 @@ def calculate_progressive_tax(
         adj_ceiling = (
             to_decimal(ceiling) * inflation_factor
             if ceiling != float("inf")
-            else to_decimal("999999999999")
+            else Decimal("Infinity")
         )
         bracket_rate = to_decimal(rate)
 
@@ -100,7 +135,7 @@ def calculate_progressive_tax(
 
         prev_ceiling = adj_ceiling
 
-    return to_float(money_round(tax))
+    return to_float(money_round_half_up(tax))
 
 
 def compound_growth(principal: float, rate: float, years: int) -> float:
@@ -117,7 +152,7 @@ def compound_growth(principal: float, rate: float, years: int) -> float:
     p = to_decimal(principal)
     r = to_decimal(rate)
     result = p * (Decimal("1") + r) ** years
-    return to_float(money_round(result))
+    return to_float(money_round_half_up(result))
 
 
 def accumulate_with_contributions(
@@ -146,7 +181,7 @@ def accumulate_with_contributions(
     for _ in range(years):
         balance = (balance + contrib) * r
 
-    return to_float(money_round(balance))
+    return to_float(money_round_half_up(balance))
 
 
 def calculate_inflation_adjusted(amount: float, inflation_rate: float, years: int) -> float:
@@ -162,7 +197,7 @@ def calculate_inflation_adjusted(amount: float, inflation_rate: float, years: in
     """
     amt = to_decimal(amount)
     factor = (Decimal("1") + to_decimal(inflation_rate)) ** years
-    return to_float(money_round(amt * factor))
+    return to_float(money_round_half_up(amt * factor))
 
 
 def calculate_npv(cash_flows: list[float], discount_rate: float) -> float:
@@ -179,7 +214,7 @@ def calculate_npv(cash_flows: list[float], discount_rate: float) -> float:
     npv = Decimal("0")
     for i, cf in enumerate(cash_flows):
         npv += to_decimal(cf) / (rate**i)
-    return to_float(money_round(npv))
+    return to_float(money_round_half_up(npv))
 
 
 def sum_money(*amounts: float) -> float:
@@ -190,24 +225,24 @@ def sum_money(*amounts: float) -> float:
     total = Decimal("0")
     for amount in amounts:
         total += to_decimal(amount)
-    return to_float(money_round(total))
+    return to_float(money_round_half_up(total))
 
 
 def subtract_money(a: float, b: float) -> float:
     """Subtract monetary amounts using Decimal."""
-    return to_float(money_round(to_decimal(a) - to_decimal(b)))
+    return to_float(money_round_half_up(to_decimal(a) - to_decimal(b)))
 
 
 def multiply_money(amount: float, factor: float) -> float:
     """Multiply a monetary amount by a factor using Decimal."""
-    return to_float(money_round(to_decimal(amount) * to_decimal(factor)))
+    return to_float(money_round_half_up(to_decimal(amount) * to_decimal(factor)))
 
 
 def divide_money(amount: float, divisor: float) -> float:
     """Divide a monetary amount using Decimal. Returns 0 if divisor is 0."""
     if divisor == 0:
         return 0.0
-    return to_float(money_round(to_decimal(amount) / to_decimal(divisor)))
+    return to_float(money_round_half_up(to_decimal(amount) / to_decimal(divisor)))
 
 
 def safe_ratio(numerator: float, denominator: float) -> float:
