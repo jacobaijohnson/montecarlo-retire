@@ -12,20 +12,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
-from typing import AsyncGenerator, Optional, Callable, Any
 
-from sqlalchemy import event, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger(__name__)
 
 
 class IsolationLevel(str, Enum):
     """PostgreSQL transaction isolation levels."""
+
     READ_COMMITTED = "READ COMMITTED"
     REPEATABLE_READ = "REPEATABLE READ"
     SERIALIZABLE = "SERIALIZABLE"
@@ -62,7 +63,7 @@ class TransactionManager:
             Delay in seconds
         """
         # Exponential backoff: base * 2^attempt
-        exponential_delay = self.base_delay_ms * (2 ** attempt)
+        exponential_delay = self.base_delay_ms * (2**attempt)
 
         # Cap the delay
         capped_delay = min(exponential_delay, self.max_delay_ms)
@@ -79,7 +80,7 @@ class TransactionManager:
         self,
         isolation_level: IsolationLevel = IsolationLevel.READ_COMMITTED,
         readonly: bool = False,
-    ) -> AsyncGenerator[AsyncSession, None]:
+    ) -> AsyncGenerator[AsyncSession]:
         """
         Context manager for database transactions with specific isolation level.
 
@@ -92,28 +93,27 @@ class TransactionManager:
                 # Critical ledger operations here
                 await session.execute(...)
         """
-        async with self.session_factory() as session:
-            async with session.begin():
-                # Set isolation level at connection level for PostgreSQL
-                if isolation_level != IsolationLevel.READ_COMMITTED:
-                    await session.execute(
-                        text(f"SET TRANSACTION ISOLATION LEVEL {isolation_level.value}")
-                    )
+        async with self.session_factory() as session, session.begin():
+            # Set isolation level at connection level for PostgreSQL
+            if isolation_level != IsolationLevel.READ_COMMITTED:
+                await session.execute(
+                    text(f"SET TRANSACTION ISOLATION LEVEL {isolation_level.value}")
+                )
 
-                if readonly:
-                    await session.execute(text("SET TRANSACTION READ ONLY"))
+            if readonly:
+                await session.execute(text("SET TRANSACTION READ ONLY"))
 
-                try:
-                    yield session
-                except Exception:
-                    await session.rollback()
-                    raise
+            try:
+                yield session
+            except Exception:
+                await session.rollback()
+                raise
 
     @asynccontextmanager
     async def serializable_transaction(
         self,
         retry_on_conflict: bool = True,
-    ) -> AsyncGenerator[AsyncSession, None]:
+    ) -> AsyncGenerator[AsyncSession]:
         """
         Context manager for SERIALIZABLE transactions with automatic retry.
 
@@ -136,7 +136,7 @@ class TransactionManager:
                 await credit_account(session, to_account, amount)
         """
         retries = 0
-        last_error: Optional[Exception] = None
+        last_error: Exception | None = None
 
         while retries <= self.max_retries if retry_on_conflict else retries < 1:
             try:
@@ -147,9 +147,9 @@ class TransactionManager:
                 # PostgreSQL error codes for serialization failures:
                 # 40001 - serialization_failure
                 # 40P01 - deadlock_detected
-                error_code = getattr(e.orig, 'pgcode', None) if hasattr(e, 'orig') else None
+                error_code = getattr(e.orig, "pgcode", None) if hasattr(e, "orig") else None
 
-                if error_code in ('40001', '40P01') and retry_on_conflict:
+                if error_code in ("40001", "40P01") and retry_on_conflict:
                     retries += 1
                     last_error = e
                     logger.warning(
@@ -170,7 +170,7 @@ class TransactionManager:
             raise last_error
 
     @asynccontextmanager
-    async def repeatable_read_transaction(self) -> AsyncGenerator[AsyncSession, None]:
+    async def repeatable_read_transaction(self) -> AsyncGenerator[AsyncSession]:
         """
         Context manager for REPEATABLE READ transactions.
 
@@ -206,7 +206,7 @@ class LedgerTransaction:
     """
 
     # Precision for money comparisons (0.001 = tenth of a cent)
-    MONEY_PRECISION = Decimal('0.001')
+    MONEY_PRECISION = Decimal("0.001")
 
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -216,8 +216,8 @@ class LedgerTransaction:
     def _to_decimal(self, amount: float | Decimal) -> Decimal:
         """Convert amount to Decimal with proper rounding."""
         if isinstance(amount, Decimal):
-            return amount.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        return Decimal(str(amount)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     def add_entry(
         self,
@@ -225,27 +225,29 @@ class LedgerTransaction:
         amount: float | Decimal,
         entry_type: str,  # 'debit' or 'credit'
         description: str,
-        metadata: Optional[dict] = None,
+        metadata: dict | None = None,
     ) -> None:
         """Add a ledger entry to this transaction."""
         if self._committed:
             raise ValueError("Transaction already committed")
 
-        self.entries.append({
-            'account_id': account_id,
-            'amount': self._to_decimal(abs(amount)),
-            'entry_type': entry_type,
-            'description': description,
-            'metadata': metadata or {},
-        })
+        self.entries.append(
+            {
+                "account_id": account_id,
+                "amount": self._to_decimal(abs(amount)),
+                "entry_type": entry_type,
+                "description": description,
+                "metadata": metadata or {},
+            }
+        )
 
     def debit(self, account_id: str, amount: float | Decimal, description: str, **kwargs) -> None:
         """Add a debit entry (increases asset/expense, decreases liability/equity/revenue)."""
-        self.add_entry(account_id, amount, 'debit', description, kwargs.get('metadata'))
+        self.add_entry(account_id, amount, "debit", description, kwargs.get("metadata"))
 
     def credit(self, account_id: str, amount: float | Decimal, description: str, **kwargs) -> None:
         """Add a credit entry (decreases asset/expense, increases liability/equity/revenue)."""
-        self.add_entry(account_id, amount, 'credit', description, kwargs.get('metadata'))
+        self.add_entry(account_id, amount, "credit", description, kwargs.get("metadata"))
 
     def validate(self) -> bool:
         """
@@ -254,12 +256,10 @@ class LedgerTransaction:
         Uses Decimal arithmetic for exact comparison to avoid floating-point errors.
         """
         total_debits = sum(
-            (e['amount'] for e in self.entries if e['entry_type'] == 'debit'),
-            start=Decimal('0')
+            (e["amount"] for e in self.entries if e["entry_type"] == "debit"), start=Decimal("0")
         )
         total_credits = sum(
-            (e['amount'] for e in self.entries if e['entry_type'] == 'credit'),
-            start=Decimal('0')
+            (e["amount"] for e in self.entries if e["entry_type"] == "credit"), start=Decimal("0")
         )
 
         # Exact comparison using Decimal - should be exactly equal
@@ -278,12 +278,12 @@ class LedgerTransaction:
         """
         if not self.validate():
             total_debits = sum(
-                (e['amount'] for e in self.entries if e['entry_type'] == 'debit'),
-                start=Decimal('0')
+                (e["amount"] for e in self.entries if e["entry_type"] == "debit"),
+                start=Decimal("0"),
             )
             total_credits = sum(
-                (e['amount'] for e in self.entries if e['entry_type'] == 'credit'),
-                start=Decimal('0')
+                (e["amount"] for e in self.entries if e["entry_type"] == "credit"),
+                start=Decimal("0"),
             )
             raise ValueError(
                 f"Ledger transaction does not balance: "
@@ -294,6 +294,7 @@ class LedgerTransaction:
             raise ValueError("Cannot commit empty ledger transaction")
 
         import uuid
+
         transaction_id = str(uuid.uuid4())
 
         # Note: Actual ledger entry table would be needed in production
@@ -308,7 +309,7 @@ class LedgerTransaction:
 
 # Factory function for creating transaction manager
 def create_transaction_manager(
-    session_factory: async_sessionmaker[AsyncSession]
+    session_factory: async_sessionmaker[AsyncSession],
 ) -> TransactionManager:
     """Create a transaction manager instance."""
     return TransactionManager(session_factory)

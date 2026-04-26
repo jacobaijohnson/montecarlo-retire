@@ -3,7 +3,6 @@
 from datetime import date
 from decimal import Decimal
 from enum import Enum
-from typing import Optional
 from uuid import UUID, uuid4
 
 from dateutil.relativedelta import relativedelta
@@ -45,18 +44,12 @@ class Debt(BaseModel):
     current_balance: Decimal = Field(..., ge=0, description="Current outstanding balance")
 
     # Terms
-    interest_rate: Decimal = Field(
-        ..., ge=0, le=100, description="Annual Percentage Rate (APR)"
-    )
-    minimum_payment: Decimal = Field(
-        ..., ge=0, description="Monthly minimum payment amount"
-    )
+    interest_rate: Decimal = Field(..., ge=0, le=100, description="Annual Percentage Rate (APR)")
+    minimum_payment: Decimal = Field(..., ge=0, description="Monthly minimum payment amount")
 
     # Timeline
     origination_date: date = Field(..., description="Date the debt was originated")
-    payoff_date: Optional[date] = Field(
-        None, description="Projected or actual payoff date"
-    )
+    payoff_date: date | None = Field(None, description="Projected or actual payoff date")
 
     # Extra payment fields
     extra_monthly_payment: Decimal = Field(
@@ -67,12 +60,8 @@ class Debt(BaseModel):
     )
 
     # Flags
-    is_tax_deductible: bool = Field(
-        default=False, description="Whether interest is tax deductible"
-    )
-    can_be_refinanced: bool = Field(
-        default=True, description="Whether the debt can be refinanced"
-    )
+    is_tax_deductible: bool = Field(default=False, description="Whether interest is tax deductible")
+    can_be_refinanced: bool = Field(default=True, description="Whether the debt can be refinanced")
 
     model_config = {"str_strip_whitespace": True}
 
@@ -162,7 +151,7 @@ class Debt(BaseModel):
     def calculate_payoff_date(
         self,
         extra_monthly: Decimal = Decimal("0"),
-        start_date: Optional[date] = None,
+        start_date: date | None = None,
     ) -> date:
         """
         Calculate the projected payoff date given current payment schedule.
@@ -199,7 +188,7 @@ class Debt(BaseModel):
     def get_payoff_summary(
         self,
         extra_monthly: Decimal = Decimal("0"),
-        start_date: Optional[date] = None,
+        start_date: date | None = None,
     ) -> dict:
         """
         Get comprehensive payoff summary in a single call.
@@ -308,9 +297,10 @@ class DebtPayoffOptimizer:
 
         for i, debt in enumerate(ordered_debts):
             # For targeted strategies, apply extra + freed payment to current target
-            if strategy in (PayoffStrategy.AVALANCHE, PayoffStrategy.SNOWBALL):
-                current_extra = extra_monthly + freed_payment
-            elif strategy == PayoffStrategy.ACCELERATED:
+            if (
+                strategy in (PayoffStrategy.AVALANCHE, PayoffStrategy.SNOWBALL)
+                or strategy == PayoffStrategy.ACCELERATED
+            ):
                 current_extra = extra_monthly + freed_payment
             else:
                 current_extra = Decimal("0")

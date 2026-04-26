@@ -11,25 +11,60 @@ Implements cutting-edge retirement planning methodologies including:
 """
 
 from dataclasses import dataclass
-from typing import Optional
+
 import numpy as np
 from numpy.typing import NDArray
-
 
 # Actuarial Tables (SSA 2023 Period Life Table)
 
 # Probability of surviving from age X to age X+1 (simplified)
 # Based on SSA 2023 Period Life Table, unisex average
 SURVIVAL_PROBABILITIES = {
-    55: 0.9945, 56: 0.9940, 57: 0.9934, 58: 0.9927, 59: 0.9919,
-    60: 0.9910, 61: 0.9899, 62: 0.9886, 63: 0.9871, 64: 0.9854,
-    65: 0.9835, 66: 0.9813, 67: 0.9788, 68: 0.9760, 69: 0.9728,
-    70: 0.9692, 71: 0.9651, 72: 0.9605, 73: 0.9553, 74: 0.9494,
-    75: 0.9428, 76: 0.9354, 77: 0.9271, 78: 0.9178, 79: 0.9074,
-    80: 0.8958, 81: 0.8828, 82: 0.8683, 83: 0.8522, 84: 0.8343,
-    85: 0.8145, 86: 0.7927, 87: 0.7687, 88: 0.7425, 89: 0.7141,
-    90: 0.6835, 91: 0.6508, 92: 0.6161, 93: 0.5796, 94: 0.5417,
-    95: 0.5027, 96: 0.4631, 97: 0.4233, 98: 0.3839, 99: 0.3454,
+    55: 0.9945,
+    56: 0.9940,
+    57: 0.9934,
+    58: 0.9927,
+    59: 0.9919,
+    60: 0.9910,
+    61: 0.9899,
+    62: 0.9886,
+    63: 0.9871,
+    64: 0.9854,
+    65: 0.9835,
+    66: 0.9813,
+    67: 0.9788,
+    68: 0.9760,
+    69: 0.9728,
+    70: 0.9692,
+    71: 0.9651,
+    72: 0.9605,
+    73: 0.9553,
+    74: 0.9494,
+    75: 0.9428,
+    76: 0.9354,
+    77: 0.9271,
+    78: 0.9178,
+    79: 0.9074,
+    80: 0.8958,
+    81: 0.8828,
+    82: 0.8683,
+    83: 0.8522,
+    84: 0.8343,
+    85: 0.8145,
+    86: 0.7927,
+    87: 0.7687,
+    88: 0.7425,
+    89: 0.7141,
+    90: 0.6835,
+    91: 0.6508,
+    92: 0.6161,
+    93: 0.5796,
+    94: 0.5417,
+    95: 0.5027,
+    96: 0.4631,
+    97: 0.4233,
+    98: 0.3839,
+    99: 0.3454,
     100: 0.3084,
 }
 
@@ -159,6 +194,7 @@ class GlidePathType(str, Enum):
         - Best for: Simplicity and rebalancing ease
         - Logic: Time-tested 60/40 or similar fixed allocation
     """
+
     RISING_EQUITY = "rising_equity"
     DECLINING_EQUITY = "declining_equity"
     BOND_TENT = "bond_tent"
@@ -176,33 +212,35 @@ class GlidePathConfig:
     - Bond Tent: 70% → 30% → 50% with peak bonds at retirement
     - Static: Maintain constant allocation
     """
+
     # Strategy selection
     strategy_type: GlidePathType = GlidePathType.RISING_EQUITY
 
     # Common parameters
-    initial_equity_pct: float = 0.30    # Starting equity at retirement
-    final_equity_pct: float = 0.60      # Target equity (end of transition)
-    transition_years: int = 15          # Years to complete transition
-    min_equity_pct: float = 0.20        # Floor - never go below
-    max_equity_pct: float = 0.80        # Ceiling - never go above
+    initial_equity_pct: float = 0.30  # Starting equity at retirement
+    final_equity_pct: float = 0.60  # Target equity (end of transition)
+    transition_years: int = 15  # Years to complete transition
+    min_equity_pct: float = 0.20  # Floor - never go below
+    max_equity_pct: float = 0.80  # Ceiling - never go above
 
     # Pre-retirement allocation (before retirement date)
     pre_retirement_equity_pct: float = 0.70
 
     # Bond Tent specific parameters
-    tent_peak_year: int = 0             # Year of maximum bond allocation (0 = at retirement)
-    tent_equity_at_peak: float = 0.30   # Lowest equity % at tent peak
-    tent_recovery_years: int = 10       # Years to recover from tent peak to final
+    tent_peak_year: int = 0  # Year of maximum bond allocation (0 = at retirement)
+    tent_equity_at_peak: float = 0.30  # Lowest equity % at tent peak
+    tent_recovery_years: int = 10  # Years to recover from tent peak to final
 
     # Declining equity specific parameters
     decline_start_equity: float = 0.70  # Starting equity for declining strategy
-    decline_end_equity: float = 0.30    # Ending equity for declining strategy
-    decline_years: int = 20             # Years over which to decline
+    decline_end_equity: float = 0.30  # Ending equity for declining strategy
+    decline_years: int = 20  # Years over which to decline
 
 
 @dataclass
 class GlidePathResult:
     """Result from glide path calculation with detailed breakdown."""
+
     equity_pct: float
     bond_pct: float
     strategy_type: GlidePathType
@@ -236,9 +274,8 @@ def calculate_rising_glide_path(
     else:
         # Linear interpolation
         progress = years_into_retirement / config.transition_years
-        equity_pct = (
-            config.initial_equity_pct +
-            progress * (config.final_equity_pct - config.initial_equity_pct)
+        equity_pct = config.initial_equity_pct + progress * (
+            config.final_equity_pct - config.initial_equity_pct
         )
 
     # Apply bounds
@@ -276,9 +313,8 @@ def calculate_declining_glide_path(
     else:
         # Linear interpolation from high to low
         progress = years_into_retirement / config.decline_years
-        equity_pct = (
-            config.decline_start_equity -
-            progress * (config.decline_start_equity - config.decline_end_equity)
+        equity_pct = config.decline_start_equity - progress * (
+            config.decline_start_equity - config.decline_end_equity
         )
 
     # Apply bounds
@@ -329,9 +365,8 @@ def calculate_bond_tent_glide_path(
         else:
             # Linear descent from pre-retirement allocation to tent peak
             progress = 1.0 - (years_to_peak / pre_tent_years)
-            equity_pct = (
-                config.pre_retirement_equity_pct -
-                progress * (config.pre_retirement_equity_pct - config.tent_equity_at_peak)
+            equity_pct = config.pre_retirement_equity_pct - progress * (
+                config.pre_retirement_equity_pct - config.tent_equity_at_peak
             )
 
     elif years_into_retirement == tent_peak:
@@ -342,9 +377,8 @@ def calculate_bond_tent_glide_path(
         # Recovery phase - rising back up
         years_past_peak = years_into_retirement - tent_peak
         progress = years_past_peak / config.tent_recovery_years
-        equity_pct = (
-            config.tent_equity_at_peak +
-            progress * (config.final_equity_pct - config.tent_equity_at_peak)
+        equity_pct = config.tent_equity_at_peak + progress * (
+            config.final_equity_pct - config.tent_equity_at_peak
         )
 
     else:
@@ -413,7 +447,9 @@ def calculate_glide_path_detailed(
     if config.strategy_type == GlidePathType.RISING_EQUITY:
         if years_into_retirement <= 0:
             phase = "initial"
-            rationale = "Starting with conservative allocation to protect against sequence-of-returns risk"
+            rationale = (
+                "Starting with conservative allocation to protect against sequence-of-returns risk"
+            )
         elif years_into_retirement >= config.transition_years:
             phase = "final"
             rationale = "Reached target allocation; portfolio smaller, can accept more risk"
@@ -430,7 +466,9 @@ def calculate_glide_path_detailed(
             rationale = "Reached conservative allocation; prioritizing capital preservation"
         else:
             phase = "transition"
-            rationale = f"Reducing equity exposure ({years_into_retirement}/{config.decline_years} years)"
+            rationale = (
+                f"Reducing equity exposure ({years_into_retirement}/{config.decline_years} years)"
+            )
 
     elif config.strategy_type == GlidePathType.BOND_TENT:
         tent_peak = config.tent_peak_year
@@ -481,14 +519,16 @@ def get_glide_path_timeline(
 
     for year in range(-years_before_retirement, years_after_retirement + 1):
         result = calculate_glide_path_detailed(year, config)
-        timeline.append({
-            "year": year,
-            "label": f"Year {year}" if year >= 0 else f"{abs(year)} years before",
-            "equity_pct": round(result.equity_pct * 100, 1),
-            "bond_pct": round(result.bond_pct * 100, 1),
-            "phase": result.phase,
-            "rationale": result.rationale,
-        })
+        timeline.append(
+            {
+                "year": year,
+                "label": f"Year {year}" if year >= 0 else f"{abs(year)} years before",
+                "equity_pct": round(result.equity_pct * 100, 1),
+                "bond_pct": round(result.bond_pct * 100, 1),
+                "phase": result.phase,
+                "rationale": result.rationale,
+            }
+        )
 
     return timeline
 
@@ -525,8 +565,7 @@ def apply_glide_path_to_returns(
             equity_pct, _ = calculate_glide_path(years_retired, config)
 
         blended[:, year] = (
-            equity_pct * equity_returns[:, year] +
-            (1 - equity_pct) * bond_returns[:, year]
+            equity_pct * equity_returns[:, year] + (1 - equity_pct) * bond_returns[:, year]
         )
 
     return blended
@@ -586,6 +625,7 @@ def compare_glide_path_strategies(
 @dataclass
 class RothConversionResult:
     """Result from Roth conversion analysis."""
+
     optimal_conversion_amount: float
     tax_cost: float
     projected_tax_savings: float
@@ -637,7 +677,7 @@ def calculate_optimal_roth_conversion(
             projected_tax_savings=0,
             effective_tax_rate=current_bracket_rate,
             recommended=False,
-            reason=f"Current rate ({current_bracket_rate*100:.0f}%) >= expected retirement rate ({expected_retirement_tax_rate*100:.0f}%)"
+            reason=f"Current rate ({current_bracket_rate * 100:.0f}%) >= expected retirement rate ({expected_retirement_tax_rate * 100:.0f}%)",
         )
 
     # Calculate benefit
@@ -657,7 +697,7 @@ def calculate_optimal_roth_conversion(
         projected_tax_savings=projected_savings,
         effective_tax_rate=current_bracket_rate,
         recommended=projected_savings > 0,
-        reason=f"Convert ${max_conversion:,.0f} at {current_bracket_rate*100:.0f}% to avoid {expected_retirement_tax_rate*100:.0f}% in retirement"
+        reason=f"Convert ${max_conversion:,.0f} at {current_bracket_rate * 100:.0f}% to avoid {expected_retirement_tax_rate * 100:.0f}% in retirement",
     )
 
 
@@ -694,10 +734,10 @@ def calculate_spending_flexibility_score(
 
     # Calculate base score
     base_score = (
-        50 +  # Start at 50
-        improvement_10 * 100 +  # Reward if 10% cut helps
-        improvement_20 * 50 +   # Reward if 20% cut helps (diminishing)
-        flexibility_bonus       # Bonus for discretionary spending
+        50  # Start at 50
+        + improvement_10 * 100  # Reward if 10% cut helps
+        + improvement_20 * 50  # Reward if 20% cut helps (diminishing)
+        + flexibility_bonus  # Bonus for discretionary spending
     )
 
     # Clamp to 0-100
@@ -781,7 +821,7 @@ def calculate_sequence_risk_score(
 
     # Look at first 5 years of retirement
     early_retirement_years = min(5, n_years - retirement_year)
-    early_returns = returns[:, retirement_year:retirement_year + early_retirement_years]
+    early_returns = returns[:, retirement_year : retirement_year + early_retirement_years]
 
     # Calculate impact of bad early returns
     # Simulations with negative average early returns
@@ -849,7 +889,7 @@ def generate_correlated_returns_inflation(
     inflation_mean: float = 0.03,
     inflation_std: float = 0.02,
     correlation: float = 0.20,  # Modest positive correlation
-    seed: Optional[int] = None,
+    seed: int | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Generate correlated equity returns and inflation.
@@ -873,10 +913,12 @@ def generate_correlated_returns_inflation(
     rng = np.random.default_rng(seed)
 
     # Cholesky decomposition for correlation
-    cov_matrix = np.array([
-        [equity_std ** 2, correlation * equity_std * inflation_std],
-        [correlation * equity_std * inflation_std, inflation_std ** 2]
-    ])
+    cov_matrix = np.array(
+        [
+            [equity_std**2, correlation * equity_std * inflation_std],
+            [correlation * equity_std * inflation_std, inflation_std**2],
+        ]
+    )
 
     # Generate correlated standard normals
     L = np.linalg.cholesky(cov_matrix)
@@ -885,11 +927,13 @@ def generate_correlated_returns_inflation(
     z = rng.standard_normal((n_sims, n_years, 2))
 
     # Transform to correlated
-    correlated = np.einsum('ijk,lk->ijl', z, L)
+    correlated = np.einsum("ijk,lk->ijl", z, L)
 
     # Extract and add means
     equity_returns = correlated[:, :, 0] + equity_mean
-    inflation_rates = np.maximum(0, correlated[:, :, 1] + inflation_mean)  # Inflation can't be negative
+    inflation_rates = np.maximum(
+        0, correlated[:, :, 1] + inflation_mean
+    )  # Inflation can't be negative
 
     return equity_returns, inflation_rates
 

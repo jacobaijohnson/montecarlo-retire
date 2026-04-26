@@ -4,9 +4,6 @@ Tests the model capability filtering, recommended model ordering,
 and task-to-capability mapping in the advisor API.
 """
 
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
-
 
 # Test Data
 
@@ -89,8 +86,7 @@ def filter_models_by_capability(
     for name, info in models.items():
         # Check if installed (handle version tags like "llama3.2:latest")
         is_installed = any(
-            name == installed or installed.startswith(f"{name}:")
-            for installed in installed_models
+            name == installed or installed.startswith(f"{name}:") for installed in installed_models
         )
 
         if not is_installed:
@@ -98,13 +94,17 @@ def filter_models_by_capability(
 
         has_capability = required_capability in info["capabilities"]
 
-        result.append({
-            "name": name,
-            **info,
-            "installed": True,
-            "disabled": not has_capability,
-            "disabled_reason": f"Requires {required_capability} capability" if not has_capability else None,
-        })
+        result.append(
+            {
+                "name": name,
+                **info,
+                "installed": True,
+                "disabled": not has_capability,
+                "disabled_reason": f"Requires {required_capability} capability"
+                if not has_capability
+                else None,
+            }
+        )
 
     # Sort by order
     return sorted(result, key=lambda m: m["order"])
@@ -124,8 +124,7 @@ def has_vision_model(models: dict, installed_models: list[str]) -> bool:
     """Check if any installed model has vision capability."""
     for name, info in models.items():
         is_installed = any(
-            name == installed or installed.startswith(f"{name}:")
-            for installed in installed_models
+            name == installed or installed.startswith(f"{name}:") for installed in installed_models
         )
         if is_installed and "vision" in info["capabilities"]:
             return True
@@ -149,7 +148,14 @@ class TestModelRegistry:
 
     def test_all_models_have_required_fields(self):
         """All models should have required fields."""
-        required_fields = ["description", "size", "capabilities", "recommended_for", "recommended", "order"]
+        required_fields = [
+            "description",
+            "size",
+            "capabilities",
+            "recommended_for",
+            "recommended",
+            "order",
+        ]
 
         for name, info in TEST_MODELS.items():
             for field in required_fields:
@@ -168,8 +174,7 @@ class TestModelRegistry:
     def test_only_vision_model_has_vision_capability(self):
         """Only llama3.2-vision should have vision capability."""
         vision_models = [
-            name for name, info in TEST_MODELS.items()
-            if "vision" in info["capabilities"]
+            name for name, info in TEST_MODELS.items() if "vision" in info["capabilities"]
         ]
         assert vision_models == ["llama3.2-vision"]
 

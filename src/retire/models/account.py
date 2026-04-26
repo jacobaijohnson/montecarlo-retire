@@ -1,7 +1,6 @@
 """Account types and tax treatment models."""
 
 from enum import Enum
-from typing import Optional
 
 from pydantic import BaseModel, Field, computed_field, field_validator
 
@@ -67,19 +66,19 @@ EXPENSE_RATIO_MAX = 0.05  # 5.00% - Maximum allowed (anything higher is a scam)
 class Account(BaseModel):
     """A single investment account."""
 
-    id: Optional[str] = None
+    id: str | None = None
     name: str
     account_type: AccountType
     owner: str = "primary"  # "primary" or "spouse"
 
     # Provider information (for provider-specific guidance)
-    provider: Optional[str] = Field(
+    provider: str | None = Field(
         default=None,
-        description="Financial service provider (e.g., 'fidelity_netbenefits', 'vanguard'). Used for provider-specific guidance."
+        description="Financial service provider (e.g., 'fidelity_netbenefits', 'vanguard'). Used for provider-specific guidance.",
     )
-    provider_account_id: Optional[str] = Field(
+    provider_account_id: str | None = Field(
         default=None,
-        description="Optional account identifier for user reference (not sent anywhere)"
+        description="Optional account identifier for user reference (not sent anywhere)",
     )
 
     # Balances
@@ -88,13 +87,13 @@ class Account(BaseModel):
 
     # Contributions (accumulation phase)
     annual_contribution: float = Field(default=0)
-    contribution_start_age: Optional[int] = Field(
+    contribution_start_age: int | None = Field(
         default=None,
-        description="Age at which contributions start. If None, contributions start immediately."
+        description="Age at which contributions start. If None, contributions start immediately.",
     )
-    contribution_end_age: Optional[int] = Field(
+    contribution_end_age: int | None = Field(
         default=None,
-        description="Age at which contributions stop. If None, contributions continue until retirement."
+        description="Age at which contributions stop. If None, contributions continue until retirement.",
     )
     employer_match_percent: float = Field(default=0, ge=0, le=1)
     employer_match_limit: float = Field(default=0, ge=0)  # Max employer contribution
@@ -104,7 +103,7 @@ class Account(BaseModel):
         default=0.0,
         ge=0.0,
         le=0.05,
-        description="Annual fund expense ratio as decimal (e.g., 0.002 = 0.20%, 0.01 = 1%). Common values: Index funds 0.03-0.20%, Active funds 0.50-1.50%"
+        description="Annual fund expense ratio as decimal (e.g., 0.002 = 0.20%, 0.01 = 1%). Common values: Index funds 0.03-0.20%, Active funds 0.50-1.50%",
     )
 
     @computed_field
@@ -156,9 +155,7 @@ class Account(BaseModel):
     def validate_balance(cls, v: float) -> float:
         """Validate balance is non-negative."""
         if v < 0:
-            raise ValueError(
-                f"Account balance must be non-negative (>= 0). Received: ${v:,.2f}"
-            )
+            raise ValueError(f"Account balance must be non-negative (>= 0). Received: ${v:,.2f}")
         return v
 
     @field_validator("name")
@@ -174,9 +171,7 @@ class Account(BaseModel):
     def validate_annual_contribution(cls, v: float, info) -> float:
         """Validate annual contribution is non-negative."""
         if v < 0:
-            raise ValueError(
-                f"Annual contribution must be non-negative. Received: {v}"
-            )
+            raise ValueError(f"Annual contribution must be non-negative. Received: {v}")
         # Note: We don't enforce IRS limits here because:
         # - Backdoor Roth conversions can exceed normal Roth IRA limits
         # - Mega backdoor Roth (after-tax 401k) can add ~$46k more
@@ -189,9 +184,7 @@ class Account(BaseModel):
     def validate_cost_basis(cls, v: float, info) -> float:
         """Validate cost basis is non-negative and doesn't exceed balance."""
         if v < 0:
-            raise ValueError(
-                f"Cost basis must be non-negative (>= 0). Received: ${v:,.2f}"
-            )
+            raise ValueError(f"Cost basis must be non-negative (>= 0). Received: ${v:,.2f}")
 
         balance = info.data.get("balance", 0)
         if v > balance:

@@ -10,8 +10,9 @@ This module provides:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
+
 
 class ProviderCategory(str, Enum):
     """Category of financial service provider."""
@@ -416,7 +417,7 @@ PROVIDER_INSTRUCTIONS: dict[tuple[Provider, ActionType], ProviderInstruction] = 
             'Click "Investments" in the left menu',
             'Select "Change Investments"',
             'Choose "Exchange" to change current allocation',
-            "OR choose \"Change Future Investments\" for new contributions",
+            'OR choose "Change Future Investments" for new contributions',
             "Select your target fund allocation",
             'Click "Submit"',
         ],
@@ -542,7 +543,7 @@ PROVIDER_INSTRUCTIONS: dict[tuple[Provider, ActionType], ProviderInstruction] = 
             'Click "Trade" button',
             "Sell positions that are overweight",
             "Buy positions that are underweight",
-            "Alternative: Use the \"Rebalance\" tool in Analysis & Tools",
+            'Alternative: Use the "Rebalance" tool in Analysis & Tools',
         ],
         ui_location="Account → Trade",
     ),
@@ -710,9 +711,7 @@ def get_provider_config(provider: Provider) -> ProviderConfig:
     return PROVIDER_CONFIGS.get(provider, PROVIDER_CONFIGS[Provider.OTHER])
 
 
-def get_provider_instruction(
-    provider: Provider, action: ActionType
-) -> ProviderInstruction | None:
+def get_provider_instruction(provider: Provider, action: ActionType) -> ProviderInstruction | None:
     """Get instructions for a specific action at a provider.
 
     Falls back to OTHER provider if specific instructions not available.
@@ -727,11 +726,7 @@ def get_provider_instruction(
 
 def get_providers_for_category(category: ProviderCategory) -> list[Provider]:
     """Get all providers that support a given category."""
-    return [
-        p
-        for p, config in PROVIDER_CONFIGS.items()
-        if category in config.categories
-    ]
+    return [p for p, config in PROVIDER_CONFIGS.items() if category in config.categories]
 
 
 def get_workplace_providers() -> list[tuple[Provider, str]]:

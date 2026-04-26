@@ -1,13 +1,8 @@
 """Tests for the simulation engine."""
 
-import pytest
-import numpy as np
-from datetime import date
-
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.models.scenario import Scenario, WithdrawalStrategy, ReturnModel
-from retire.models.person import Person
+from retire.engine.simulator import SimulationConfig, Simulator
 from retire.models.account import Account, AccountType
+from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
 from tests.conftest import create_person_with_age
 
 
@@ -428,12 +423,9 @@ class TestProgressCallback:
         callback_data = []
 
         def progress_callback(stage, current_year, total_years, percent):
-            callback_data.append({
-                'stage': stage,
-                'current': current_year,
-                'total': total_years,
-                'percent': percent
-            })
+            callback_data.append(
+                {"stage": stage, "current": current_year, "total": total_years, "percent": percent}
+            )
 
         config = SimulationConfig(
             num_simulations=10,
@@ -450,7 +442,7 @@ class TestProgressCallback:
         # Callback should have been called multiple times
         assert len(callback_data) > 0
         # Percentage should increase
-        assert callback_data[-1]['percent'] > callback_data[0]['percent']
+        assert callback_data[-1]["percent"] > callback_data[0]["percent"]
 
 
 class TestEdgeCases:

@@ -339,15 +339,15 @@ class RSUWithholdingEngine:
         )
         add_medicare = 0.0
         if total_income > threshold:
-            add_medicare = min(gross_vest_value, total_income - threshold) * cfg.additional_medicare_rate
+            add_medicare = (
+                min(gross_vest_value, total_income - threshold) * cfg.additional_medicare_rate
+            )
         estimated_fica = oasdi + medicare + add_medicare
 
         total_estimated = estimated_federal + estimated_state + estimated_fica
 
         # Compare to withholding
-        withholding_result = self.calculate_withholding(
-            shares=1, price_per_share=gross_vest_value
-        )
+        withholding_result = self.calculate_withholding(shares=1, price_per_share=gross_vest_value)
         withholding_shortfall = total_estimated - withholding_result.total_withholding
 
         return RSUTaxEstimate(

@@ -113,18 +113,6 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Security guard check error: {e}")
 
-    # Recover any simulation jobs that were in-flight during the last shutdown
-    try:
-        from utils.background_simulation import recover_interrupted_jobs, cleanup_old_jobs
-        interrupted = await recover_interrupted_jobs()
-        if interrupted:
-            logger.info(f"Marked {interrupted} orphaned simulation job(s) as interrupted")
-        cleaned = await cleanup_old_jobs()
-        if cleaned:
-            logger.info(f"Cleaned up {cleaned} old simulation job(s)")
-    except Exception as e:
-        logger.debug(f"Simulation job recovery skipped: {e}")
-
     yield
 
     # ---- Graceful Shutdown ----

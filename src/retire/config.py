@@ -3,7 +3,6 @@
 import secrets
 from enum import Enum
 from pathlib import Path
-from typing import Optional
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
@@ -11,6 +10,7 @@ from pydantic_settings import BaseSettings
 
 class Environment(str, Enum):
     """Application environment."""
+
     DEVELOPMENT = "development"
     PRODUCTION = "production"
     TESTING = "testing"
@@ -18,6 +18,7 @@ class Environment(str, Enum):
 
 class AuthMode(str, Enum):
     """Authentication mode."""
+
     LOCAL = "local"  # No auth required (personal use)
     OPTIONAL = "optional"  # Auth available but not required
     REQUIRED = "required"  # Full auth required (multi-user)
@@ -48,7 +49,7 @@ class Settings(BaseSettings):
     # PgBouncer URL (optional) - set to route app connections through PgBouncer
     # Use direct database_url for migrations/admin; pgbouncer_url for app traffic.
     # Example: postgresql+asyncpg://user:pass@localhost:6432/retire
-    pgbouncer_url: Optional[str] = None
+    pgbouncer_url: str | None = None
 
     # Legacy SQLite path (for migration reference only)
     legacy_db_path: Path = Path.home() / ".retire" / "retire.db"
@@ -61,7 +62,7 @@ class Settings(BaseSettings):
     # In dev/testing, a stable random key is generated once at startup (tokens
     # still won't survive a restart, but at least they're consistent within a
     # single process lifetime). Never auto-generate in production.
-    auth_secret_key: Optional[str] = None
+    auth_secret_key: str | None = None
     access_token_expire_minutes: int = 60 * 24  # 24 hours
     refresh_token_expire_days: int = 30
 
@@ -83,7 +84,9 @@ class Settings(BaseSettings):
 
     # CORS - security critical
     # In production, set RETIRE_CORS_ORIGINS to your actual domains
-    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000"
+    cors_origins: str = (
+        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000"
+    )
 
     # Simulation settings
     default_random_seed: int = 42  # Default seed for reproducible simulations
@@ -115,7 +118,7 @@ class Settings(BaseSettings):
             raise ValueError(
                 "AUTH_SECRET_KEY must be explicitly set in production. "
                 "Auto-generated keys invalidate all JWTs on restart. "
-                "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+                'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
             )
 
         # Non-production: generate a stable key once at startup
@@ -133,10 +136,14 @@ class Settings(BaseSettings):
         """Get CORS origins as a list."""
         if not self.cors_origins:
             # Production with no CORS set = restrictive
-            return [] if self.env == Environment.PRODUCTION else [
-                "http://localhost:3000",
-                "http://127.0.0.1:3000",
-            ]
+            return (
+                []
+                if self.env == Environment.PRODUCTION
+                else [
+                    "http://localhost:3000",
+                    "http://127.0.0.1:3000",
+                ]
+            )
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @property
@@ -169,7 +176,9 @@ class Settings(BaseSettings):
             if not self.cors_origins:
                 warnings.append("CORS_ORIGINS not set - API will reject all cross-origin requests")
             if self.database_url == "postgresql+asyncpg://localhost:5432/retire":
-                warnings.append("DATABASE_URL appears to be the placeholder default - set proper credentials")
+                warnings.append(
+                    "DATABASE_URL appears to be the placeholder default - set proper credentials"
+                )
             if self.database_url.startswith("sqlite") and self.is_production:
                 warnings.append("SQLite is not recommended for high-traffic production deployments")
 
@@ -182,6 +191,7 @@ settings = Settings()
 _warnings = settings.validate_production()
 if _warnings:
     import logging
+
     logger = logging.getLogger(__name__)
     for w in _warnings:
         logger.warning(f"Configuration warning: {w}")

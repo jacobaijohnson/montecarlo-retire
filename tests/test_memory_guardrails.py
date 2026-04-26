@@ -1,16 +1,15 @@
 """Tests for cross-platform memory guardrails."""
 
 from retire.engine.memory_guardrails import (
+    MemoryEstimate,
+    calculate_max_safe_sims,
+    check_memory_budget,
     estimate_simulation_memory,
     get_available_memory,
-    check_memory_budget,
-    calculate_max_safe_sims,
-    MemoryEstimate,
 )
 
 
 class TestEstimateSimulationMemory:
-
     def test_returns_memory_estimate(self):
         est = estimate_simulation_memory(1000, 30, n_workers=1)
         assert isinstance(est, MemoryEstimate)
@@ -60,7 +59,6 @@ class TestEstimateSimulationMemory:
 
 
 class TestGetAvailableMemory:
-
     def test_returns_positive_on_current_platform(self):
         mem = get_available_memory()
         assert mem > 0
@@ -72,7 +70,6 @@ class TestGetAvailableMemory:
 
 
 class TestCheckMemoryBudget:
-
     def test_small_sim_passes(self):
         ok, msg, max_safe = check_memory_budget(1000, 30, n_workers=1)
         assert ok is True
@@ -97,7 +94,6 @@ class TestCheckMemoryBudget:
 
 
 class TestCalculateMaxSafeSims:
-
     def test_returns_positive_for_reasonable_memory(self):
         max_sims = calculate_max_safe_sims(4 * 1024**3, 60, n_workers=1)
         assert max_sims > 0

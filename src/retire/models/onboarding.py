@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Literal, Optional
+from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, computed_field
@@ -102,7 +102,9 @@ RISK_QUESTIONS: list[RiskQuestion] = [
             RiskOption(value=2, label="Generate income - steady returns with low risk"),
             RiskOption(value=3, label="Balanced growth - moderate risk for moderate returns"),
             RiskOption(value=4, label="Growth - higher risk for higher potential returns"),
-            RiskOption(value=5, label="Aggressive growth - maximum returns, accept high volatility"),
+            RiskOption(
+                value=5, label="Aggressive growth - maximum returns, accept high volatility"
+            ),
         ],
     ),
 ]
@@ -119,42 +121,47 @@ class UserProfile(BaseModel):
     completed_steps: list[OnboardingStep] = Field(default_factory=list)
 
     # Timestamps
-    onboarding_started: Optional[datetime] = None
-    onboarding_completed: Optional[datetime] = None
+    onboarding_started: datetime | None = None
+    onboarding_completed: datetime | None = None
 
     # Risk assessment
-    risk_tolerance: Optional[RiskTolerance] = None
-    risk_score: Optional[int] = Field(
-        default=None, ge=1, le=100, description="Risk score from 1 (conservative) to 100 (aggressive)"
+    risk_tolerance: RiskTolerance | None = None
+    risk_score: int | None = Field(
+        default=None,
+        ge=1,
+        le=100,
+        description="Risk score from 1 (conservative) to 100 (aggressive)",
     )
 
     # Retirement goals
-    primary_goal: Optional[Literal["comfortable_retirement", "early_retirement", "leave_legacy"]] = None
-    target_retirement_age: Optional[int] = Field(default=None, ge=50, le=80)
-    target_monthly_income: Optional[float] = Field(default=None, ge=0)
+    primary_goal: Literal["comfortable_retirement", "early_retirement", "leave_legacy"] | None = (
+        None
+    )
+    target_retirement_age: int | None = Field(default=None, ge=50, le=80)
+    target_monthly_income: float | None = Field(default=None, ge=0)
 
     # Experience and preferences
-    investment_experience: Optional[Literal["beginner", "intermediate", "advanced"]] = None
+    investment_experience: Literal["beginner", "intermediate", "advanced"] | None = None
     show_advanced_options: bool = Field(default=False)
 
     # Personal info collected during onboarding
-    name: Optional[str] = None
-    birth_date: Optional[date] = None
-    state_of_residence: Optional[str] = Field(default=None, min_length=2, max_length=2)
+    name: str | None = None
+    birth_date: date | None = None
+    state_of_residence: str | None = Field(default=None, min_length=2, max_length=2)
 
     # Financial info collected during onboarding
-    current_savings: Optional[float] = Field(default=None, ge=0)
-    annual_income: Optional[float] = Field(default=None, ge=0)
-    monthly_expenses: Optional[float] = Field(default=None, ge=0)
+    current_savings: float | None = Field(default=None, ge=0)
+    annual_income: float | None = Field(default=None, ge=0)
+    monthly_expenses: float | None = Field(default=None, ge=0)
     has_spouse: bool = False
-    spouse_name: Optional[str] = None
-    spouse_birth_date: Optional[date] = None
+    spouse_name: str | None = None
+    spouse_birth_date: date | None = None
 
     # Social Security
-    estimated_ss_benefit: Optional[float] = Field(default=None, ge=0)
-    spouse_estimated_ss_benefit: Optional[float] = Field(default=None, ge=0)
+    estimated_ss_benefit: float | None = Field(default=None, ge=0)
+    spouse_estimated_ss_benefit: float | None = Field(default=None, ge=0)
 
-    def get_next_step(self) -> Optional[OnboardingStep]:
+    def get_next_step(self) -> OnboardingStep | None:
         """Get the next step in the onboarding process."""
         step_order = list(OnboardingStep)
         current_index = step_order.index(self.current_step)
@@ -209,9 +216,7 @@ def calculate_risk_score(answers: dict[str, int]) -> tuple[int, RiskTolerance]:
     min_possible = 1 * answered_count
 
     # Scale from 1-100
-    normalized_score = int(
-        ((total_score - min_possible) / (max_possible - min_possible)) * 99 + 1
-    )
+    normalized_score = int(((total_score - min_possible) / (max_possible - min_possible)) * 99 + 1)
     normalized_score = max(1, min(100, normalized_score))
 
     # Determine risk tolerance category
