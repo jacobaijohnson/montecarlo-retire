@@ -16,21 +16,50 @@ Sub-modules:
 """
 
 # Healthcare & spending
+# Advanced strategies (HSA, estate, Roth ladder, catch-up, etc.)
+from retire.models.retirement_extras.advanced_strategies import (
+    CONTRIBUTION_LIMITS_2024,
+    ROTH_CONVERSION_SEASONING_YEARS,
+    RothConversionLadder,
+    analyze_catch_up_contributions,
+    analyze_debt_payoff,
+    analyze_emergency_fund,
+    analyze_estate_planning,
+    analyze_hsa_optimization,
+    calculate_roth_conversion_ladder,
+    stress_test_inflation,
+)
+
+# Early retirement roadmap
+from retire.models.retirement_extras.early_retirement import (
+    EarlyRetirementRoadmap,
+    calculate_early_retirement_roadmap,
+)
 from retire.models.retirement_extras.healthcare_models import (
-    HealthcareCoverageType,
     HealthcareCosts,
-    SpendingPhases,
+    HealthcareCoverageType,
     LongTermCareCosts,
     LTCType,
+    SpendingPhases,
 )
 
 # Income & expenses
 from retire.models.retirement_extras.income_expenses import (
+    BridgeIncome,
     ExpenseCategory,
     OneTimeExpense,
-    BridgeIncome,
     PensionIncome,
     PensionType,
+)
+
+# Retirement timing & target calculations
+from retire.models.retirement_extras.retirement_timing import (
+    IRMAA_LOOKBACK_YEARS,
+    MEDICARE_AGE,
+    PENALTY_FREE_AGE,
+    RULE_OF_55_AGE,
+    analyze_retirement_timing,
+    calculate_target_retirement,
 )
 
 # Social Security claiming analysis
@@ -41,58 +70,28 @@ from retire.models.retirement_extras.ss_analysis import (
 
 # Tax optimization & state comparison
 from retire.models.retirement_extras.tax_optimization import (
-    StateTaxComparison,
+    ACA_SUBSIDY_CLIFF_COUPLE,
+    ACA_SUBSIDY_CLIFF_SINGLE,
+    IRMAA_THRESHOLDS_MFJ,
+    IRMAA_THRESHOLDS_SINGLE,
     NO_INCOME_TAX_STATES,
     NO_SS_TAX_STATES,
-    IRMAA_THRESHOLDS_SINGLE,
-    IRMAA_THRESHOLDS_MFJ,
-    ACA_SUBSIDY_CLIFF_SINGLE,
-    ACA_SUBSIDY_CLIFF_COUPLE,
     IRMAAWithdrawalOptimization,
+    StateTaxComparison,
     analyze_asset_location,
     analyze_spouse_mortality,
-    optimize_withdrawals_for_irmaa,
     analyze_tax_brackets,
-)
-
-# Retirement timing & target calculations
-from retire.models.retirement_extras.retirement_timing import (
-    RULE_OF_55_AGE,
-    PENALTY_FREE_AGE,
-    MEDICARE_AGE,
-    IRMAA_LOOKBACK_YEARS,
-    analyze_retirement_timing,
-    calculate_target_retirement,
-)
-
-# Early retirement roadmap
-from retire.models.retirement_extras.early_retirement import (
-    EarlyRetirementRoadmap,
-    calculate_early_retirement_roadmap,
+    optimize_withdrawals_for_irmaa,
 )
 
 # Withdrawal analysis (RMD, bucket, SEPP)
 from retire.models.retirement_extras.withdrawal_analysis import (
     BucketStrategyAnalysis,
     SEPP72tAnalysis,
-    analyze_rmd_projections,
-    get_rmd_start_age,
     analyze_bucket_strategy,
+    analyze_rmd_projections,
     calculate_sepp_72t,
-)
-
-# Advanced strategies (HSA, estate, Roth ladder, catch-up, etc.)
-from retire.models.retirement_extras.advanced_strategies import (
-    RothConversionLadder,
-    CONTRIBUTION_LIMITS_2024,
-    ROTH_CONVERSION_SEASONING_YEARS,
-    calculate_roth_conversion_ladder,
-    analyze_hsa_optimization,
-    analyze_emergency_fund,
-    analyze_estate_planning,
-    stress_test_inflation,
-    analyze_debt_payoff,
-    analyze_catch_up_contributions,
+    get_rmd_start_age,
 )
 
 # Build __all__ from everything we've exported

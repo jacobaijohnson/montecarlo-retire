@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
 
 # 2024 contribution limits: (under_50_limit, over_50_limit)
 CONTRIBUTION_LIMITS_2024: dict[str, tuple[int, int]] = {
@@ -41,11 +40,11 @@ def calculate_roth_conversion_ladder(
     traditional_balance: float,
     roth_balance: float,
     annual_expenses: float = 60_000,
-    target_annual_conversion: Optional[float] = None,
+    target_annual_conversion: float | None = None,
     filing_status: str = "single",
     other_income: float = 0.0,
     expected_return: float = 0.07,
-    traditional_balance_at_retirement: Optional[float] = None,
+    traditional_balance_at_retirement: float | None = None,
     irmaa_aware: bool = True,
     conversion_window_years: int = 10,
     auto_calculate_amount: bool = True,
@@ -72,7 +71,7 @@ def calculate_roth_conversion_ladder(
         auto_calculate_amount: If True, auto-size conversions to fill bracket.
     """
     # Tax bracket thresholds (2024, simplified for conversion targeting)
-    if filing_status.lower() == 'married_filing_jointly':
+    if filing_status.lower() == "married_filing_jointly":
         bracket_tops = [23_200, 94_300, 201_050, 383_900]
         standard_deduction = 29_200
         irmaa_threshold = 206_000
@@ -128,16 +127,18 @@ def calculate_roth_conversion_ladder(
         accessible_year = year + ROTH_CONVERSION_SEASONING_YEARS
         accessible_age = age + ROTH_CONVERSION_SEASONING_YEARS
 
-        schedule.append({
-            "year": year + 1,
-            "age": age,
-            "conversion_amount": round(conversion, 2),
-            "marginal_rate": marginal_rate,
-            "tax_cost": round(tax_cost, 2),
-            "accessible_year": accessible_year,
-            "accessible_age": accessible_age,
-            "cumulative_converted": round(total_converted, 2),
-        })
+        schedule.append(
+            {
+                "year": year + 1,
+                "age": age,
+                "conversion_amount": round(conversion, 2),
+                "marginal_rate": marginal_rate,
+                "tax_cost": round(tax_cost, 2),
+                "accessible_year": accessible_year,
+                "accessible_age": accessible_age,
+                "cumulative_converted": round(total_converted, 2),
+            }
+        )
 
         trad_bal = max(0, trad_bal - conversion) * (1 + expected_return)
         roth_bal = (roth_bal + conversion) * (1 + expected_return)
@@ -148,7 +149,7 @@ def calculate_roth_conversion_ladder(
 
     how_it_works = [
         "1. Convert a portion of Traditional IRA/401k to Roth IRA each year.",
-        f"2. Pay income tax on each conversion at current marginal rate.",
+        "2. Pay income tax on each conversion at current marginal rate.",
         f"3. After {ROTH_CONVERSION_SEASONING_YEARS} years, converted principal is accessible penalty-free.",
         "4. Repeat annually to create a 'ladder' of accessible funds.",
         "5. Meanwhile, existing Roth contributions are always accessible.",
@@ -200,7 +201,9 @@ def analyze_hsa_optimization(scenario) -> dict:
         "annual_contribution_limit": max_contribution,
         "is_catch_up_eligible": current_age >= 55,
         "projected_balance_at_65": round(projected, 2),
-        "years_of_medicare_costs_covered": round(projected / annual_medicare_costs, 1) if annual_medicare_costs > 0 else 0,
+        "years_of_medicare_costs_covered": round(projected / annual_medicare_costs, 1)
+        if annual_medicare_costs > 0
+        else 0,
         "strategy": "invest_and_defer",
         "recommendations": [
             f"Maximize HSA contributions (${max_contribution:,}/yr) if enrolled in HDHP.",
@@ -223,8 +226,10 @@ def analyze_emergency_fund(
     shortfall = max(0, target - current_emergency_fund)
     months_covered = current_emergency_fund / monthly_expenses if monthly_expenses > 0 else 0
 
-    status = "adequate" if months_covered >= months_of_coverage else (
-        "partial" if months_covered >= 3 else "critical"
+    status = (
+        "adequate"
+        if months_covered >= months_of_coverage
+        else ("partial" if months_covered >= 3 else "critical")
     )
 
     return {
@@ -237,9 +242,12 @@ def analyze_emergency_fund(
         "status": status,
         "recommendations": [
             f"Target: ${target:,.0f} ({months_of_coverage} months of expenses).",
-        ] + ([f"Build ${shortfall:,.0f} more in high-yield savings."] if shortfall > 0 else [
-            "✅ Emergency fund is adequately funded."
-        ]),
+        ]
+        + (
+            [f"Build ${shortfall:,.0f} more in high-yield savings."]
+            if shortfall > 0
+            else ["✅ Emergency fund is adequately funded."]
+        ),
     }
 
 
@@ -255,13 +263,15 @@ def analyze_estate_planning(scenario) -> dict:
 
     accounts = getattr(scenario, "accounts", [])
     pretax_total = sum(
-        getattr(a, "balance", 0) for a in accounts
+        getattr(a, "balance", 0)
+        for a in accounts
         if "roth" not in str(getattr(a, "account_type", "")).lower()
         and "taxable" not in str(getattr(a, "account_type", "")).lower()
         and "hsa" not in str(getattr(a, "account_type", "")).lower()
     )
     roth_total = sum(
-        getattr(a, "balance", 0) for a in accounts
+        getattr(a, "balance", 0)
+        for a in accounts
         if "roth" in str(getattr(a, "account_type", "")).lower()
     )
 
@@ -275,7 +285,9 @@ def analyze_estate_planning(scenario) -> dict:
             "Consider Roth conversions to leave tax-free inheritance."
         )
     if total > exemption * 0.5:
-        recommendations.append("Consult estate planning attorney — estate may approach exemption limits.")
+        recommendations.append(
+            "Consult estate planning attorney — estate may approach exemption limits."
+        )
     if is_married:
         recommendations.append("Review spousal portability election for estate tax exemption.")
 
@@ -293,7 +305,7 @@ def analyze_estate_planning(scenario) -> dict:
 
 def stress_test_inflation(
     scenario,
-    inflation_scenarios: Optional[list[float]] = None,
+    inflation_scenarios: list[float] | None = None,
 ) -> dict:
     """Stress-test retirement plan under different inflation assumptions.
 
@@ -319,6 +331,7 @@ def stress_test_inflation(
                 years_funded = retirement_years + 10
             else:
                 import math
+
                 try:
                     years_funded = -math.log(1 - ratio) / math.log(1 + real_return)
                 except (ValueError, ZeroDivisionError):
@@ -329,14 +342,16 @@ def stress_test_inflation(
         # Purchasing power after 20 years
         purchasing_power_20yr = 1.0 / (1 + inflation) ** 20
 
-        results.append({
-            "inflation_rate": inflation,
-            "real_return": round(real_return, 4),
-            "years_funded": round(min(years_funded, 100), 1),
-            "survives_retirement": years_funded >= retirement_years,
-            "purchasing_power_20yr": round(purchasing_power_20yr, 3),
-            "expenses_in_20yr": round(annual_expenses * (1 + inflation) ** 20, 2),
-        })
+        results.append(
+            {
+                "inflation_rate": inflation,
+                "real_return": round(real_return, 4),
+                "years_funded": round(min(years_funded, 100), 1),
+                "survives_retirement": years_funded >= retirement_years,
+                "purchasing_power_20yr": round(purchasing_power_20yr, 3),
+                "expenses_in_20yr": round(annual_expenses * (1 + inflation) ** 20, 2),
+            }
+        )
 
     return {
         "base_expenses": round(annual_expenses, 2),
@@ -345,8 +360,8 @@ def stress_test_inflation(
         "worst_case": min(results, key=lambda r: r["years_funded"]) if results else None,
         "recommendation": (
             "Consider TIPS allocation and I-bonds for inflation protection."
-            if any(not r["survives_retirement"] for r in results) else
-            "Portfolio appears resilient across tested inflation scenarios."
+            if any(not r["survives_retirement"] for r in results)
+            else "Portfolio appears resilient across tested inflation scenarios."
         ),
     }
 
@@ -366,12 +381,14 @@ def analyze_debt_payoff(scenario) -> dict:
 
     debt_list = []
     for d in debts:
-        debt_list.append({
-            "name": getattr(d, "name", "Unknown"),
-            "balance": getattr(d, "balance", 0),
-            "interest_rate": getattr(d, "interest_rate", 0),
-            "minimum_payment": getattr(d, "minimum_payment", 0),
-        })
+        debt_list.append(
+            {
+                "name": getattr(d, "name", "Unknown"),
+                "balance": getattr(d, "balance", 0),
+                "interest_rate": getattr(d, "interest_rate", 0),
+                "minimum_payment": getattr(d, "minimum_payment", 0),
+            }
+        )
 
     total_debt = sum(d["balance"] for d in debt_list)
 
@@ -387,7 +404,9 @@ def analyze_debt_payoff(scenario) -> dict:
             f"Prioritize {len(high_rate)} high-interest debt(s) above 7% before maximizing retirement contributions."
         )
     if total_debt > getattr(scenario, "annual_expenses", 60_000) * 0.5:
-        recommendations.append("Debt exceeds 50% of annual expenses — consider aggressive payoff before retirement.")
+        recommendations.append(
+            "Debt exceeds 50% of annual expenses — consider aggressive payoff before retirement."
+        )
 
     return {
         "total_debt": round(total_debt, 2),
@@ -420,7 +439,9 @@ def analyze_catch_up_contributions(
         current_contrib = getattr(a, "annual_contribution", 0)
 
         if "401k" in atype or "403b" in atype:
-            base, catch_up_limit = CONTRIBUTION_LIMITS_2024.get("traditional_401k", (23_000, 30_500))
+            base, catch_up_limit = CONTRIBUTION_LIMITS_2024.get(
+                "traditional_401k", (23_000, 30_500)
+            )
             if is_super_catch_up:
                 max_limit = base + 11_250  # SECURE 2.0 super catch-up
             elif is_catch_up:
@@ -429,13 +450,17 @@ def analyze_catch_up_contributions(
                 max_limit = base
             room = max(0, max_limit - current_contrib)
             if room > 0:
-                opportunities.append({
-                    "account": getattr(a, "name", atype),
-                    "current_contribution": current_contrib,
-                    "maximum": max_limit,
-                    "additional_room": room,
-                    "catch_up_type": "super" if is_super_catch_up else ("standard" if is_catch_up else "none"),
-                })
+                opportunities.append(
+                    {
+                        "account": getattr(a, "name", atype),
+                        "current_contribution": current_contrib,
+                        "maximum": max_limit,
+                        "additional_room": room,
+                        "catch_up_type": "super"
+                        if is_super_catch_up
+                        else ("standard" if is_catch_up else "none"),
+                    }
+                )
                 total_additional += room
 
         elif "ira" in atype:
@@ -443,13 +468,15 @@ def analyze_catch_up_contributions(
             max_limit = catch_up_limit if is_catch_up else base
             room = max(0, max_limit - current_contrib)
             if room > 0:
-                opportunities.append({
-                    "account": getattr(a, "name", atype),
-                    "current_contribution": current_contrib,
-                    "maximum": max_limit,
-                    "additional_room": room,
-                    "catch_up_type": "standard" if is_catch_up else "none",
-                })
+                opportunities.append(
+                    {
+                        "account": getattr(a, "name", atype),
+                        "current_contribution": current_contrib,
+                        "maximum": max_limit,
+                        "additional_room": room,
+                        "catch_up_type": "standard" if is_catch_up else "none",
+                    }
+                )
                 total_additional += room
 
         elif "hsa" in atype:
@@ -459,13 +486,15 @@ def analyze_catch_up_contributions(
             max_limit = catch_up_limit if current_age >= 55 else base
             room = max(0, max_limit - current_contrib)
             if room > 0:
-                opportunities.append({
-                    "account": getattr(a, "name", atype),
-                    "current_contribution": current_contrib,
-                    "maximum": max_limit,
-                    "additional_room": room,
-                    "catch_up_type": "hsa_55+" if current_age >= 55 else "none",
-                })
+                opportunities.append(
+                    {
+                        "account": getattr(a, "name", atype),
+                        "current_contribution": current_contrib,
+                        "maximum": max_limit,
+                        "additional_room": room,
+                        "catch_up_type": "hsa_55+" if current_age >= 55 else "none",
+                    }
+                )
                 total_additional += room
 
     return {
@@ -477,9 +506,15 @@ def analyze_catch_up_contributions(
         "tax_savings_estimate": round(total_additional * 0.22, 2),  # 22% bracket estimate
         "recommendations": [
             f"💰 ${total_additional:,.0f} additional tax-advantaged space available."
-        ] + ([
-            "🔥 SECURE 2.0 super catch-up: Extra $11,250 for 401k/403b (ages 60-63)."
-        ] if is_super_catch_up else []) + ([
-            "Maximize catch-up contributions to accelerate retirement savings."
-        ] if is_catch_up and total_additional > 0 else []),
+        ]
+        + (
+            ["🔥 SECURE 2.0 super catch-up: Extra $11,250 for 401k/403b (ages 60-63)."]
+            if is_super_catch_up
+            else []
+        )
+        + (
+            ["Maximize catch-up contributions to accelerate retirement savings."]
+            if is_catch_up and total_additional > 0
+            else []
+        ),
     }

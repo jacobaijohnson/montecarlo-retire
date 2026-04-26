@@ -1,17 +1,14 @@
 import { create } from "zustand";
 
 /**
- * Auth store with Demo Mode support.
+ * Auth store — uses Better Auth exclusively.
  *
- * In production (Docker): Uses Better Auth via authClient for full
- * email/password auth with PostgreSQL sessions.
+ * Better Auth manages sessions via secure httpOnly cookies.
+ * All authentication calls go through authClient (Better Auth SDK).
+ * No demo-mode fallback paths exist in this store — demo mode is
+ * isolated to the /demo route subtree (see src/app/demo/).
  *
- * In demo mode (DEMO_MODE=true): Uses lightweight /api/auth/demo-*
- * endpoints that validate against ADMIN_EMAIL/ADMIN_PASSWORD env vars
- * and store session in a cookie. No database needed.
- *
- * The store auto-detects which mode to use based on whether the demo
- * endpoints respond.
+ * Refs: Frontend review §Critical 1
  */
 
 interface AuthUser {
@@ -52,30 +49,6 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (email: string, password: string) => {
     set({ isLoading: true, error: null });
     try {
-      // Try demo login first
-      const demoRes = await fetch("/api/auth/demo-login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-
-      if (demoRes.ok) {
-        const data = await demoRes.json();
-        if (data.user) {
-          set({
-            user: data.user as AuthUser,
-            isAuthenticated: true,
-            isLoading: false,
-          });
-          return;
-        }
-      }
-
-      if (demoRes.status === 401) {
-        throw new Error("Invalid email or password");
-      }
-
-      // Demo mode not active — fall back to Better Auth
       const { authClient } = await import("@/lib/auth-client");
       const { data, error } = await authClient.signIn.email({
         email,
@@ -136,9 +109,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: async () => {
     try {
-      // Clear demo cookie
-      document.cookie = "demo-session=; path=/; max-age=0";
-      // Also try Better Auth signout
       const { authClient } = await import("@/lib/auth-client");
       await authClient.signOut();
     } catch {
@@ -150,21 +120,6 @@ export const useAuthStore = create<AuthState>((set) => ({
   fetchUser: async () => {
     set({ isLoading: true });
     try {
-      // Try demo session first
-      const demoRes = await fetch("/api/auth/demo-session");
-      if (demoRes.ok) {
-        const data = await demoRes.json();
-        if (data.user) {
-          set({
-            user: data.user as AuthUser,
-            isAuthenticated: true,
-            isLoading: false,
-          });
-          return;
-        }
-      }
-
-      // Fall back to Better Auth session
       const { authClient } = await import("@/lib/auth-client");
       const { data } = await authClient.getSession();
       if (data?.user) {

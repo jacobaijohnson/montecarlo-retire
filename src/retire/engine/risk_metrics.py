@@ -75,13 +75,18 @@ def calculate_var(
     # Sort outcomes from worst to best
     sorted_outcomes = np.sort(outcomes)
 
-    # VaR: the value at the (1 - confidence) percentile
-    var_percentile = 1 - confidence_level
-    var_index = int(len(sorted_outcomes) * var_percentile)
+    # VaR: the value at the (1 - confidence) percentile.
+    # Use ceil so that e.g. 95% VaR on 100 observations picks the 5th-worst
+    # (index 4) rather than index 5 (which would be 94th percentile).
+    import math as _math
+    var_percentile = 1.0 - confidence_level
+    n = len(sorted_outcomes)
+    var_index = min(_math.ceil(var_percentile * n) - 1, n - 1)
     var_amount = float(sorted_outcomes[var_index])
 
-    # CVaR (Expected Shortfall): average of all outcomes worse than VaR
-    tail_outcomes = sorted_outcomes[:var_index + 1]
+    # CVaR (Expected Shortfall): average of all outcomes at or worse than VaR.
+    # Include the VaR observation itself (upper-inclusive tail).
+    tail_outcomes = sorted_outcomes[: var_index + 1]
     cvar_amount = float(np.mean(tail_outcomes)) if len(tail_outcomes) > 0 else var_amount
 
     # Worst case
@@ -330,8 +335,8 @@ def calculate_downside_metrics(
     else:
         max_drawdown_duration = 0
 
-    # Calmar ratio
-    annualized_return = (1 + mean_return) ** 12 - 1  # Assuming monthly returns
+    # Calmar ratio — data is annual so no annualisation transformation needed.
+    annualized_return = mean_return  # already annual
     calmar_ratio = annualized_return / max_drawdown if max_drawdown > 0 else 0
 
     return DownsideMetrics(

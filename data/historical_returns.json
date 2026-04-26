@@ -1,0 +1,122 @@
+{
+  "2000": {
+    "return": -0.091,
+    "phase": "Dot-com Crash",
+    "bear": false
+  },
+  "2001": {
+    "return": -0.119,
+    "phase": "Recession + 9/11",
+    "bear": false
+  },
+  "2002": {
+    "return": -0.221,
+    "phase": "Bear Market Bottom",
+    "bear": true
+  },
+  "2003": {
+    "return": 0.287,
+    "phase": "Recovery Begins",
+    "bear": false
+  },
+  "2004": {
+    "return": 0.109,
+    "phase": "Steady Recovery",
+    "bear": false
+  },
+  "2005": {
+    "return": 0.049,
+    "phase": "Mature Expansion",
+    "bear": false
+  },
+  "2006": {
+    "return": 0.158,
+    "phase": "Housing Boom Peak",
+    "bear": false
+  },
+  "2007": {
+    "return": 0.055,
+    "phase": "Crisis Warning Signs",
+    "bear": false
+  },
+  "2008": {
+    "return": -0.37,
+    "phase": "Financial Crisis",
+    "bear": true
+  },
+  "2009": {
+    "return": 0.265,
+    "phase": "Crisis Recovery",
+    "bear": false
+  },
+  "2010": {
+    "return": 0.151,
+    "phase": "Post-Crisis Growth",
+    "bear": false
+  },
+  "2011": {
+    "return": 0.021,
+    "phase": "European Crisis",
+    "bear": false
+  },
+  "2012": {
+    "return": 0.16,
+    "phase": "QE Expansion",
+    "bear": false
+  },
+  "2013": {
+    "return": 0.324,
+    "phase": "Bull Market Surge",
+    "bear": false
+  },
+  "2014": {
+    "return": 0.137,
+    "phase": "Steady Expansion",
+    "bear": false
+  },
+  "2015": {
+    "return": 0.014,
+    "phase": "Global Slowdown",
+    "bear": false
+  },
+  "2016": {
+    "return": 0.12,
+    "phase": "Post-Election Rally",
+    "bear": false
+  },
+  "2017": {
+    "return": 0.218,
+    "phase": "Tax Reform Boom",
+    "bear": false
+  },
+  "2018": {
+    "return": -0.044,
+    "phase": "Trade War Fears",
+    "bear": false
+  },
+  "2019": {
+    "return": 0.315,
+    "phase": "Fed Pivot",
+    "bear": false
+  },
+  "2020": {
+    "return": 0.184,
+    "phase": "Pandemic Recovery",
+    "bear": false
+  },
+  "2021": {
+    "return": 0.287,
+    "phase": "Reopening Boom",
+    "bear": false
+  },
+  "2022": {
+    "return": -0.181,
+    "phase": "Inflation Crisis",
+    "bear": true
+  },
+  "2023": {
+    "return": 0.263,
+    "phase": "AI Revolution Begins",
+    "bear": false
+  }
+}

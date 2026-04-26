@@ -103,15 +103,17 @@ MARKET_DATA = _load_market_data()
 class HistoricalEngine:
     """Generate returns from historical or provided projection data."""
 
-    def __init__(self, use_provided_data: bool = True):
+    def __init__(self, use_provided_data: bool = True, seed: int | None = None):
         """
         Initialize historical return engine.
 
         Args:
             use_provided_data: If True, use the 2000-2070 projections.
                               If False, bootstrap from historical S&P 500 data.
+            seed: Random seed for reproducible bootstrap sampling.
         """
         self.use_provided = use_provided_data
+        self.seed = seed
         self.data = MARKET_DATA
 
         # Historical S&P 500 returns for bootstrapping (1928-2023)
@@ -154,13 +156,11 @@ class HistoricalEngine:
             Array of shape (n_simulations, n_years)
         """
         if self.use_provided:
-            # Use single deterministic sequence from projections
-            base_returns = self._get_projection_returns(start_year, n_years)
-            # Tile the same sequence for all simulations (deterministic)
-            returns = np.tile(base_returns, (n_simulations, 1))
+            # Deterministic sequence — route to explicit backtest function
+            returns = self._generate_returns_deterministic(n_simulations, n_years, start_year)
         else:
-            # Bootstrap from historical data
-            returns = self._bootstrap_historical(n_simulations, n_years)
+            # Bootstrap from historical data using the instance seed
+            returns = self._bootstrap_historical(n_simulations, n_years, seed=self.seed)
 
         return returns
 
@@ -182,6 +182,23 @@ class HistoricalEngine:
                 )
                 returns.append(0.07)
         return np.array(returns)
+
+    def _generate_returns_deterministic(
+        self,
+        n_simulations: int,
+        n_years: int,
+        start_year: int = 2025,
+    ) -> NDArray[np.float64]:
+        """Return a deterministic backtest — all sims share the same sequence.
+
+        WARNING: This is NOT a Monte Carlo simulation.  Every simulation row is
+        identical, so success_rate will be 0% or 100% depending solely on
+        whether the single projected path survives.  Use this only for
+        deterministic backtests, not for stochastic planning.
+        """
+        base_returns = self._get_projection_returns(start_year, n_years)
+        # All sims identical — caller should treat this as a single deterministic run
+        return np.tile(base_returns, (n_simulations, 1))
 
     def _bootstrap_historical(
         self,

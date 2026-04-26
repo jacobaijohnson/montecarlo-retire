@@ -889,7 +889,9 @@ def generate_correlated_returns_inflation(
 
     # Extract and add means
     equity_returns = correlated[:, :, 0] + equity_mean
-    inflation_rates = np.maximum(0, correlated[:, :, 1] + inflation_mean)  # Inflation can't be negative
+    # Allow negative inflation (deflation) — clamping to 0 distorts the
+    # correlation structure between equity returns and inflation.
+    inflation_rates = correlated[:, :, 1] + inflation_mean
 
     return equity_returns, inflation_rates
 

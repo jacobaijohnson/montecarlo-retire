@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 class ExpenseCategory(str, Enum):
     """Category of one-time expense."""
+
     HOME = "home"
     VEHICLE = "vehicle"
     FAMILY = "family"
@@ -17,6 +18,7 @@ class ExpenseCategory(str, Enum):
 
 class OneTimeExpense(BaseModel):
     """A one-time expense at a specific age or year."""
+
     name: str
     amount: float
     age_or_year: int
@@ -25,7 +27,9 @@ class OneTimeExpense(BaseModel):
     inflation_adjusted: bool = True
     recurring_years: int = 0
 
-    def get_expense_at_age(self, current_age: int, target_age: int, inflation_rate: float = 0.03) -> float:
+    def get_expense_at_age(
+        self, current_age: int, target_age: int, inflation_rate: float = 0.03
+    ) -> float:
         trigger_age = self.age_or_year if self.is_age else None
         if trigger_age is None:
             return 0
@@ -48,6 +52,7 @@ class OneTimeExpense(BaseModel):
 
 class BridgeIncome(BaseModel):
     """Part-time or bridge income during early retirement."""
+
     name: str = "Part-time Work"
     annual_amount: float = 30_000
     start_age: int = 62
@@ -67,6 +72,7 @@ class BridgeIncome(BaseModel):
 
 class PensionType(str, Enum):
     """Type of pension."""
+
     DEFINED_BENEFIT = "defined_benefit"
     GOVERNMENT = "government"
     MILITARY = "military"
@@ -75,6 +81,7 @@ class PensionType(str, Enum):
 
 class PensionIncome(BaseModel):
     """Pension income configuration."""
+
     name: str = "Pension"
     monthly_benefit: float = 2000
     start_age: int = 65
