@@ -1,9 +1,18 @@
 """Income stream modeling for retirement planning."""
 
+from decimal import Decimal
 from enum import Enum
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+_DECIMAL_ZERO = Decimal("0")
+
+
+def _coerce_decimal(v: object) -> Decimal:
+    if isinstance(v, Decimal):
+        return v
+    return Decimal(str(v))  # type: ignore[arg-type]
 
 
 class IncomeType(str, Enum):
@@ -39,14 +48,16 @@ class IncomeTaxTreatment(str, Enum):
 class IncomeStream(BaseModel):
     """A single income stream during retirement."""
 
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
     # Basic identification
     id: str = Field(default_factory=lambda: str(uuid4()))
     name: str
     income_type: IncomeType
     owner: str = "primary"  # "primary" or "spouse"
 
-    # Amount
-    annual_amount: float = Field(ge=0, description="Annual income amount in today's dollars")
+    # Amount — Decimal at the Pydantic boundary; accepts float/int/str at input.
+    annual_amount: Decimal = Field(description="Annual income amount in today's dollars")
 
     # Timing
     start_age: int = Field(ge=0, le=120, description="Age when income starts")
@@ -85,6 +96,21 @@ class IncomeStream(BaseModel):
         description="Probability of receiving this income (for Monte Carlo)",
     )
 
+    # ── Decimal coercion ───────────────────────────────────────────
+    @field_validator("annual_amount", mode="before")
+    @classmethod
+    def _coerce_annual_amount(cls, v: object) -> Decimal:
+        """Accept float/int/str; coerce to Decimal."""
+        return _coerce_decimal(v)
+
+    # ── Domain validators ───────────────────────────────────────────
+    @field_validator("annual_amount")
+    @classmethod
+    def _validate_annual_amount_nonneg(cls, v: Decimal) -> Decimal:
+        if v < _DECIMAL_ZERO:
+            raise ValueError("annual_amount must be >= 0")
+        return v
+
     @field_validator("end_age")
     @classmethod
     def validate_end_age(cls, v: int | None, info) -> int | None:
@@ -122,7 +148,7 @@ class IncomeStream(BaseModel):
             return 0.0
 
         years_since_start = age - self.start_age
-        base_amount = self.annual_amount
+        base_amount = float(self.annual_amount)
 
         # Apply COLA based on type
         if self.cola_type == COLAType.NONE:

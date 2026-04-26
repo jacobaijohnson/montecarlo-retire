@@ -28,7 +28,7 @@ def _hash_scenario(scenario) -> str:
     )
     # Income streams hash
     income_hash = tuple(
-        (s.name, s.annual_amount, s.start_age, s.end_age)
+        (s.name, float(s.annual_amount), s.start_age, s.end_age)
         for s in scenario.income_streams
     ) if scenario.income_streams else ()
 
@@ -383,7 +383,7 @@ class Simulator:
         elif strategy_type == WithdrawalStrategyType.FIXED_DOLLAR:
             self.withdrawal_strategy = get_withdrawal_strategy(
                 strategy_type,
-                annual_amount=scenario.annual_expenses,
+                annual_amount=float(scenario.annual_expenses),  # Decimal→float for engine
             )
         elif strategy_type == WithdrawalStrategyType.VARIABLE_PERCENTAGE:
             self.withdrawal_strategy = VariablePercentageStrategy(
@@ -411,25 +411,33 @@ class Simulator:
             for y in range(self._n_years)
         ]
 
-        # Pre-compute initial allocation proportions for rebalancing
-        init_total = sum(a.balance for a in scenario.accounts)
+        # ── Engine vectorised math uses float64 for performance. ──────────────
+        # Pydantic models expose dollar amounts as Decimal for API correctness.
+        # Conversion to float64 happens HERE at the engine-input boundary.
+        # Conversion back to Decimal happens in ResultAssembler / SimulationResult.
+        # Pattern: balance_f64 = float(account.balance)
+        # ──────────────────────────────────────────────────────────────────────
+
+        # Pre-compute initial allocation proportions for rebalancing.
+        # Cast to float so downstream np.full() receives a Python float, not Decimal.
+        init_total = float(sum(a.balance for a in scenario.accounts))
         if init_total > 0:
-            self._init_pretax_pct = sum(
+            self._init_pretax_pct = float(sum(
                 a.balance for a in scenario.accounts
                 if a.account_type.value in ('traditional_401k', 'traditional_ira')
-            ) / init_total
-            self._init_roth_pct = sum(
+            )) / init_total
+            self._init_roth_pct = float(sum(
                 a.balance for a in scenario.accounts
                 if a.account_type.value in ('roth_ira', 'roth_401k')
-            ) / init_total
-            self._init_taxable_pct = sum(
+            )) / init_total
+            self._init_taxable_pct = float(sum(
                 a.balance for a in scenario.accounts
                 if a.account_type.value == 'taxable_brokerage'
-            ) / init_total
-            self._init_hsa_pct = sum(
+            )) / init_total
+            self._init_hsa_pct = float(sum(
                 a.balance for a in scenario.accounts
                 if a.account_type.value == 'hsa'
-            ) / init_total
+            )) / init_total
         else:
             self._init_pretax_pct = self._init_roth_pct = self._init_taxable_pct = self._init_hsa_pct = 0.25
 
@@ -519,8 +527,9 @@ class Simulator:
                     from retire.engine.annuity_integration import LifetimeIncomeCalculator
                     calc = LifetimeIncomeCalculator()
 
-                    # Calculate target income based on strategy
-                    annual_spending = scenario.annual_expenses
+                    # Calculate target income based on strategy.
+                    # Cast annual_expenses (Decimal) to float for engine arithmetic.
+                    annual_spending = float(scenario.annual_expenses)
                     if self._annuity_strategy == AnnuityStrategy.INCOME_FLOOR:
                         # Cover essential expenses
                         target_income = annual_spending * self._essential_expenses_ratio
@@ -538,7 +547,7 @@ class Simulator:
                     # Calculate required premium and set annuity income
                     # Only set annuity income if portfolio can afford it
                     premium_needed = target_income / payout_rate
-                    if premium_needed <= scenario.total_balance * 0.30:
+                    if premium_needed <= float(scenario.total_balance) * 0.30:
                         # Can afford to annuitize up to 30% of portfolio
                         self._annuity_income = target_income
                         logger.info(
@@ -1347,10 +1356,11 @@ class Simulator:
                 return 0.0
 
             weighted_sum = sum(
-                account.balance * getattr(account, 'expense_ratio', 0.0)
+                # Cast Decimal balance to float for mixed-type multiplication with float expense_ratio.
+                float(account.balance) * getattr(account, 'expense_ratio', 0.0)
                 for account in self.scenario.accounts
             )
-            return weighted_sum / total_balance
+            return weighted_sum / float(total_balance)
 
     def _estimate_effective_tax_rate(
         self,
@@ -1639,8 +1649,8 @@ class Simulator:
                 # No contribution for this account this year
                 continue
 
-            contrib = account.annual_contribution
-            match = account.calculate_employer_match()
+            contrib = float(account.annual_contribution)  # Decimal→float for NumPy arithmetic
+            match = float(account.calculate_employer_match())
 
             if account.account_type == AccountType.TRADITIONAL_401K:
                 pretax_contrib += contrib + match
@@ -2280,7 +2290,7 @@ class Simulator:
                 spending_flexibility = calculate_spending_flexibility_score(
                     total_balances,
                     withdrawals,
-                    self.scenario.annual_expenses
+                    float(self.scenario.annual_expenses),  # Decimal→float for engine
                 )
             except Exception:
                 # If modern metrics fail, continue with basic metrics
