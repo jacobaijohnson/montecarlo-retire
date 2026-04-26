@@ -16,7 +16,7 @@ permissions:
 jobs:
   frontend-test:
     name: Frontend Tests & Build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, zima]
     permissions:
       contents: read
     defaults:
@@ -62,7 +62,7 @@ jobs:
 
   backend-test:
     name: Backend Tests
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, zima]
     permissions:
       contents: read
 
