@@ -45,11 +45,50 @@ const DEFAULT_ACCOUNT: Account = {
   expense_ratio: 0.001,
 };
 
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Update a raw string display map and, when the raw value parses to a finite
+ * number, call the setter to update the actual form state.
+ * The display value (rawValues) is always updated so the input stays
+ * controlled even while the user is mid-edit (e.g. "0.", "-", "").
+ */
+function handleNumber(
+  key: string,
+  raw: string,
+  setRaw: React.Dispatch<React.SetStateAction<Record<string, string>>>,
+  setter: (n: number) => void
+) {
+  setRaw((prev) => ({ ...prev, [key]: raw }));
+  if (raw === "" || raw === "-" || raw === ".") return;
+  const n = parseFloat(raw);
+  if (Number.isFinite(n)) setter(n);
+}
+
+/**
+ * Same as handleNumber but uses parseInt for whole-number (age) fields.
+ * Does NOT fall back to a magic constant — validates at submit instead.
+ */
+function handleAge(
+  key: string,
+  raw: string,
+  setRaw: React.Dispatch<React.SetStateAction<Record<string, string>>>,
+  setter: (n: number) => void
+) {
+  setRaw((prev) => ({ ...prev, [key]: raw }));
+  if (raw === "") return;
+  const n = parseInt(raw, 10);
+  if (Number.isFinite(n) && n > 0) setter(n);
+}
+
 export default function NewScenarioPage() {
   const router = useRouter();
   const createMutation = useCreateScenario();
   const [step, setStep] = useState(0);
   const [includeSpouse, setIncludeSpouse] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   const [formData, setFormData] = useState<ScenarioCreate>({
     name: "",
@@ -70,6 +109,25 @@ export default function NewScenarioPage() {
     roth_conversion_limit: 50000,
   });
 
+  // Raw string display values — keeps inputs controlled while the user types
+  // intermediate states like "0." or "" without corrupting formData with NaN.
+  const [rawValues, setRawValues] = useState<Record<string, string>>({
+    expected_return: "0.07",
+    return_std_dev: "0.15",
+    inflation_rate: "0.03",
+    withdrawal_rate: "0.04",
+    annual_expenses: "80000",
+    roth_conversion_limit: "50000",
+    primary_retirement_age: "65",
+    primary_life_expectancy: "95",
+    primary_ss_claiming_age: "67",
+    spouse_retirement_age: "65",
+    spouse_life_expectancy: "95",
+    spouse_ss_claiming_age: "67",
+    account_balance: "0",
+    account_contribution: "0",
+  });
+
   const [newAccount, setNewAccount] = useState<Account>({ ...DEFAULT_ACCOUNT });
 
   const addAccount = () => {
@@ -79,6 +137,7 @@ export default function NewScenarioPage() {
       accounts: [...formData.accounts, { ...newAccount }],
     });
     setNewAccount({ ...DEFAULT_ACCOUNT });
+    setRawValues((prev) => ({ ...prev, account_balance: "0", account_contribution: "0" }));
   };
 
   const removeAccount = (index: number) => {
@@ -89,7 +148,19 @@ export default function NewScenarioPage() {
   };
 
   const handleSubmit = async () => {
-    const payload = {
+    setSubmitError("");
+    // Validate required person fields were not left empty
+    const p = formData.primary;
+    if (!p.retirement_age || !p.life_expectancy || !p.ss_claiming_age) {
+      setSubmitError("Please fill in all age fields for the primary person.");
+      return;
+    }
+    if (!formData.expected_return || !formData.withdrawal_rate) {
+      setSubmitError("Expected return and withdrawal rate are required.");
+      return;
+    }
+
+    const payload: ScenarioCreate = {
       ...formData,
       spouse: includeSpouse ? formData.spouse : null,
     };
@@ -200,15 +271,18 @@ export default function NewScenarioPage() {
               <label className="text-sm font-medium">Retirement Age</label>
               <Input
                 type="number"
-                value={formData.primary.retirement_age}
+                value={rawValues.primary_retirement_age}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    primary: {
-                      ...formData.primary,
-                      retirement_age: parseInt(e.target.value) || 65,
-                    },
-                  })
+                  handleAge(
+                    "primary_retirement_age",
+                    e.target.value,
+                    setRawValues,
+                    (n) =>
+                      setFormData({
+                        ...formData,
+                        primary: { ...formData.primary, retirement_age: n },
+                      })
+                  )
                 }
               />
             </div>
@@ -216,15 +290,18 @@ export default function NewScenarioPage() {
               <label className="text-sm font-medium">Life Expectancy</label>
               <Input
                 type="number"
-                value={formData.primary.life_expectancy}
+                value={rawValues.primary_life_expectancy}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    primary: {
-                      ...formData.primary,
-                      life_expectancy: parseInt(e.target.value) || 95,
-                    },
-                  })
+                  handleAge(
+                    "primary_life_expectancy",
+                    e.target.value,
+                    setRawValues,
+                    (n) =>
+                      setFormData({
+                        ...formData,
+                        primary: { ...formData.primary, life_expectancy: n },
+                      })
+                  )
                 }
               />
             </div>
@@ -232,15 +309,18 @@ export default function NewScenarioPage() {
               <label className="text-sm font-medium">SS Claiming Age</label>
               <Input
                 type="number"
-                value={formData.primary.ss_claiming_age}
+                value={rawValues.primary_ss_claiming_age}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    primary: {
-                      ...formData.primary,
-                      ss_claiming_age: parseInt(e.target.value) || 67,
-                    },
-                  })
+                  handleAge(
+                    "primary_ss_claiming_age",
+                    e.target.value,
+                    setRawValues,
+                    (n) =>
+                      setFormData({
+                        ...formData,
+                        primary: { ...formData.primary, ss_claiming_age: n },
+                      })
+                  )
                 }
               />
             </div>
@@ -324,51 +404,65 @@ export default function NewScenarioPage() {
                   <label className="text-sm font-medium">Retirement Age</label>
                   <Input
                     type="number"
-                    value={formData.spouse.retirement_age}
+                    value={rawValues.spouse_retirement_age}
                     onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        spouse: {
-                          ...formData.spouse!,
-                          retirement_age: parseInt(e.target.value) || 65,
-                        },
-                      })
+                      handleAge(
+                        "spouse_retirement_age",
+                        e.target.value,
+                        setRawValues,
+                        (n) =>
+                          setFormData({
+                            ...formData,
+                            spouse: {
+                              ...formData.spouse!,
+                              retirement_age: n,
+                            },
+                          })
+                      )
                     }
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">
-                    Life Expectancy
-                  </label>
+                  <label className="text-sm font-medium">Life Expectancy</label>
                   <Input
                     type="number"
-                    value={formData.spouse.life_expectancy}
+                    value={rawValues.spouse_life_expectancy}
                     onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        spouse: {
-                          ...formData.spouse!,
-                          life_expectancy: parseInt(e.target.value) || 95,
-                        },
-                      })
+                      handleAge(
+                        "spouse_life_expectancy",
+                        e.target.value,
+                        setRawValues,
+                        (n) =>
+                          setFormData({
+                            ...formData,
+                            spouse: {
+                              ...formData.spouse!,
+                              life_expectancy: n,
+                            },
+                          })
+                      )
                     }
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">
-                    SS Claiming Age
-                  </label>
+                  <label className="text-sm font-medium">SS Claiming Age</label>
                   <Input
                     type="number"
-                    value={formData.spouse.ss_claiming_age}
+                    value={rawValues.spouse_ss_claiming_age}
                     onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        spouse: {
-                          ...formData.spouse!,
-                          ss_claiming_age: parseInt(e.target.value) || 67,
-                        },
-                      })
+                      handleAge(
+                        "spouse_ss_claiming_age",
+                        e.target.value,
+                        setRawValues,
+                        (n) =>
+                          setFormData({
+                            ...formData,
+                            spouse: {
+                              ...formData.spouse!,
+                              ss_claiming_age: n,
+                            },
+                          })
+                      )
                     }
                   />
                 </div>
@@ -461,23 +555,28 @@ export default function NewScenarioPage() {
                 <Input
                   type="number"
                   placeholder="Balance"
-                  value={newAccount.balance || ""}
+                  value={rawValues.account_balance}
                   onChange={(e) =>
-                    setNewAccount({
-                      ...newAccount,
-                      balance: parseFloat(e.target.value) || 0,
-                    })
+                    handleNumber(
+                      "account_balance",
+                      e.target.value,
+                      setRawValues,
+                      (n) => setNewAccount({ ...newAccount, balance: n })
+                    )
                   }
                 />
                 <Input
                   type="number"
                   placeholder="Annual contribution"
-                  value={newAccount.annual_contribution || ""}
+                  value={rawValues.account_contribution}
                   onChange={(e) =>
-                    setNewAccount({
-                      ...newAccount,
-                      annual_contribution: parseFloat(e.target.value) || 0,
-                    })
+                    handleNumber(
+                      "account_contribution",
+                      e.target.value,
+                      setRawValues,
+                      (n) =>
+                        setNewAccount({ ...newAccount, annual_contribution: n })
+                    )
                   }
                 />
               </div>
@@ -506,12 +605,14 @@ export default function NewScenarioPage() {
               <Input
                 type="number"
                 step="0.01"
-                value={formData.expected_return}
+                value={rawValues.expected_return}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    expected_return: parseFloat(e.target.value),
-                  })
+                  handleNumber(
+                    "expected_return",
+                    e.target.value,
+                    setRawValues,
+                    (n) => setFormData({ ...formData, expected_return: n })
+                  )
                 }
               />
             </div>
@@ -520,12 +621,14 @@ export default function NewScenarioPage() {
               <Input
                 type="number"
                 step="0.01"
-                value={formData.return_std_dev}
+                value={rawValues.return_std_dev}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    return_std_dev: parseFloat(e.target.value),
-                  })
+                  handleNumber(
+                    "return_std_dev",
+                    e.target.value,
+                    setRawValues,
+                    (n) => setFormData({ ...formData, return_std_dev: n })
+                  )
                 }
               />
             </div>
@@ -534,12 +637,14 @@ export default function NewScenarioPage() {
               <Input
                 type="number"
                 step="0.01"
-                value={formData.inflation_rate}
+                value={rawValues.inflation_rate}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    inflation_rate: parseFloat(e.target.value),
-                  })
+                  handleNumber(
+                    "inflation_rate",
+                    e.target.value,
+                    setRawValues,
+                    (n) => setFormData({ ...formData, inflation_rate: n })
+                  )
                 }
               />
             </div>
@@ -548,12 +653,14 @@ export default function NewScenarioPage() {
               <Input
                 type="number"
                 step="0.01"
-                value={formData.withdrawal_rate}
+                value={rawValues.withdrawal_rate}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    withdrawal_rate: parseFloat(e.target.value),
-                  })
+                  handleNumber(
+                    "withdrawal_rate",
+                    e.target.value,
+                    setRawValues,
+                    (n) => setFormData({ ...formData, withdrawal_rate: n })
+                  )
                 }
               />
             </div>
@@ -561,12 +668,14 @@ export default function NewScenarioPage() {
               <label className="text-sm font-medium">Annual Expenses</label>
               <Input
                 type="number"
-                value={formData.annual_expenses}
+                value={rawValues.annual_expenses}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    annual_expenses: parseFloat(e.target.value),
-                  })
+                  handleNumber(
+                    "annual_expenses",
+                    e.target.value,
+                    setRawValues,
+                    (n) => setFormData({ ...formData, annual_expenses: n })
+                  )
                 }
               />
             </div>
@@ -576,12 +685,15 @@ export default function NewScenarioPage() {
               </label>
               <Input
                 type="number"
-                value={formData.roth_conversion_limit}
+                value={rawValues.roth_conversion_limit}
                 onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    roth_conversion_limit: parseFloat(e.target.value),
-                  })
+                  handleNumber(
+                    "roth_conversion_limit",
+                    e.target.value,
+                    setRawValues,
+                    (n) =>
+                      setFormData({ ...formData, roth_conversion_limit: n })
+                  )
                 }
               />
             </div>
@@ -599,6 +711,11 @@ export default function NewScenarioPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {submitError && (
+              <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+                {submitError}
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <p className="text-sm text-muted-foreground">Name</p>

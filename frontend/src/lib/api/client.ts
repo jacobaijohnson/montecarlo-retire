@@ -24,7 +24,10 @@ const apiClient = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
-  timeout: 30000,
+  // No global timeout — individual endpoints set their own via { timeout }.
+  // Long-running calls (simulations.run, advisor.analyze) use timeout: 0.
+  // Short CRUD calls use timeout: 15000.
+  timeout: 0,
 });
 
 // ---------------------------------------------------------------------------
