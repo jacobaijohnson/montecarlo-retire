@@ -1,9 +1,19 @@
 """Scenario model - the main configuration for a retirement simulation."""
 
 from datetime import datetime
+from decimal import Decimal
 from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+_DECIMAL_ZERO = Decimal("0")
+
+
+def _coerce_decimal(v: object) -> Decimal:
+    """Coerce any numeric input to Decimal via str() to avoid float artifacts."""
+    if isinstance(v, Decimal):
+        return v
+    return Decimal(str(v))  # type: ignore[arg-type]
 
 from retire.models.account import Account
 from retire.models.debt import Debt
@@ -114,13 +124,13 @@ class Scenario(BaseModel):
     # Withdrawal configuration
     withdrawal_strategy: WithdrawalStrategy = WithdrawalStrategy.FIXED_PERCENTAGE
     withdrawal_rate: float = Field(default=0.04)
-    annual_expenses: float = Field(default=80000, ge=0)  # In today's dollars
+    annual_expenses: Decimal = Field(default=Decimal("80000"), ge=0)  # In today's dollars
 
     # Target income settings (optional goals)
-    target_monthly_income: float | None = Field(
+    target_monthly_income: Decimal | None = Field(
         default=None, description="Target monthly retirement income in today's dollars"
     )
-    target_annual_income: float | None = Field(
+    target_annual_income: Decimal | None = Field(
         default=None, description="Target annual retirement income in today's dollars"
     )
 
@@ -130,7 +140,7 @@ class Scenario(BaseModel):
 
     # Roth conversion strategy
     roth_conversion_strategy: bool = False
-    roth_conversion_limit: float = Field(default=50000, ge=0)  # Annual limit
+    roth_conversion_limit: Decimal = Field(default=Decimal("50000"), ge=0)  # Annual limit
     roth_conversion_start_age: int | None = Field(
         default=None, description="Age to start Roth conversions. If None, uses retirement age."
     )
@@ -298,9 +308,9 @@ class Scenario(BaseModel):
                 self._balance_cache[cache_key] = 0.0
             else:
                 weighted_sum = sum(
-                    a.balance * getattr(a, "expense_ratio", 0.0) for a in self.accounts
+                    float(a.balance) * getattr(a, "expense_ratio", 0.0) for a in self.accounts
                 )
-                self._balance_cache[cache_key] = weighted_sum / total
+                self._balance_cache[cache_key] = weighted_sum / float(total)
         return self._balance_cache[cache_key]
 
     @property
@@ -316,12 +326,29 @@ class Scenario(BaseModel):
     @property
     def total_annual_income_streams(self) -> float:
         """Sum of annual amounts from all income streams (nominal)."""
-        return sum(s.annual_amount for s in self.income_streams)
+        return float(sum(s.annual_amount for s in self.income_streams))
 
     @property
     def net_worth(self) -> float:
         """Total net worth: accounts + real estate equity - debts."""
         return self.total_balance + self.total_real_estate_equity - self.total_debt_balance
+
+    # ── Decimal coercion validators ────────────────────────────────────────
+    @field_validator("annual_expenses", "roth_conversion_limit", mode="before")
+    @classmethod
+    def _coerce_money_fields(cls, v: object) -> Decimal:
+        """Accept float/int/str at input; coerce to Decimal via str() conversion."""
+        if v is None:
+            return _DECIMAL_ZERO
+        return _coerce_decimal(v)
+
+    @field_validator("target_monthly_income", "target_annual_income", mode="before")
+    @classmethod
+    def _coerce_optional_money_fields(cls, v: object) -> Decimal | None:
+        """Accept float/int/str or None; coerce non-None values to Decimal."""
+        if v is None:
+            return None
+        return _coerce_decimal(v)
 
     @field_validator("expected_return")
     @classmethod

@@ -89,13 +89,14 @@ class ScenarioRepository:
             inflation_rate=scenario.inflation_rate,
             withdrawal_strategy=scenario.withdrawal_strategy.value,
             withdrawal_rate=scenario.withdrawal_rate,
-            annual_expenses=scenario.annual_expenses,
-            target_monthly_income=scenario.target_monthly_income,
-            target_annual_income=scenario.target_annual_income,
+            # Decimal→float for ORM Float columns. TODO(P3.6-followup): Alembic Numeric migration.
+            annual_expenses=float(scenario.annual_expenses),
+            target_monthly_income=float(scenario.target_monthly_income) if scenario.target_monthly_income is not None else None,
+            target_annual_income=float(scenario.target_annual_income) if scenario.target_annual_income is not None else None,
             filing_status=scenario.filing_status,
             include_state_tax=scenario.include_state_tax,
             roth_conversion_strategy=scenario.roth_conversion_strategy,
-            roth_conversion_limit=scenario.roth_conversion_limit,
+            roth_conversion_limit=float(scenario.roth_conversion_limit),
             roth_conversion_start_age=scenario.roth_conversion_start_age,
             roth_conversion_end_age=scenario.roth_conversion_end_age,
             income_streams=[s.model_dump(mode="json") for s in scenario.income_streams]
@@ -117,17 +118,18 @@ class ScenarioRepository:
                 name=account.name,
                 account_type=account.account_type.value,
                 owner=account.owner,
-                balance=account.balance,
-                cost_basis=account.cost_basis,
-                annual_contribution=account.annual_contribution,
+                # Decimal→float: ORM Float column stores 64-bit float.
+                # TODO(P3.6-followup): migrate to Numeric(18,2) via Alembic.
+                balance=float(account.balance),
+                cost_basis=float(account.cost_basis),
+                annual_contribution=float(account.annual_contribution),
                 contribution_start_age=account.contribution_start_age,
                 contribution_end_age=account.contribution_end_age,
                 employer_match_percent=account.employer_match_percent,
-                employer_match_limit=account.employer_match_limit,
+                employer_match_limit=float(account.employer_match_limit),
                 expense_ratio=account.expense_ratio,
             )
             orm_obj.accounts.append(account_orm)
-
         self.session.add(orm_obj)
         await self.session.flush()
         return orm_obj
@@ -161,11 +163,12 @@ class ScenarioRepository:
         orm_obj.inflation_rate = scenario.inflation_rate
         orm_obj.withdrawal_strategy = scenario.withdrawal_strategy.value
         orm_obj.withdrawal_rate = scenario.withdrawal_rate
-        orm_obj.annual_expenses = scenario.annual_expenses
+        # Decimal→float for ORM Float columns. TODO(P3.6-followup): Alembic Numeric migration.
+        orm_obj.annual_expenses = float(scenario.annual_expenses)
         orm_obj.filing_status = scenario.filing_status
         orm_obj.include_state_tax = scenario.include_state_tax
         orm_obj.roth_conversion_strategy = scenario.roth_conversion_strategy
-        orm_obj.roth_conversion_limit = scenario.roth_conversion_limit
+        orm_obj.roth_conversion_limit = float(scenario.roth_conversion_limit)
         orm_obj.roth_conversion_start_age = scenario.roth_conversion_start_age
         orm_obj.roth_conversion_end_age = scenario.roth_conversion_end_age
         orm_obj.income_streams = (
@@ -222,13 +225,13 @@ class ScenarioRepository:
                     name=account.name,
                     account_type=account.account_type.value,
                     owner=account.owner,
-                    balance=account.balance,
-                    cost_basis=account.cost_basis,
-                    annual_contribution=account.annual_contribution,
+                    balance=float(account.balance),       # Decimal→float for ORM Float column
+                    cost_basis=float(account.cost_basis),
+                    annual_contribution=float(account.annual_contribution),
                     contribution_start_age=account.contribution_start_age,
                     contribution_end_age=account.contribution_end_age,
                     employer_match_percent=account.employer_match_percent,
-                    employer_match_limit=account.employer_match_limit,
+                    employer_match_limit=float(account.employer_match_limit),
                     expense_ratio=account.expense_ratio,
                 )
             )
@@ -243,13 +246,13 @@ class ScenarioRepository:
                 name=account.name,
                 account_type=account.account_type.value,
                 owner=account.owner,
-                balance=account.balance,
-                cost_basis=account.cost_basis,
-                annual_contribution=account.annual_contribution,
+                balance=float(account.balance),
+                cost_basis=float(account.cost_basis),
+                annual_contribution=float(account.annual_contribution),
                 contribution_start_age=account.contribution_start_age,
                 contribution_end_age=account.contribution_end_age,
                 employer_match_percent=account.employer_match_percent,
-                employer_match_limit=account.employer_match_limit,
+                employer_match_limit=float(account.employer_match_limit),
                 expense_ratio=account.expense_ratio,
             )
             self.session.add(account_orm)
@@ -262,13 +265,13 @@ class ScenarioRepository:
                 name=account.name,
                 account_type=account.account_type.value,
                 owner=account.owner,
-                balance=account.balance,
-                cost_basis=account.cost_basis,
-                annual_contribution=account.annual_contribution,
+                balance=float(account.balance),
+                cost_basis=float(account.cost_basis),
+                annual_contribution=float(account.annual_contribution),
                 contribution_start_age=account.contribution_start_age,
                 contribution_end_age=account.contribution_end_age,
                 employer_match_percent=account.employer_match_percent,
-                employer_match_limit=account.employer_match_limit,
+                employer_match_limit=float(account.employer_match_limit),
                 expense_ratio=account.expense_ratio,
             )
             self.session.add(account_orm)
@@ -381,13 +384,14 @@ class ScenarioRepository:
             inflation_rate=orm.inflation_rate,
             withdrawal_strategy=WithdrawalStrategy(orm.withdrawal_strategy),
             withdrawal_rate=orm.withdrawal_rate,
-            annual_expenses=orm.annual_expenses,
+            # ORM Float columns → field_validator(mode='before') coerces float→Decimal.
+            annual_expenses=orm.annual_expenses,       # float→Decimal via validator
             target_monthly_income=orm.target_monthly_income,
             target_annual_income=orm.target_annual_income,
             filing_status=orm.filing_status,
             include_state_tax=orm.include_state_tax,
             roth_conversion_strategy=orm.roth_conversion_strategy,
-            roth_conversion_limit=orm.roth_conversion_limit,
+            roth_conversion_limit=orm.roth_conversion_limit,  # float→Decimal via validator
             roth_conversion_start_age=orm.roth_conversion_start_age,
             roth_conversion_end_age=orm.roth_conversion_end_age,
             income_streams=income_streams,
