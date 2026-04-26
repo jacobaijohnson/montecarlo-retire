@@ -137,7 +137,17 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
 
 async def init_db() -> None:
     """
-    Initialize database tables.
+    Initialize database tables — TEST ENVIRONMENT ONLY.
+
+    In production and development, schema management is handled exclusively
+    by Alembic (``alembic upgrade head``). Calling ``create_all`` in those
+    environments would silently bypass migration tracking and leave the
+    alembic_version table out of sync.
+
+    This function is intentionally restricted to ``settings.env == "testing"``
+    so that the test suite can spin up a fresh in-memory SQLite database
+    without requiring a real migration run. Do NOT call this from application
+    startup code.
 
     Creates all tables defined in the ORM models.
     Safe to call multiple times (uses CREATE TABLE IF NOT EXISTS).
@@ -148,6 +158,12 @@ async def init_db() -> None:
     concurrent connections the check-then-create is not atomic,
     so we catch and retry on "already exists" errors.
     """
+    if settings.env != "testing":
+        raise RuntimeError(
+            "init_db() must only be called in the testing environment. "
+            "Use 'alembic upgrade head' to manage schema in production/development."
+        )
+
     import asyncio
 
     from sqlalchemy.exc import OperationalError
