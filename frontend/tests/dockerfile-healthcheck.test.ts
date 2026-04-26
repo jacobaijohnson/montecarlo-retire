@@ -26,8 +26,8 @@ describe("Dockerfile health checks", () => {
       expect(content).toContain("HEALTHCHECK");
     });
 
-    it("checks the /health endpoint", () => {
-      expect(content).toContain("/health");
+    it("checks the /ready endpoint", () => {
+      expect(content).toContain("/ready");
     });
 
     it("uses curl for health check", () => {
