@@ -920,8 +920,8 @@ async def analyze_scenario(
     scenario_id: str,
     request: AnalysisRequest,
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_auth()),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
 ):
     """
     Run AI analysis on a retirement scenario.
@@ -931,6 +931,7 @@ async def analyze_scenario(
     - quick: Brief assessment with key points
     - suggestions: Actionable recommendations for improvement
     """
+    _check_circuit()
     # Verify Ollama is available
     if not await advisor.is_available():
         raise HTTPException(
@@ -938,9 +939,8 @@ async def analyze_scenario(
             detail="AI advisor is not available. Please ensure Ollama is running.",
         )
 
-    # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -961,8 +961,8 @@ async def ask_question(
     scenario_id: str,
     request: QuestionRequest,
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_auth()),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
 ):
     """
     Ask a custom question about a retirement scenario.
@@ -970,6 +970,7 @@ async def ask_question(
     The AI will answer based on the scenario data and general
     retirement planning knowledge.
     """
+    _check_circuit()
     # Verify Ollama is available
     if not await advisor.is_available():
         raise HTTPException(
@@ -977,9 +978,8 @@ async def ask_question(
             detail="AI advisor is not available. Please ensure Ollama is running.",
         )
 
-    # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -1000,7 +1000,7 @@ async def explain_scenario(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
     advisor: OllamaAdvisor = Depends(get_advisor),
-    user: Optional[User] = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Get a beginner-friendly explanation of a retirement scenario.
@@ -1008,6 +1008,7 @@ async def explain_scenario(
     Returns a simple explanation suitable for someone new to
     retirement planning, avoiding jargon and using everyday language.
     """
+    _check_circuit()
     # Verify Ollama is available
     if not await advisor.is_available():
         raise HTTPException(
@@ -1015,9 +1016,8 @@ async def explain_scenario(
             detail="AI advisor is not available. Please ensure Ollama is running.",
         )
 
-    # Get scenario
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -1211,23 +1211,12 @@ async def merge_extracted_data(
     from retire.models.account import Account, AccountType
     from retire.models.person import Person
 
-    # Get existing scenario
+    # Get existing scenario — returns None for unknown IDs or mismatched owner (no existence leak)
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
-
-    # Fix I: verify the authenticated user owns this scenario
-    scenario_owner = (
-        getattr(scenario, "owner_id", None)
-        or getattr(scenario, "user_id", None)
-    )
-    if scenario_owner is not None and str(scenario_owner) != str(user.id):
-        raise HTTPException(
-            status_code=403,
-            detail="Not authorized to modify this scenario",
-        )
 
     # Build update data
     updates = {}
@@ -1317,7 +1306,7 @@ async def merge_extracted_data(
         updated_scenario = ScenarioModel(**scenario_dict)
 
         # Save to database
-        result = await repo.update(scenario_id, updated_scenario)
+        result = await repo.update(scenario_id, updated_scenario, user_id=user.id)
 
         return {
             "status": "merged",
