@@ -1,7 +1,6 @@
 """FastAPI application entry point."""
 
-import logging
-import uvicorn
+import structlog
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,6 +13,8 @@ from sqlalchemy import text
 from retire.config import settings
 from retire.db.engine import init_db
 from retire.guards import startup_security_check
+from retire.observability import configure_logging, RequestIDMiddleware
+from retire.observability.metrics import metrics_router
 from retire.api import (
     scenarios_router,
     simulations_router,
@@ -23,15 +24,18 @@ from retire.api import (
     jobs_router,
 )
 
-logger = logging.getLogger(__name__)
+# Configure structlog early so that all downstream imports log in the right
+# format.  This must run before any logger is created.
+configure_logging()
+
+logger = structlog.get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     # Startup
-    logger.info(f"Starting {settings.app_name} in {settings.env.value} mode")
-    logger.info(f"Auth mode: {settings.auth_mode.value}")
+    logger.info("starting", app=settings.app_name, env=settings.env.value, auth_mode=settings.auth_mode.value)
 
     # Safely log database info (mask credentials)
     db_url = settings.database_url
@@ -40,9 +44,9 @@ async def lifespan(app: FastAPI):
 
         parsed = urlparse(db_url)
         safe_url = f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 5432}/{parsed.path.lstrip('/')}"
-        logger.info(f"Database: {safe_url}")
+        logger.info("database configured", url=safe_url)
     except Exception:
-        logger.info("Database: configured")
+        logger.info("database configured")
 
     # Production security checks
     if settings.is_production:
@@ -53,21 +57,17 @@ async def lifespan(app: FastAPI):
                 'Generate a key with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
             )
         if "localhost" in settings.cors_origins:
-            logger.warning(
-                "CORS origins contain localhost in production - security risk!"
-            )
+            logger.warning("cors_origins contains localhost in production")
     else:
         if settings.auth_secret_key_is_auto_generated:
             logger.warning(
-                "Auth secret key is auto-generated. JWTs will be invalidated on restart. "
-                "Set RETIRE_AUTH_SECRET_KEY for persistent sessions."
+                "auth_secret_key is auto-generated — JWTs invalidated on restart; "
+                "set RETIRE_AUTH_SECRET_KEY for persistent sessions"
             )
 
     await init_db()
 
     # Enable SQLite WAL mode for better concurrent read performance
-    # WAL allows readers and writers to operate simultaneously without blocking.
-    # This is especially important with multiple uvicorn workers.
     try:
         db_url = settings.database_url
         if db_url.startswith("sqlite"):
@@ -79,12 +79,11 @@ async def lifespan(app: FastAPI):
                 await conn.execute(text("PRAGMA busy_timeout=5000"))
                 result = await conn.execute(text("PRAGMA journal_mode"))
                 mode = result.scalar()
-                logger.info(f"SQLite WAL mode enabled (journal_mode={mode})")
+                logger.info("sqlite wal enabled", journal_mode=mode)
     except Exception as e:
-        logger.warning(f"Failed to enable SQLite WAL mode: {e}")
+        logger.warning("sqlite wal setup failed", error=str(e))
 
     # Seed admin account from ADMIN_EMAIL / ADMIN_PASSWORD env vars
-    # Runs on every startup; idempotent (no-op if admin already exists)
     try:
         from retire.auth.seed import seed_admin
         from retire.db.engine import get_async_session_factory
@@ -94,8 +93,7 @@ async def lifespan(app: FastAPI):
             await seed_admin(session)
             await session.commit()
     except Exception as e:
-        logger.error(f"Admin seed failed: {e}")
-        # Non-fatal: app can still start, user can register manually
+        logger.error("admin seed failed", error=str(e))
 
     # Initialize JWKS verifier for Better Auth JWT bridge
     if settings.jwks_enabled:
@@ -106,11 +104,9 @@ async def lifespan(app: FastAPI):
                 frontend_url=settings.frontend_url,
                 issuer=settings.frontend_url,
             )
-            logger.info(
-                f"JWKS verifier initialized for frontend: {settings.frontend_url}"
-            )
+            logger.info("jwks verifier initialized", frontend_url=settings.frontend_url)
         except Exception as e:
-            logger.warning(f"Failed to initialize JWKS verifier: {e}")
+            logger.warning("jwks verifier init failed", error=str(e))
 
     # Runtime security guards
     try:
@@ -118,9 +114,9 @@ async def lifespan(app: FastAPI):
     except RuntimeError:
         if settings.is_production:
             raise
-        logger.warning("Security guard check failed, continuing in dev mode")
+        logger.warning("security guard check failed — continuing in dev mode")
     except Exception as e:
-        logger.warning(f"Security guard check error: {e}")
+        logger.warning("security guard check error", error=str(e))
 
     # Recover any simulation jobs that were in-flight during the last shutdown
     try:
@@ -130,23 +126,21 @@ async def lifespan(app: FastAPI):
         _sf = get_async_session_factory()
         interrupted = await recover_interrupted_jobs(_sf)
         if interrupted:
-            logger.info(f"Marked {interrupted} orphaned simulation job(s) as re-queued")
+            logger.info("orphaned jobs recovered", count=interrupted)
     except Exception as e:
-        logger.debug(f"Simulation job recovery skipped: {e}")
+        logger.debug("simulation job recovery skipped", reason=str(e))
 
     yield
 
     # ---- Graceful Shutdown ----
-    # s6-overlay sends SIGTERM, uvicorn drains in-flight requests (--timeout-graceful-shutdown),
-    # then this cleanup runs. Close the DB engine to release connections cleanly.
-    logger.info("Shutting down...")
+    logger.info("shutting down")
     try:
         from retire.db.engine import engine as db_engine
 
         await db_engine.dispose()
-        logger.info("Database connections closed")
+        logger.info("database connections closed")
     except Exception as e:
-        logger.warning(f"Error during shutdown: {e}")
+        logger.warning("error during shutdown", error=str(e))
 
 
 # OpenAPI Configuration
@@ -171,6 +165,10 @@ OPENAPI_TAGS = [
     {
         "name": "advisor",
         "description": "AI-powered retirement advice and recommendations based on your scenarios.",
+    },
+    {
+        "name": "health",
+        "description": "Liveness and readiness probes for container orchestration and load balancers.",
     },
 ]
 
@@ -225,7 +223,8 @@ def _validate_cors_origins(
     return origins
 
 
-# CORS middleware - uses environment-configured origins
+# CORS middleware — must come before RequestIDMiddleware so that preflight
+# responses also carry the X-Request-ID header.
 _validated_origins = _validate_cors_origins(
     settings.cors_origins_list, allow_credentials=True
 )
@@ -238,6 +237,10 @@ app.add_middleware(
     expose_headers=["X-Request-ID"],
     max_age=3600,
 )
+
+# Request-ID middleware: generates / propagates X-Request-ID and binds
+# structured logging context for the duration of every request.
+app.add_middleware(RequestIDMiddleware)
 
 # API Version 1 Router
 
@@ -254,14 +257,118 @@ api_v1.include_router(jobs_router, prefix="/jobs", tags=["jobs"])
 # Mount versioned API
 app.include_router(api_v1)
 
+# Prometheus /metrics endpoint (auth-gated via RETIRE_METRICS_TOKEN)
+app.include_router(metrics_router)
+
+
+# ---------------------------------------------------------------------------
+# Health endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/live", tags=["health"])
+async def liveness():
+    """Liveness probe — returns 200 immediately if the process is alive.
+
+    Use this for container liveness checks that should restart the pod only
+    when the process itself is dead or deadlocked.  No external dependency
+    checks are performed here.
+    """
+    return {"status": "alive"}
+
+
+@app.get("/ready", tags=["health"])
+async def readiness():
+    """Readiness probe — verifies external dependencies before accepting traffic.
+
+    Checks performed:
+
+    * **Database** — executes ``SELECT 1`` via the async engine.
+    * **JWKS** — fetches ``<frontend_url>/api/auth/jwks`` (only when
+      ``RETIRE_JWKS_ENABLED=true``).
+    * **Alembic** — reports whether the DB schema is at the migration head
+      (non-fatal when Alembic is not yet bootstrapped).
+    * **Ollama** — pings the Ollama health endpoint (only when the advisor
+      feature is configured).
+
+    Returns ``200`` when all enabled checks pass; ``503`` otherwise.
+    """
+    import httpx
+
+    checks: dict = {}
+    ok = True
+
+    # --- Database ---
+    try:
+        from retire.db.engine import engine as db_engine
+        async with db_engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        checks["database"] = "ok"
+    except Exception as e:
+        checks["database"] = f"error: {e}"
+        ok = False
+
+    # --- JWKS ---
+    if settings.jwks_enabled:
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                r = await client.get(f"{settings.frontend_url}/api/auth/jwks")
+                r.raise_for_status()
+            checks["jwks"] = "ok"
+        except Exception as e:
+            checks["jwks"] = f"error: {e}"
+            ok = False
+
+    # --- Alembic migration head ---
+    try:
+        from pathlib import Path as _Path
+        if _Path("alembic.ini").exists():
+            from alembic.config import Config as _AlembicConfig
+            from alembic.runtime.migration import MigrationContext
+            from alembic.script import ScriptDirectory
+            from retire.db.engine import engine as db_engine
+            cfg = _AlembicConfig("alembic.ini")
+            script = ScriptDirectory.from_config(cfg)
+            expected_heads = set(script.get_heads())
+            async with db_engine.connect() as conn:
+                # MigrationContext needs a sync connection
+                sync_conn = await conn.get_raw_connection()
+                ctx = MigrationContext.configure(sync_conn.driver_connection)
+                current_heads = set(ctx.get_current_heads())
+            if expected_heads and current_heads == expected_heads:
+                checks["alembic"] = "at_head"
+            else:
+                checks["alembic"] = f"pending_upgrade (current={current_heads}, head={expected_heads})"
+                ok = False
+        else:
+            checks["alembic"] = "not_configured"
+    except Exception as e:
+        checks["alembic"] = f"check_error: {e}"
+        # Alembic check failure is non-fatal (P1.2 not yet landed)
+
+    # --- Ollama (when configured) ---
+    ollama_host: str = "http://localhost:11434"
+    try:
+        from retire.engine.ollama_advisor import check_ollama_status  # type: ignore[import]
+        ollama_status = await check_ollama_status(host=ollama_host)
+        if ollama_status.get("available"):
+            checks["ollama"] = "ok"
+        else:
+            checks["ollama"] = "unavailable (non-fatal)"
+    except Exception:
+        pass  # Ollama is optional; skip if advisor not installed
+
+    if not ok:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "checks": checks},
+        )
+    return {"status": "ready", "checks": checks}
 
 @app.get("/health", tags=["health"])
 async def health_check():
-    """
-    Health check endpoint with database connectivity verification.
+    """Legacy health endpoint — kept for backward compatibility.
 
-    Returns the API health status and database connection state.
-    Use this endpoint for load balancer health checks and monitoring.
+    Prefer ``/live`` or ``/ready`` for new integrations.
     """
     try:
         from retire.db.engine import engine as db_engine
@@ -270,14 +377,10 @@ async def health_check():
             await conn.execute(text("SELECT 1"))
         return {"status": "healthy", "database": "connected", "version": "1.0.0"}
     except Exception as e:
-        logger.error(f"Health check database connection failed: {e}")
+        logger.error("health check db failure", error=str(e))
         return JSONResponse(
             status_code=503,
-            content={
-                "status": "degraded",
-                "database": "unavailable",
-                "version": "1.0.0",
-            },
+            content={"status": "degraded", "database": "unavailable", "version": "1.0.0"},
         )
 
 
@@ -306,6 +409,7 @@ if static_dir.exists():
 
 def run():
     """Run the development server."""
+    import uvicorn
     uvicorn.run(
         "retire.main:app",
         host=settings.host,

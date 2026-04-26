@@ -31,6 +31,8 @@ dependencies = [
     "cachetools>=5.3,<7",              # TTLCache for bounded in-memory rate limiting
     "alembic>=1.13,<2",            # Schema migrations (upgrade head in entrypoint)
     "aiosqlite>=0.19,<1",          # Async SQLite driver (self-hosted / tests)
+    "structlog>=23.1,<25",         # Structured logging with JSON and dev renderers
+    "prometheus-client>=0.20,<1",  # Prometheus metrics exposition
 ]
 
 [project.optional-dependencies]

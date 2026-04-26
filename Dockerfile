@@ -124,9 +124,10 @@ ENV RETIRE_DEBUG=false
 # Expose API port
 EXPOSE 8000
 
-# Health check - verify response body contains healthy status
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD ["sh", "-c", "curl -fsS --max-time 5 http://localhost:8000/health | grep -q '\"status\":\"healthy\"'"]
+# Readiness probe — checks DB reachability and Alembic migration state.
+# start-period=60s gives the DB time to accept connections on cold start.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl --fail http://localhost:8000/ready | grep -q '"status":"ready"' || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--", "docker-entrypoint.sh"]
 CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000"]
