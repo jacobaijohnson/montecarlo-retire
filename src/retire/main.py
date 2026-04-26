@@ -20,6 +20,7 @@ from retire.api import (
     comparisons_router,
     advisor_router,
     auth_router,
+    jobs_router,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
     db_url = settings.database_url
     try:
         from urllib.parse import urlparse
+
         parsed = urlparse(db_url)
         safe_url = f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 5432}/{parsed.path.lstrip('/')}"
         logger.info(f"Database: {safe_url}")
@@ -48,10 +50,12 @@ async def lifespan(app: FastAPI):
             raise RuntimeError(
                 "CRITICAL: RETIRE_AUTH_SECRET_KEY must be set in production. "
                 "Auto-generated keys invalidate all JWTs on restart. "
-                "Generate a key with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+                'Generate a key with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
             )
         if "localhost" in settings.cors_origins:
-            logger.warning("CORS origins contain localhost in production - security risk!")
+            logger.warning(
+                "CORS origins contain localhost in production - security risk!"
+            )
     else:
         if settings.auth_secret_key_is_auto_generated:
             logger.warning(
@@ -68,6 +72,7 @@ async def lifespan(app: FastAPI):
         db_url = settings.database_url
         if db_url.startswith("sqlite"):
             from retire.db.engine import engine as db_engine
+
             async with db_engine.connect() as conn:
                 await conn.execute(text("PRAGMA journal_mode=WAL"))
                 await conn.execute(text("PRAGMA synchronous=NORMAL"))
@@ -83,6 +88,7 @@ async def lifespan(app: FastAPI):
     try:
         from retire.auth.seed import seed_admin
         from retire.db.engine import get_async_session_factory
+
         factory = get_async_session_factory()
         async with factory() as session:
             await seed_admin(session)
@@ -95,11 +101,14 @@ async def lifespan(app: FastAPI):
     if settings.jwks_enabled:
         try:
             from retire.auth.jwks_verifier import init_jwks_verifier
+
             init_jwks_verifier(
                 frontend_url=settings.frontend_url,
                 issuer=settings.frontend_url,
             )
-            logger.info(f"JWKS verifier initialized for frontend: {settings.frontend_url}")
+            logger.info(
+                f"JWKS verifier initialized for frontend: {settings.frontend_url}"
+            )
         except Exception as e:
             logger.warning(f"Failed to initialize JWKS verifier: {e}")
 
@@ -113,6 +122,18 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Security guard check error: {e}")
 
+    # Recover any simulation jobs that were in-flight during the last shutdown
+    try:
+        from retire.db.jobs import recover_interrupted_jobs
+        from retire.db.engine import get_async_session_factory
+
+        _sf = get_async_session_factory()
+        interrupted = await recover_interrupted_jobs(_sf)
+        if interrupted:
+            logger.info(f"Marked {interrupted} orphaned simulation job(s) as re-queued")
+    except Exception as e:
+        logger.debug(f"Simulation job recovery skipped: {e}")
+
     yield
 
     # ---- Graceful Shutdown ----
@@ -121,6 +142,7 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down...")
     try:
         from retire.db.engine import engine as db_engine
+
         await db_engine.dispose()
         logger.info("Database connections closed")
     except Exception as e:
@@ -227,10 +249,10 @@ api_v1.include_router(scenarios_router, prefix="/scenarios", tags=["scenarios"])
 api_v1.include_router(simulations_router, prefix="/simulations", tags=["simulations"])
 api_v1.include_router(comparisons_router, prefix="/compare", tags=["compare"])
 api_v1.include_router(advisor_router, prefix="/advisor", tags=["advisor"])
+api_v1.include_router(jobs_router, prefix="/jobs", tags=["jobs"])
 
 # Mount versioned API
 app.include_router(api_v1)
-
 
 
 @app.get("/health", tags=["health"])
@@ -243,6 +265,7 @@ async def health_check():
     """
     try:
         from retire.db.engine import engine as db_engine
+
         async with db_engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         return {"status": "healthy", "database": "connected", "version": "1.0.0"}
@@ -250,7 +273,11 @@ async def health_check():
         logger.error(f"Health check database connection failed: {e}")
         return JSONResponse(
             status_code=503,
-            content={"status": "degraded", "database": "unavailable", "version": "1.0.0"}
+            content={
+                "status": "degraded",
+                "database": "unavailable",
+                "version": "1.0.0",
+            },
         )
 
 
@@ -267,7 +294,7 @@ async def api_root():
         "message": "Monte Carlo Retire API",
         "version": "1.0.0",
         "docs": "/docs",
-        "v1": "/api/v1"
+        "v1": "/api/v1",
     }
 
 

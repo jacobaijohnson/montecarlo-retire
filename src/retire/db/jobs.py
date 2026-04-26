@@ -22,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 
-from sqlalchemy import JSON, Column, DateTime, Index, Integer, String, Text, select, text
+from sqlalchemy import JSON, Column, DateTime, Index, Integer, String, Text, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.db.models import Base
@@ -68,8 +68,15 @@ class JobORM(Base):
     error_message: str | None = Column(Text, nullable=True)
 
     # Status tracking
-    status: str = Column(String(20), default=JobStatus.PENDING.value, nullable=False, index=True)
-    priority: int = Column(Integer, default=JobPriority.NORMAL.value, nullable=False, index=True)
+    status: str = Column(
+        String(20), default=JobStatus.PENDING.value, nullable=False, index=True
+    )
+    priority: int = Column(
+        Integer, default=JobPriority.NORMAL.value, nullable=False, index=True
+    )
+
+    # Progress (0–100)
+    progress_pct: float = Column(Integer, default=0, nullable=False)
 
     # Timing
     created_at: datetime = Column(
@@ -80,6 +87,7 @@ class JobORM(Base):
     )
     started_at: datetime | None = Column(DateTime(timezone=True), nullable=True)
     completed_at: datetime | None = Column(DateTime(timezone=True), nullable=True)
+    last_heartbeat: datetime | None = Column(DateTime(timezone=True), nullable=True)
 
     # Retry handling
     attempts: int = Column(Integer, default=0, nullable=False)
@@ -508,3 +516,105 @@ def create_job_worker(
 ) -> JobWorker:
     """Create a job worker instance."""
     return JobWorker(session_factory, worker_id)
+
+
+# ---------------------------------------------------------------------------
+# Module-level convenience helpers (used by API routes and worker process)
+# ---------------------------------------------------------------------------
+
+
+async def enqueue_job(
+    session: AsyncSession,
+    *,
+    kind: str,
+    payload: dict,
+    user_id: Optional[str] = None,
+    queue: str = "default",
+    priority: JobPriority = JobPriority.NORMAL,
+) -> str:
+    """Enqueue a job and return its ID string."""
+    jq = JobQueue(session)
+    job = await jq.enqueue(
+        job_type=kind,
+        payload=payload,
+        queue=queue,
+        priority=priority,
+        user_id=user_id,
+    )
+    return job.id
+
+
+async def fetch_next_job(
+    session: AsyncSession,
+    queue: str = "default",
+    worker_id: Optional[str] = None,
+) -> Optional[JobORM]:
+    """Fetch the next available job using FOR UPDATE SKIP LOCKED."""
+    jq = JobQueue(session)
+    return await jq.fetch_job(queue=queue, worker_id=worker_id)
+
+
+async def update_progress(
+    session: AsyncSession,
+    job_id: str,
+    pct: float,
+) -> None:
+    """Update job progress and emit a pg_notify on 'job_progress' channel.
+
+    The notify payload is ``{"job_id": "<id>", "pct": <float>}`` serialised as
+    text so the SSE handler can parse it without extra decoding.
+    """
+    await session.execute(
+        update(JobORM)
+        .where(JobORM.id == job_id)
+        .values(
+            progress_pct=pct,
+            last_heartbeat=datetime.now(timezone.utc),
+        )
+    )
+    # Emit LISTEN/NOTIFY — only works on PostgreSQL; silently skip on SQLite
+    try:
+        notify_payload = json.dumps({"job_id": job_id, "pct": pct})
+        await session.execute(
+            text("SELECT pg_notify('job_progress', :payload)"),
+            {"payload": notify_payload},
+        )
+    except Exception:
+        pass  # SQLite or PG unavailable — SSE falls back to polling
+
+
+async def recover_interrupted_jobs(session_factory: Any) -> int:
+    """Re-queue jobs that were left in 'running' state from a crashed worker.
+
+    Finds all jobs where status='running' and last_heartbeat is more than
+    5 minutes ago (or NULL), and resets them to 'pending' so the next worker
+    picks them up.
+
+    Returns:
+        Number of jobs re-queued.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=5)
+
+    async with session_factory() as session:
+        result = await session.execute(
+            update(JobORM)
+            .where(
+                JobORM.status == JobStatus.RUNNING.value,
+            )
+            .where(
+                (JobORM.last_heartbeat == None) | (JobORM.last_heartbeat < cutoff)  # noqa: E711
+            )
+            .values(
+                status=JobStatus.PENDING.value,
+                worker_id=None,
+                locked_until=None,
+                started_at=None,
+            )
+            .returning(JobORM.id)
+        )
+        recovered = len(result.fetchall())
+        await session.commit()
+
+    if recovered:
+        logger.info(f"Recovered {recovered} interrupted job(s) → re-queued as pending")
+    return recovered

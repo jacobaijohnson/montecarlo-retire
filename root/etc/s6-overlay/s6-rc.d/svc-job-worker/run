@@ -1,0 +1,11 @@
+#!/bin/sh
+# Job Worker — processes Monte Carlo simulation jobs from the PostgreSQL queue.
+# Managed by s6-overlay; restarts automatically on crash.
+# Concurrency: controlled via RETIRE_WORKER_CONCURRENCY (default 2).
+
+echo "[svc-job-worker] Starting simulation job worker..."
+
+cd /app
+
+exec s6-setuidgid retire \
+    /opt/venv/bin/python -m retire.workers.simulation_worker

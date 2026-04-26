@@ -1,22 +1,19 @@
 """Simulation API endpoints."""
 
-import asyncio
-import json
 import logging
-import queue
-import threading
-
-logger = logging.getLogger(__name__)
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.auth.dependencies import require_auth
 from retire.auth.models import User
 from retire.db.engine import get_db
+from retire.db.jobs import enqueue_job
 from retire.db.repository import ScenarioRepository, SimulationResultRepository
+from retire.engine.simulator import Simulator, SimulationConfig
+from retire.engine.tax_optimizer import TaxOptimizer
 from retire.engine.advanced_monte_carlo import (
     SensitivityAnalyzer,
 )
@@ -26,8 +23,8 @@ from retire.engine.beyond_monte_carlo import (
     WhatIfAnalyzer,
 )
 from retire.engine.memory_guardrails import check_memory_budget
-from retire.engine.simulator import SimulationConfig, Simulator
-from retire.engine.tax_optimizer import TaxOptimizer
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -58,58 +55,39 @@ class SimulationResponse(BaseModel):
     average_tax_rate: float
 
 
-@router.post("/{scenario_id}/run", response_model=SimulationResponse)
+@router.post("/{scenario_id}/run", status_code=202)
 async def run_simulation(
     scenario_id: str,
     request: SimulationRequest = SimulationRequest(),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_auth()),
-):
-    """Run a Monte Carlo simulation for a scenario."""
-    # Get scenario
+) -> dict:
+    """Enqueue a Monte Carlo simulation for a scenario and return 202 + job_id."""
     scenario_repo = ScenarioRepository(db)
     scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
 
-    # Convert to domain model
-    scenario = scenario_repo.orm_to_pydantic(scenario_orm)
-
-    # Pre-flight memory check
-    from retire.engine.memory_guardrails import check_memory_budget
-
-    n_years = scenario.primary.life_expectancy - scenario.primary.current_age + 1
-    ok, message, max_safe = check_memory_budget(request.num_simulations, n_years, 1)
-    if not ok:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Insufficient memory: {message}. Max safe: {max_safe:,} simulations.",
-        )
-
-    # Run simulation
-    config = SimulationConfig(
-        num_simulations=request.num_simulations,
-        random_seed=request.random_seed,
+    job_id = await enqueue_job(
+        db,
+        kind="monte_carlo_simulation",
+        payload={
+            "scenario_id": scenario_id,
+            "num_simulations": request.num_simulations,
+            "random_seed": request.random_seed,
+            "sampling_method": request.sampling_method,
+            "distribution_type": request.distribution_type,
+            "use_regime_switching": request.use_regime_switching,
+        },
+        user_id=user.id,
     )
-    simulator = Simulator(scenario, config)
-    result = simulator.run()
 
-    # Save result
-    result_repo = SimulationResultRepository(db)
-    await result_repo.save(scenario_id, result)
-
-    return SimulationResponse(
-        scenario_id=scenario_id,
-        scenario_name=scenario.name,
-        num_simulations=result.num_simulations,
-        success_rate=result.success_rate,
-        median_final_balance=result.median_final_balance,
-        percentile_5_balance=result.percentile_5_balance,
-        percentile_95_balance=result.percentile_95_balance,
-        average_withdrawal=result.average_withdrawal,
-        average_tax_rate=result.average_effective_tax_rate,
-    )
+    return {
+        "job_id": job_id,
+        "status_url": f"/jobs/{job_id}",
+        "stream_url": f"/jobs/{job_id}/stream",
+    }
 
 
 @router.get("/{scenario_id}/latest")
@@ -139,138 +117,6 @@ async def get_latest_simulation(
         "percentile_95_balance": result.percentile_95_balance,
         "detailed_results": result.detailed_results,
     }
-
-
-@router.get("/{scenario_id}/run-stream")
-async def run_simulation_stream(
-    scenario_id: str,
-    num_simulations: int = 1000,
-    random_seed: int | None = None,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
-):
-    """
-    Run a simulation with Server-Sent Events for progress updates.
-
-    Returns SSE stream with progress events during simulation,
-    followed by the final result.
-    """
-    # Get scenario
-    scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
-
-    if not scenario_orm:
-        raise HTTPException(status_code=404, detail="Scenario not found")
-
-    scenario = scenario_repo.orm_to_pydantic(scenario_orm)
-
-    # Pre-flight memory check
-    n_years = scenario.primary.life_expectancy - scenario.primary.current_age + 1
-    ok, message, max_safe = check_memory_budget(num_simulations, n_years, 1)
-    if not ok:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Insufficient memory: {message}. Max safe: {max_safe:,} simulations.",
-        )
-
-    # Queue for progress updates from simulation thread
-    progress_queue: queue.Queue = queue.Queue()
-
-    def progress_callback(current_year: int, total_years: int, percent: float):
-        """Callback invoked during simulation to report progress."""
-        progress_queue.put(
-            {
-                "event": "progress",
-                "data": {
-                    "current_year": current_year,
-                    "total_years": total_years,
-                    "percent_complete": round(percent, 1),
-                },
-            }
-        )
-
-    # Container for result from thread
-    result_container: dict = {"result": None, "error": None}
-
-    def run_simulation_sync():
-        """Run simulation in a separate thread."""
-        try:
-            config = SimulationConfig(
-                num_simulations=num_simulations,
-                random_seed=random_seed,
-                progress_callback=progress_callback,
-            )
-            simulator = Simulator(scenario, config)
-            result_container["result"] = simulator.run()
-        except Exception:
-            logger.exception("Simulation failed")
-            result_container["error"] = "An error occurred while running the simulation."
-        finally:
-            progress_queue.put({"event": "done"})
-
-    async def event_generator():
-        """Generate SSE events."""
-        # Start simulation in background thread
-        sim_thread = threading.Thread(target=run_simulation_sync)
-        sim_thread.start()
-
-        # Stream progress events
-        while True:
-            try:
-                # Non-blocking check with small timeout
-                msg = await asyncio.get_event_loop().run_in_executor(
-                    None, lambda: progress_queue.get(timeout=0.1)
-                )
-
-                if msg["event"] == "done":
-                    break
-
-                if msg["event"] == "progress":
-                    yield f"event: progress\ndata: {json.dumps(msg['data'])}\n\n"
-
-            except queue.Empty:
-                # No message yet, continue waiting
-                await asyncio.sleep(0.05)
-                continue
-
-        # Wait for thread to finish
-        sim_thread.join()
-
-        # Send final result or error
-        if result_container["error"]:
-            yield f"event: error\ndata: {json.dumps({'error': result_container['error']})}\n\n"
-        else:
-            result = result_container["result"]
-
-            # Save result to database
-            try:
-                result_repo = SimulationResultRepository(db)
-                await result_repo.save(scenario_id, result)
-            except Exception as e:
-                print(f"Warning: Failed to save simulation result: {e}")
-
-            final_data = {
-                "scenario_id": scenario_id,
-                "scenario_name": scenario.name,
-                "num_simulations": result.num_simulations,
-                "success_rate": result.success_rate,
-                "median_final_balance": result.median_final_balance,
-                "percentile_5_balance": result.percentile_5_balance,
-                "percentile_95_balance": result.percentile_95_balance,
-                "average_withdrawal": result.average_withdrawal,
-                "average_tax_rate": result.average_effective_tax_rate,
-            }
-            yield f"event: result\ndata: {json.dumps(final_data)}\n\n"
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",  # Disable nginx buffering
-        },
-    )
 
 
 @router.get("/{scenario_id}/tax-optimization")
@@ -441,9 +287,15 @@ async def run_sensitivity_analysis(
     # Calculate importance contributions
     # Build response with sorted results
     sorted_vars = [tornado_data.variables[i] for i in tornado_data.sorted_indices]
-    sorted_low = [tornado_data.low_impacts[i] * 100 for i in tornado_data.sorted_indices]
-    sorted_high = [tornado_data.high_impacts[i] * 100 for i in tornado_data.sorted_indices]
-    sorted_ranges = [abs(sorted_high[i] - sorted_low[i]) for i in range(len(sorted_vars))]
+    sorted_low = [
+        tornado_data.low_impacts[i] * 100 for i in tornado_data.sorted_indices
+    ]
+    sorted_high = [
+        tornado_data.high_impacts[i] * 100 for i in tornado_data.sorted_indices
+    ]
+    sorted_ranges = [
+        abs(sorted_high[i] - sorted_low[i]) for i in range(len(sorted_vars))
+    ]
 
     # Calculate contribution percentages
     total_range = sum(sorted_ranges) if sum(sorted_ranges) > 0 else 1
@@ -461,7 +313,11 @@ async def run_sensitivity_analysis(
             "contributions": [round(x, 1) for x in contributions],
         },
         "key_insights": generate_sensitivity_insights(
-            sorted_vars, sorted_low, sorted_high, contributions, tornado_data.base_success_rate
+            sorted_vars,
+            sorted_low,
+            sorted_high,
+            contributions,
+            tornado_data.base_success_rate,
         ),
     }
 
@@ -510,7 +366,9 @@ def generate_sensitivity_insights(
     elif base_success >= 0.75:
         insights.append("📊 Your plan is moderately sensitive to key assumptions.")
     else:
-        insights.append("📊 Your plan is highly sensitive to assumptions - consider adjustments.")
+        insights.append(
+            "📊 Your plan is highly sensitive to assumptions - consider adjustments."
+        )
 
     return insights
 
@@ -651,8 +509,12 @@ async def get_what_if_scenarios(
                 "years_below_floor": result.years_below_floor,
                 "ran_out_of_money": result.ran_out_of_money,
                 "ran_out_year": result.ran_out_year,
-                "portfolio_trajectory": [round(x, 0) for x in result.portfolio_trajectory],
-                "spending_trajectory": [round(x, 0) for x in result.spending_trajectory],
+                "portfolio_trajectory": [
+                    round(x, 0) for x in result.portfolio_trajectory
+                ],
+                "spending_trajectory": [
+                    round(x, 0) for x in result.spending_trajectory
+                ],
                 "actions_taken": result.actions_taken[:5],  # Limit to 5 actions for UI
             }
         )
@@ -693,7 +555,9 @@ def generate_what_if_insights(results: list[dict]) -> list[str]:
         )
 
     # Average adjustments needed
-    avg_adjustments = sum(r["adjustments_count"] for r in results) / len(results) if results else 0
+    avg_adjustments = (
+        sum(r["adjustments_count"] for r in results) / len(results) if results else 0
+    )
     if avg_adjustments > 3:
         insights.append(
             f"⚙️ On average, {avg_adjustments:.1f} spending adjustments needed across scenarios"
@@ -814,51 +678,36 @@ async def compare_strategies(
         "base_spending": round(base_spending, 0),
         "guardrails_result": {
             "ending_portfolio": round(comparison["guardrails"]["ending_portfolio"], 0),
-            "total_withdrawals": round(comparison["guardrails"]["total_withdrawals"], 0),
+            "total_withdrawals": round(
+                comparison["guardrails"]["total_withdrawals"], 0
+            ),
             "average_spending": round(comparison["guardrails"]["average_spending"], 0),
             "adjustments": comparison["guardrails"]["adjustments"],
             "ran_out": comparison["guardrails"]["ran_out"],
         },
         "fixed_withdrawal_result": {
-            "ending_portfolio": round(comparison["fixed_withdrawal"]["ending_portfolio"], 0),
-            "total_withdrawals": round(comparison["fixed_withdrawal"]["total_withdrawals"], 0),
-            "average_spending": round(comparison["fixed_withdrawal"]["average_spending"], 0),
+            "ending_portfolio": round(
+                comparison["fixed_withdrawal"]["ending_portfolio"], 0
+            ),
+            "total_withdrawals": round(
+                comparison["fixed_withdrawal"]["total_withdrawals"], 0
+            ),
+            "average_spending": round(
+                comparison["fixed_withdrawal"]["average_spending"], 0
+            ),
             "adjustments": 0,
             "ran_out": comparison["fixed_withdrawal"]["ran_out"],
         },
         "difference": {
-            "portfolio_preserved": round(comparison["difference"]["portfolio_preserved"], 0),
-            "spending_difference": round(comparison["difference"]["spending_difference"], 0),
+            "portfolio_preserved": round(
+                comparison["difference"]["portfolio_preserved"], 0
+            ),
+            "spending_difference": round(
+                comparison["difference"]["spending_difference"], 0
+            ),
         },
-        "recommendation": generate_comparison_recommendation(comparison),
+        "recommendation": comparison["recommendation"],
     }
-
-
-def generate_comparison_recommendation(comparison: dict) -> str:
-    """Generate recommendation based on strategy comparison."""
-    guardrails = comparison["guardrails"]
-    fixed = comparison["fixed_withdrawal"]
-
-    # Check for ruin
-    if guardrails["ran_out"] and not fixed["ran_out"]:
-        return "⚠️ Guardrails still ran out - your withdrawal rate may be too aggressive."
-    if fixed["ran_out"] and not guardrails["ran_out"]:
-        return "✅ Guardrails saved your portfolio! Fixed withdrawal would have failed."
-    if guardrails["ran_out"] and fixed["ran_out"]:
-        return "🛑 Both strategies failed - consider reducing withdrawal rate."
-
-    # Compare outcomes
-    preserved = comparison["difference"]["portfolio_preserved"]
-    spending_diff = comparison["difference"]["spending_difference"]
-
-    if preserved > 0 and spending_diff >= 0:
-        return f"✅ Guardrails wins: Preserved ${preserved:,.0f} more while maintaining similar spending."
-    elif preserved > 0 and spending_diff < 0:
-        return f"⚖️ Trade-off: Guardrails preserved ${preserved:,.0f} more but reduced spending by ${abs(spending_diff):,.0f}/yr."
-    elif preserved <= 0 and spending_diff > 0:
-        return f"💰 Guardrails allowed ${spending_diff:,.0f}/yr more spending but ended with less portfolio."
-    else:
-        return "📊 Results are similar between strategies for this scenario."
 
 
 @router.get("/{scenario_id}/guardrails-config")
@@ -868,10 +717,9 @@ async def get_guardrails_config(
     user: User = Depends(require_auth()),
 ):
     """
-    Get guardrails configuration and current recommended action.
+    Get the current guardrails configuration for a scenario.
 
-    Returns the current guardrails settings and any immediate
-    recommendations based on recent portfolio performance.
+    Returns the default guardrails parameters that can be customized.
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
@@ -882,147 +730,27 @@ async def get_guardrails_config(
 
     scenario = scenario_repo.orm_to_pydantic(scenario_orm)
 
-    # Create guardrails config
-    config = GuardrailsConfig()
-
-    # Calculate spending bounds
     initial_portfolio = scenario.total_balance
     base_spending = initial_portfolio * scenario.withdrawal_rate
-    spending_floor = base_spending * config.spending_floor_percent
-    spending_ceiling = base_spending * config.spending_ceiling_percent
+
+    # Default guardrails config
+    config = GuardrailsConfig()
 
     return {
         "scenario_id": scenario_id,
         "initial_portfolio": round(initial_portfolio, 0),
         "base_spending": round(base_spending, 0),
-        "spending_bounds": {
-            "floor": round(spending_floor, 0),
-            "floor_percent": config.spending_floor_percent * 100,
-            "ceiling": round(spending_ceiling, 0),
-            "ceiling_percent": config.spending_ceiling_percent * 100,
-        },
-        "decline_triggers": {
-            "mild": {
-                "threshold_percent": config.mild_decline_threshold * 100,
-                "adjustment_percent": config.mild_decline_adjustment * 100,
-            },
-            "moderate": {
-                "threshold_percent": config.moderate_decline_threshold * 100,
-                "adjustment_percent": config.moderate_decline_adjustment * 100,
-            },
-            "severe": {
-                "threshold_percent": config.severe_decline_threshold * 100,
-                "adjustment_percent": config.severe_decline_adjustment * 100,
-            },
-        },
-        "surge_triggers": {
-            "mild": {
-                "threshold_percent": config.mild_surge_threshold * 100,
-                "adjustment_percent": config.mild_surge_adjustment * 100,
-            },
-            "strong": {
-                "threshold_percent": config.strong_surge_threshold * 100,
-                "cap_percent": config.strong_surge_cap * 100,
-            },
-        },
-        "recovery_settings": {
-            "threshold_percent": config.recovery_threshold * 100,
-            "gradual_steps": config.gradual_recovery_steps,
-        },
-        "explanation": {
-            "title": "How Guardrails Work",
+        "withdrawal_rate": scenario.withdrawal_rate,
+        "guardrails": {
+            "ceiling_pct": config.ceiling_pct,
+            "floor_pct": config.floor_pct,
+            "raise_pct": config.raise_pct,
+            "cut_pct": config.cut_pct,
             "description": (
-                "Guardrails dynamically adjust your spending based on portfolio performance. "
-                "When markets drop, you reduce spending to preserve capital. When markets surge, "
-                "you can increase spending. This helps avoid the 'pass/fail' mentality of "
-                "traditional Monte Carlo analysis."
+                f"If portfolio grows {config.ceiling_pct*100:.0f}%+ above initial, "
+                f"increase spending by {config.raise_pct*100:.0f}%. "
+                f"If it drops {config.floor_pct*100:.0f}%+ below initial, "
+                f"cut spending by {config.cut_pct*100:.0f}%."
             ),
-            "key_benefits": [
-                "🛡️ Protects against sequence of returns risk",
-                "📈 Allows you to spend more in good times",
-                "⚖️ Balances lifestyle vs portfolio preservation",
-                "🔄 Adapts to real market conditions",
-            ],
         },
     }
-
-
-@router.post("/{scenario_id}/guardrails-simulate")
-async def simulate_guardrails_year(
-    scenario_id: str,
-    current_portfolio: float = Query(..., description="Current portfolio value"),
-    market_return: float = Query(
-        ..., description="Most recent annual return (e.g., -0.15 for -15%)"
-    ),
-    inflation_rate: float = Query(default=0.03, description="Current inflation rate"),
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth()),
-):
-    """
-    Simulate a single year with guardrails strategy.
-
-    Given current portfolio value and recent market performance,
-    returns the recommended withdrawal and any actions to take.
-
-    This endpoint is useful for real-time decision making.
-    """
-    # Get scenario
-    scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
-
-    if not scenario_orm:
-        raise HTTPException(status_code=404, detail="Scenario not found")
-
-    scenario = scenario_repo.orm_to_pydantic(scenario_orm)
-
-    # Create guardrails strategy
-    initial_portfolio = scenario.total_balance
-    base_spending = initial_portfolio * scenario.withdrawal_rate
-
-    strategy = GuardrailsStrategy(
-        initial_portfolio=initial_portfolio,
-        base_spending=base_spending,
-    )
-
-    # Update peak if current is higher
-    strategy.peak_portfolio = max(initial_portfolio, current_portfolio)
-
-    # Calculate recommended withdrawal
-    recommended, action = strategy.calculate_withdrawal(
-        current_portfolio=current_portfolio,
-        market_return=market_return,
-        inflation_rate=inflation_rate,
-    )
-
-    # Get current band
-    band = strategy.get_current_band(current_portfolio)
-
-    response = {
-        "scenario_id": scenario_id,
-        "current_portfolio": round(current_portfolio, 0),
-        "market_return_pct": round(market_return * 100, 1),
-        "recommended_withdrawal": round(recommended, 0),
-        "recommended_monthly": round(recommended / 12, 0),
-        "spending_band": {
-            "floor": round(band.floor, 0),
-            "base": round(band.base, 0),
-            "ceiling": round(band.ceiling, 0),
-        },
-        "portfolio_status": {
-            "vs_initial": round((current_portfolio / initial_portfolio - 1) * 100, 1),
-            "vs_peak": round((current_portfolio / strategy.peak_portfolio - 1) * 100, 1),
-        },
-    }
-
-    if action:
-        response["action"] = {
-            "trigger": action.trigger.value,
-            "adjustment_percent": round(action.adjustment_percent, 1),
-            "reason": action.reason,
-            "urgency": action.urgency,
-        }
-    else:
-        response["action"] = None
-        response["status"] = "✅ No adjustment needed - continue current spending"
-
-    return response
