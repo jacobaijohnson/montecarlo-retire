@@ -1,6 +1,9 @@
 """Account types and tax treatment models."""
 
+from datetime import date
+from decimal import Decimal
 from enum import Enum
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, computed_field, field_validator
 
@@ -63,20 +66,33 @@ EXPENSE_RATIO_ACTIVE_HIGH = 0.01  # 1.00% - Typical active mutual funds
 EXPENSE_RATIO_MAX = 0.05  # 5.00% - Maximum allowed (anything higher is a scam)
 
 
+class CostBasisLot(BaseModel):
+    """A single acquisition lot for FIFO/LIFO/specific-lot cost-basis tracking."""
+
+    acquired_date: date
+    quantity: Decimal
+    cost_per_share: Decimal
+
+    @property
+    def total_cost(self) -> Decimal:
+        """Total cost basis of this lot."""
+        return self.quantity * self.cost_per_share
+
+
 class Account(BaseModel):
     """A single investment account."""
 
-    id: str | None = None
+    id: Optional[str] = None
     name: str
     account_type: AccountType
     owner: str = "primary"  # "primary" or "spouse"
 
     # Provider information (for provider-specific guidance)
-    provider: str | None = Field(
+    provider: Optional[str] = Field(
         default=None,
         description="Financial service provider (e.g., 'fidelity_netbenefits', 'vanguard'). Used for provider-specific guidance.",
     )
-    provider_account_id: str | None = Field(
+    provider_account_id: Optional[str] = Field(
         default=None,
         description="Optional account identifier for user reference (not sent anywhere)",
     )
@@ -85,13 +101,24 @@ class Account(BaseModel):
     balance: float
     cost_basis: float = Field(default=0)
 
+    # Per-lot cost basis tracking (FIFO / LIFO / AVERAGE).
+    # When non-empty, these lots take precedence over the scalar ``cost_basis``
+    # for capital-gains computations.  Defaults to an empty list for full
+    # backward compatibility — existing code that only sets ``cost_basis``
+    # continues to work unchanged.
+    lots: list[CostBasisLot] = Field(default_factory=list)
+    cost_basis_method: Literal["FIFO", "LIFO", "AVERAGE"] = Field(
+        default="FIFO",
+        description="Method used to determine which shares are sold first.",
+    )
+
     # Contributions (accumulation phase)
     annual_contribution: float = Field(default=0)
-    contribution_start_age: int | None = Field(
+    contribution_start_age: Optional[int] = Field(
         default=None,
         description="Age at which contributions start. If None, contributions start immediately.",
     )
-    contribution_end_age: int | None = Field(
+    contribution_end_age: Optional[int] = Field(
         default=None,
         description="Age at which contributions stop. If None, contributions continue until retirement.",
     )
@@ -155,7 +182,9 @@ class Account(BaseModel):
     def validate_balance(cls, v: float) -> float:
         """Validate balance is non-negative."""
         if v < 0:
-            raise ValueError(f"Account balance must be non-negative (>= 0). Received: ${v:,.2f}")
+            raise ValueError(
+                f"Account balance must be non-negative (>= 0). Received: ${v:,.2f}"
+            )
         return v
 
     @field_validator("name")
@@ -184,7 +213,9 @@ class Account(BaseModel):
     def validate_cost_basis(cls, v: float, info) -> float:
         """Validate cost basis is non-negative and doesn't exceed balance."""
         if v < 0:
-            raise ValueError(f"Cost basis must be non-negative (>= 0). Received: ${v:,.2f}")
+            raise ValueError(
+                f"Cost basis must be non-negative (>= 0). Received: ${v:,.2f}"
+            )
 
         balance = info.data.get("balance", 0)
         if v > balance:
@@ -192,3 +223,51 @@ class Account(BaseModel):
                 f"Cost basis (${v:,.2f}) cannot exceed account balance (${balance:,.2f})"
             )
         return v
+
+    def realized_gains_for_sale(self, shares_sold: Decimal) -> Decimal:
+        """Compute realized capital gains when selling ``shares_sold`` shares.
+
+        Applies ``cost_basis_method`` (FIFO / LIFO / AVERAGE) against ``lots``.
+        Falls back to the scalar ``cost_basis`` proportional-gains approach when
+        no lots are defined (backward-compatible path).
+
+        Args:
+            shares_sold: Number of shares to sell (must be <= total lot quantity).
+
+        Returns:
+            Realized gain (positive) or loss (negative) in dollar terms.
+        """
+        if not self.lots:
+            # Backward-compat: proportion of total balance is gain
+            gain_per_share = Decimal(str(self.balance)) - Decimal(str(self.cost_basis))
+            return gain_per_share * shares_sold
+
+        ordered_lots: list[CostBasisLot]
+        if self.cost_basis_method == "FIFO":
+            ordered_lots = sorted(self.lots, key=lambda lot: lot.acquired_date)
+        elif self.cost_basis_method == "LIFO":
+            ordered_lots = sorted(
+                self.lots, key=lambda lot: lot.acquired_date, reverse=True
+            )
+        else:  # AVERAGE
+            total_qty = sum(lot.quantity for lot in self.lots)
+            total_cost = sum(lot.total_cost for lot in self.lots)
+            avg_cost = total_cost / total_qty if total_qty else Decimal(0)
+            # For AVERAGE, current market price per share is needed; use balance/qty
+            total_balance = Decimal(str(self.balance))
+            price_per_share = total_balance / total_qty if total_qty else Decimal(0)
+            return (price_per_share - avg_cost) * shares_sold
+
+        realized = Decimal(0)
+        remaining_to_sell = shares_sold
+        for lot in ordered_lots:
+            if remaining_to_sell <= 0:
+                break
+            qty_from_lot = min(lot.quantity, remaining_to_sell)
+            total_qty = sum(lot_item.quantity for lot_item in self.lots)
+            price_per_share = (
+                Decimal(str(self.balance)) / total_qty if total_qty else Decimal(0)
+            )
+            realized += (price_per_share - lot.cost_per_share) * qty_from_lot
+            remaining_to_sell -= qty_from_lot
+        return realized

@@ -1,6 +1,7 @@
 """Required Minimum Distribution (RMD) calculator."""
 
 import logging
+from typing import Optional
 
 import numpy as np
 from numpy.typing import NDArray
@@ -267,7 +268,7 @@ def qualifies_for_spouse_exception(
     return age_difference > 10
 
 
-def _lookup_joint_life_factor(owner_age: int, spouse_age: int) -> float | None:
+def _lookup_joint_life_factor(owner_age: int, spouse_age: int) -> Optional[float]:
     """Look up the Joint Life Expectancy factor for an (owner, spouse) age pair.
 
     If the exact pair is not in the table, interpolates between the nearest
@@ -287,7 +288,9 @@ def _lookup_joint_life_factor(owner_age: int, spouse_age: int) -> float | None:
 
     # Find entries for this owner age and interpolate
     entries = {
-        s_age: factor for (o_age, s_age), factor in JOINT_LIFE_TABLE.items() if o_age == owner_age
+        s_age: factor
+        for (o_age, s_age), factor in JOINT_LIFE_TABLE.items()
+        if o_age == owner_age
     }
     if not entries:
         return None
@@ -309,6 +312,21 @@ def _lookup_joint_life_factor(owner_age: int, spouse_age: int) -> float | None:
     return entries[lower_age] + fraction * (entries[upper_age] - entries[lower_age])
 
 
+def get_rmd_start_age(birth_year: int) -> int:
+    """Return the RMD start age based on birth year (SECURE 2.0 Act).
+
+    - Born 1950 or earlier: age 72 (original SECURE Act)
+    - Born 1951–1959: age 73 (SECURE 2.0 first phase)
+    - Born 1960 or later: age 75 (SECURE 2.0 second phase)
+    """
+    if birth_year >= 1960:
+        return 75
+    elif birth_year >= 1951:
+        return 73
+    else:
+        return 72
+
+
 class RMDCalculator:
     """Calculate Required Minimum Distributions from pre-tax accounts."""
 
@@ -322,7 +340,7 @@ class RMDCalculator:
         expected_return: float = None,
         inflation_rate: float = None,
         beneficiary_is_spouse: bool = False,
-        spouse_birth_year: int | None = None,
+        spouse_birth_year: Optional[int] = None,
     ):
         """
         Initialize RMD calculator.
@@ -391,7 +409,7 @@ class RMDCalculator:
             spouse_birth_year=spouse_birth_year,
         )
 
-    def _spouse_age_for_owner_age(self, owner_age: int) -> int | None:
+    def _spouse_age_for_owner_age(self, owner_age: int) -> Optional[int]:
         """Derive the spouse's age from birth years and the owner's current age.
 
         Args:
@@ -523,7 +541,7 @@ class RMDCalculator:
                 else self.DEFAULT_INFLATION_RATE
             )
 
-        from retire.utils.money import Decimal, money_round, to_decimal, to_float
+        from retire.utils.money import to_decimal, to_float, money_round, Decimal
 
         projections = []
         balance_d = to_decimal(initial_balance)

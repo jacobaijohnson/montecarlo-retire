@@ -35,12 +35,12 @@ except ImportError:
 # Correlation between starting CAPE and 30-year SWR is 0.77
 CAPE_WITHDRAWAL_ADJUSTMENTS = {
     # (min_cape, max_cape): base_adjustment
-    (0, 10): 0.015,      # Very cheap: +1.5% (can withdraw up to 5.5%)
-    (10, 15): 0.010,     # Cheap: +1.0%
-    (15, 20): 0.005,     # Average: +0.5%
-    (20, 25): 0.0,       # Elevated: no adjustment
-    (25, 30): -0.005,    # Expensive: -0.5%
-    (30, 50): -0.010,    # Very expensive: -1.0% (withdraw 3.0%)
+    (0, 10): 0.015,  # Very cheap: +1.5% (can withdraw up to 5.5%)
+    (10, 15): 0.010,  # Cheap: +1.0%
+    (15, 20): 0.005,  # Average: +0.5%
+    (20, 25): 0.0,  # Elevated: no adjustment
+    (25, 30): -0.005,  # Expensive: -0.5%
+    (30, 50): -0.010,  # Very expensive: -1.0% (withdraw 3.0%)
 }
 
 
@@ -67,9 +67,9 @@ def get_cape_adjusted_withdrawal_rate(
         if min_cape <= current_cape < max_cape:
             adjustment = adj
             if adj > 0:
-                explanation = f"CAPE of {current_cape:.1f} is below average. Safe to withdraw {adj*100:+.1f}% more."
+                explanation = f"CAPE of {current_cape:.1f} is below average. Safe to withdraw {adj * 100:+.1f}% more."
             elif adj < 0:
-                explanation = f"CAPE of {current_cape:.1f} is elevated. Reduce withdrawal by {abs(adj)*100:.1f}%."
+                explanation = f"CAPE of {current_cape:.1f} is elevated. Reduce withdrawal by {abs(adj) * 100:.1f}%."
             else:
                 explanation = f"CAPE of {current_cape:.1f} is near historical average. Base rate appropriate."
             break
@@ -80,68 +80,53 @@ def get_cape_adjusted_withdrawal_rate(
 
     return adjusted_rate, explanation
 
+
 # IRMAA thresholds by year (CMS published).
 # These ARE inflation-indexed annually by CMS, unlike NIIT thresholds.
 IRMAA_THRESHOLDS_BY_YEAR = {
     2024: {
         "single": [
-            (103_000, (244.60 - 174.70) * 12),   # Tier 1: MAGI > $103k
-            (129_000, (349.40 - 174.70) * 12),   # Tier 2: MAGI > $129k
-            (161_000, (454.20 - 174.70) * 12),   # Tier 3: MAGI > $161k
-            (193_000, (559.00 - 174.70) * 12),   # Tier 4: MAGI > $193k
-            (500_000, (594.00 - 174.70) * 12),   # Tier 5: MAGI > $500k
+            (103_000, (244.60 - 174.70) * 12),  # Tier 1: MAGI > $103k
+            (129_000, (349.40 - 174.70) * 12),  # Tier 2: MAGI > $129k
+            (161_000, (454.20 - 174.70) * 12),  # Tier 3: MAGI > $161k
+            (193_000, (559.00 - 174.70) * 12),  # Tier 4: MAGI > $193k
+            (500_000, (594.00 - 174.70) * 12),  # Tier 5: MAGI > $500k
         ],
         "mfj": [
-            (206_000, (244.60 - 174.70) * 12),   # Tier 1: MAGI > $206k
-            (258_000, (349.40 - 174.70) * 12),   # Tier 2: MAGI > $258k
-            (322_000, (454.20 - 174.70) * 12),   # Tier 3: MAGI > $322k
-            (386_000, (559.00 - 174.70) * 12),   # Tier 4: MAGI > $386k
-            (750_000, (594.00 - 174.70) * 12),   # Tier 5: MAGI > $750k
+            (206_000, (244.60 - 174.70) * 12),  # Tier 1: MAGI > $206k
+            (258_000, (349.40 - 174.70) * 12),  # Tier 2: MAGI > $258k
+            (322_000, (454.20 - 174.70) * 12),  # Tier 3: MAGI > $322k
+            (386_000, (559.00 - 174.70) * 12),  # Tier 4: MAGI > $386k
+            (750_000, (594.00 - 174.70) * 12),  # Tier 5: MAGI > $750k
         ],
     },
     2025: {
         "single": [
-            (106_000, (244.60 - 174.70) * 12),   # Tier 1: MAGI > $106k
-            (133_500, (349.40 - 174.70) * 12),   # Tier 2: MAGI > $133.5k
-            (167_000, (454.20 - 174.70) * 12),   # Tier 3: MAGI > $167k
-            (200_000, (559.00 - 174.70) * 12),   # Tier 4: MAGI > $200k
-            (500_000, (594.00 - 174.70) * 12),   # Tier 5: MAGI > $500k
+            (106_000, (244.60 - 174.70) * 12),  # Tier 1: MAGI > $106k
+            (133_500, (349.40 - 174.70) * 12),  # Tier 2: MAGI > $133.5k
+            (167_000, (454.20 - 174.70) * 12),  # Tier 3: MAGI > $167k
+            (200_000, (559.00 - 174.70) * 12),  # Tier 4: MAGI > $200k
+            (500_000, (594.00 - 174.70) * 12),  # Tier 5: MAGI > $500k
         ],
         "mfj": [
-            (212_000, (244.60 - 174.70) * 12),   # Tier 1: MAGI > $212k
-            (267_000, (349.40 - 174.70) * 12),   # Tier 2: MAGI > $267k
-            (334_000, (454.20 - 174.70) * 12),   # Tier 3: MAGI > $334k
-            (400_000, (559.00 - 174.70) * 12),   # Tier 4: MAGI > $400k
-            (750_000, (594.00 - 174.70) * 12),   # Tier 5: MAGI > $750k
+            (212_000, (244.60 - 174.70) * 12),  # Tier 1: MAGI > $212k
+            (267_000, (349.40 - 174.70) * 12),  # Tier 2: MAGI > $267k
+            (334_000, (454.20 - 174.70) * 12),  # Tier 3: MAGI > $334k
+            (400_000, (559.00 - 174.70) * 12),  # Tier 4: MAGI > $400k
+            (750_000, (594.00 - 174.70) * 12),  # Tier 5: MAGI > $750k
         ],
     },
 }
 
 
-def get_irmaa_thresholds(is_married: bool = False, year: int = 2024) -> list[tuple[float, float]]:
-    """Get IRMAA thresholds for a given year and filing status.
-
-    For years beyond the latest table entry, thresholds are projected forward
-    using a 3% CPI approximation (CMS typically adjusts IRMAA annually with
-    inflation).
-    """
-    available_years = sorted(IRMAA_THRESHOLDS_BY_YEAR.keys())
-    if year in IRMAA_THRESHOLDS_BY_YEAR:
-        data_year = year
-    elif year < available_years[0]:
-        data_year = available_years[0]
-    else:
-        # Project forward from latest table entry using CPI
-        data_year = available_years[-1]
+def get_irmaa_thresholds(
+    is_married: bool = False, year: int = 2024
+) -> list[tuple[float, float]]:
+    """Get IRMAA thresholds for a given year and filing status."""
+    if year not in IRMAA_THRESHOLDS_BY_YEAR:
+        year = max(IRMAA_THRESHOLDS_BY_YEAR.keys())
     key = "mfj" if is_married else "single"
-    base_thresholds = IRMAA_THRESHOLDS_BY_YEAR[data_year][key]
-    if year <= data_year:
-        return base_thresholds
-    # Apply CPI inflation to both threshold amounts and surcharge amounts
-    _CPI = 0.03
-    years_ahead = year - data_year
-    factor = (1 + _CPI) ** years_ahead
-    return [(threshold * factor, surcharge * factor) for threshold, surcharge in base_thresholds]
+    return IRMAA_THRESHOLDS_BY_YEAR[year][key]
 
 
 # Keep backward compatibility
@@ -158,43 +143,61 @@ IRMAA_LOOKBACK_YEARS = 2
 # Table shows distribution period (divisor) by age
 # Used for account owners whose spouse is not more than 10 years younger
 RMD_UNIFORM_LIFETIME_TABLE = {
-    72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9, 78: 22.0, 79: 21.1,
-    80: 20.2, 81: 19.4, 82: 18.5, 83: 17.7, 84: 16.8, 85: 16.0, 86: 15.2, 87: 14.4,
-    88: 13.7, 89: 12.9, 90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9,
-    96: 8.4, 97: 7.8, 98: 7.3, 99: 6.8, 100: 6.4, 101: 6.0, 102: 5.6, 103: 5.2,
-    104: 4.9, 105: 4.6, 106: 4.3, 107: 4.1, 108: 3.9, 109: 3.7, 110: 3.5, 111: 3.4,
-    112: 3.3, 113: 3.1, 114: 3.0, 115: 2.9, 116: 2.8, 117: 2.7, 118: 2.5, 119: 2.3,
+    72: 27.4,
+    73: 26.5,
+    74: 25.5,
+    75: 24.6,
+    76: 23.7,
+    77: 22.9,
+    78: 22.0,
+    79: 21.1,
+    80: 20.2,
+    81: 19.4,
+    82: 18.5,
+    83: 17.7,
+    84: 16.8,
+    85: 16.0,
+    86: 15.2,
+    87: 14.4,
+    88: 13.7,
+    89: 12.9,
+    90: 12.2,
+    91: 11.5,
+    92: 10.8,
+    93: 10.1,
+    94: 9.5,
+    95: 8.9,
+    96: 8.4,
+    97: 7.8,
+    98: 7.3,
+    99: 6.8,
+    100: 6.4,
+    101: 6.0,
+    102: 5.6,
+    103: 5.2,
+    104: 4.9,
+    105: 4.6,
+    106: 4.3,
+    107: 4.1,
+    108: 3.9,
+    109: 3.7,
+    110: 3.5,
+    111: 3.4,
+    112: 3.3,
+    113: 3.1,
+    114: 3.0,
+    115: 2.9,
+    116: 2.8,
+    117: 2.7,
+    118: 2.5,
+    119: 2.3,
     120: 2.0,
-}
-
-# SECURE 2.0 Act changed RMD start age:
-# - Born 1951-1959: RMD starts at age 73
-# - Born 1960+: RMD starts at age 75
-RMD_START_AGE_BY_BIRTH_YEAR = {
-    "pre_1951": 72,  # Original SECURE Act rules (already past this)
-    "1951_1959": 73,  # SECURE 2.0 first phase
-    "1960_plus": 75,  # SECURE 2.0 second phase
 }
 
 logger = logging.getLogger(__name__)
 
-
-def get_rmd_start_age(birth_year: int) -> int:
-    """
-    Get the RMD start age based on birth year (SECURE 2.0 Act).
-
-    Args:
-        birth_year: Year of birth
-
-    Returns:
-        Age at which RMDs must begin
-    """
-    if birth_year < 1951:
-        return RMD_START_AGE_BY_BIRTH_YEAR["pre_1951"]
-    elif birth_year <= 1959:
-        return RMD_START_AGE_BY_BIRTH_YEAR["1951_1959"]
-    else:
-        return RMD_START_AGE_BY_BIRTH_YEAR["1960_plus"]
+# Single source of truth for RMD start age is rmd.py; import it here.
+from retire.engine.rmd import get_rmd_start_age  # noqa: E402
 
 
 def get_rmd_divisor(age: int) -> float:
@@ -259,7 +262,9 @@ def calculate_rmd(
     # Calculate RMD
     rmd = pretax_balance / divisor
 
-    explanation = f"Age {age}: ${pretax_balance:,.0f} ÷ {divisor} = ${rmd:,.2f} RMD required"
+    explanation = (
+        f"Age {age}: ${pretax_balance:,.0f} ÷ {divisor} = ${rmd:,.2f} RMD required"
+    )
 
     return rmd, explanation
 
@@ -268,18 +273,30 @@ def calculate_rmd_vectorized(
     pretax_balances: NDArray,
     ages: NDArray,
     rmd_start_age: int = 73,
+    birth_year: Optional[int] = None,
 ) -> NDArray:
     """
     Vectorized RMD calculation for Monte Carlo simulations.
 
+    When ``birth_year`` is provided the RMD start age is derived from
+    ``get_rmd_start_age(birth_year)`` (SECURE 2.0 cohort-aware logic):
+    - Born ≤ 1950 → 72
+    - Born 1951–1959 → 73
+    - Born ≥ 1960 → 75
+    The explicit ``rmd_start_age`` parameter is only used as a fallback when
+    ``birth_year`` is not supplied, preserving backward compatibility.
+
     Args:
         pretax_balances: Array of pre-tax balances (n_simulations,)
         ages: Array of ages or single age value
-        rmd_start_age: Age at which RMDs begin (default 73 per SECURE 2.0)
+        rmd_start_age: Fallback start age when birth_year is not provided.
+        birth_year: Year of birth; when given, overrides rmd_start_age.
 
     Returns:
         Array of RMD amounts (n_simulations,)
     """
+    if birth_year is not None:
+        rmd_start_age = get_rmd_start_age(birth_year)
     # Handle scalar age
     if np.isscalar(ages):
         age = int(ages)
@@ -302,24 +319,24 @@ def calculate_rmd_vectorized(
     return rmds
 
 
-def get_irmaa_threshold(is_married: bool = False, year: int = 2024) -> float:
+def get_irmaa_threshold(is_married: bool = False) -> float:
     """
-    Get the first IRMAA threshold based on filing status and year.
+    Get the first IRMAA threshold based on filing status.
 
     Args:
         is_married: True for Married Filing Jointly, False for Single
-        year: The MAGI year (IRMAA uses income from 2 years prior to Medicare year)
 
     Returns:
         Income threshold above which IRMAA surcharges apply
     """
-    thresholds = get_irmaa_thresholds(is_married, year)
-    return thresholds[0][0]
+    if is_married:
+        return IRMAA_THRESHOLDS_MFJ[0][0]  # $206,000
+    return IRMAA_THRESHOLDS_SINGLE[0][0]  # $103,000
 
 
-def get_irmaa_surcharge(magi: float, is_married: bool = False, year: int = 2024) -> float:
+def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
     """
-    Calculate IRMAA surcharge based on MAGI, filing status, and year.
+    Calculate IRMAA surcharge based on MAGI and filing status.
 
     IRMAA affects Medicare Part B and D premiums when MAGI exceeds thresholds.
     Note: IRMAA uses MAGI from 2 years prior (lookback period).
@@ -327,12 +344,11 @@ def get_irmaa_surcharge(magi: float, is_married: bool = False, year: int = 2024)
     Args:
         magi: Modified Adjusted Gross Income
         is_married: True for Married Filing Jointly, False for Single
-        year: The MAGI year used for threshold lookup
 
     Returns:
         Annual IRMAA surcharge amount (Part B only)
     """
-    thresholds = get_irmaa_thresholds(is_married, year)
+    thresholds = IRMAA_THRESHOLDS_MFJ if is_married else IRMAA_THRESHOLDS_SINGLE
 
     surcharge = 0.0
     for threshold, annual_surcharge in thresholds:
@@ -345,7 +361,9 @@ def get_irmaa_surcharge(magi: float, is_married: bool = False, year: int = 2024)
     return surcharge
 
 
-def get_irmaa_safe_income(current_income: float, is_married: bool = False) -> tuple[float, float]:
+def get_irmaa_safe_income(
+    current_income: float, is_married: bool = False
+) -> tuple[float, float]:
     """
     Calculate safe income space before triggering IRMAA.
 
@@ -358,7 +376,7 @@ def get_irmaa_safe_income(current_income: float, is_married: bool = False) -> tu
         - remaining_space: How much income can be added before hitting IRMAA
         - first_threshold: The first IRMAA threshold
     """
-    first_threshold = get_irmaa_threshold(is_married, year=2024)
+    first_threshold = get_irmaa_threshold(is_married)
     remaining_space = max(0, first_threshold - current_income)
     return remaining_space, first_threshold
 
@@ -387,9 +405,9 @@ def get_irmaa_impact_analysis(
         - medicare_impact_age: Age when this income affects Medicare premiums
         - in_irmaa_window: Whether currently in the IRMAA-sensitive window
     """
-    first_threshold = get_irmaa_threshold(is_married, year=2024)
+    first_threshold = get_irmaa_threshold(is_married)
     threshold_gap = first_threshold - proposed_income
-    surcharge = get_irmaa_surcharge(proposed_income, is_married, year=2024)
+    surcharge = get_irmaa_surcharge(proposed_income, is_married)
     triggers_irmaa = surcharge > 0
 
     # IRMAA uses income from 2 years prior
@@ -413,6 +431,7 @@ def get_irmaa_impact_analysis(
 # TypedDict for withdrawal optimization results
 class WithdrawalResult(TypedDict):
     """Result of optimal withdrawal calculation."""
+
     pretax: float
     roth: float
     taxable: float
@@ -421,6 +440,7 @@ class WithdrawalResult(TypedDict):
 
 class WithdrawalStrategyType(str, Enum):
     """Types of withdrawal strategies."""
+
     FIXED_PERCENTAGE = "fixed_percentage"
     FIXED_DOLLAR = "fixed_dollar"
     DYNAMIC_PERCENTAGE = "dynamic_percentage"
@@ -538,7 +558,9 @@ class FixedDollarStrategy(WithdrawalStrategy):
         **kwargs,
     ) -> NDArray:
         """Vectorized fixed dollar withdrawal for all simulations."""
-        withdrawal = np.full_like(portfolio_balance, self.annual_amount * inflation_cumulative)
+        withdrawal = np.full_like(
+            portfolio_balance, self.annual_amount * inflation_cumulative
+        )
         return np.minimum(withdrawal, portfolio_balance)
 
 
@@ -574,7 +596,9 @@ class DynamicPercentageStrategy(WithdrawalStrategy):
         self.ceiling_rate = ceiling_rate
         self.adjustment_threshold = adjustment_threshold
         self.adjustment_amount = adjustment_amount
-        self.inflation_rate = inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
+        self.inflation_rate = (
+            inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
+        )
 
     def calculate_withdrawal(
         self,
@@ -623,20 +647,26 @@ class DynamicPercentageStrategy(WithdrawalStrategy):
         if year == 0 or prior_withdrawal is None:
             return portfolio_balance * self.initial_rate
 
-        current_rate = np.where(portfolio_balance > 0, prior_withdrawal / portfolio_balance, 0.0)
+        current_rate = np.where(
+            portfolio_balance > 0, prior_withdrawal / portfolio_balance, 0.0
+        )
 
         # Start with inflation-adjusted prior withdrawal
         withdrawal = prior_withdrawal * (1 + self.inflation_rate)
 
         # Apply ceiling rule: reduce if rate > ceiling
-        withdrawal = np.where(current_rate > self.ceiling_rate,
-                              prior_withdrawal * (1 - self.adjustment_amount),
-                              withdrawal)
+        withdrawal = np.where(
+            current_rate > self.ceiling_rate,
+            prior_withdrawal * (1 - self.adjustment_amount),
+            withdrawal,
+        )
 
         # Apply floor rule: increase if rate < floor
-        withdrawal = np.where(current_rate < self.floor_rate,
-                              prior_withdrawal * (1 + self.adjustment_amount),
-                              withdrawal)
+        withdrawal = np.where(
+            current_rate < self.floor_rate,
+            prior_withdrawal * (1 + self.adjustment_amount),
+            withdrawal,
+        )
 
         # Cap at ceiling_rate * portfolio
         max_withdrawal = portfolio_balance * self.ceiling_rate
@@ -673,7 +703,9 @@ class GuardrailsStrategy(WithdrawalStrategy):
         self.upper_guardrail = upper_guardrail
         self.lower_guardrail = lower_guardrail
         self.adjustment_to_rate = adjustment_to_rate
-        self.inflation_rate = inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
+        self.inflation_rate = (
+            inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
+        )
 
     def calculate_withdrawal(
         self,
@@ -727,19 +759,47 @@ class GuardrailsStrategy(WithdrawalStrategy):
         withdrawal = prior_withdrawal * (1 + self.inflation_rate)
 
         # Lower guardrail breach: portfolio grew, increase spending
-        withdrawal = np.where(implied_rate <= self.lower_guardrail,
-                              portfolio_balance * self.adjustment_to_rate,
-                              withdrawal)
+        withdrawal = np.where(
+            implied_rate <= self.lower_guardrail,
+            portfolio_balance * self.adjustment_to_rate,
+            withdrawal,
+        )
 
         # Upper guardrail breach: portfolio declined, decrease spending
-        withdrawal = np.where(implied_rate >= self.upper_guardrail,
-                              portfolio_balance * self.adjustment_to_rate,
-                              withdrawal)
+        withdrawal = np.where(
+            implied_rate >= self.upper_guardrail,
+            portfolio_balance * self.adjustment_to_rate,
+            withdrawal,
+        )
 
         # Zero balance case
         withdrawal = np.where(portfolio_balance <= 0, 0.0, withdrawal)
 
         return np.minimum(withdrawal, portfolio_balance)
+
+
+def _vpw_annuity_rate(years_remaining: int, real_return: float = 0.03) -> float:
+    """Compute VPW withdrawal rate using the annuity present-value factor.
+
+    Based on Waring & Siegel (2015) and Bogleheads VPW methodology:
+        rate = 1 / PV_annuity_factor
+    where
+        PV_annuity_factor = (1 - (1+r)^{-n}) / r   for r > 0
+        PV_annuity_factor = n                         for r = 0
+
+    Args:
+        years_remaining: Number of years left in the distribution period (>= 1).
+        real_return: Real (inflation-adjusted) expected annual return.
+
+    Returns:
+        Withdrawal rate as a fraction of current portfolio value.
+    """
+    n = max(1, years_remaining)
+    if real_return > 0 and n > 1:
+        annuity_factor = (1 - (1 + real_return) ** (-n)) / real_return
+    else:
+        annuity_factor = n
+    return 1.0 / annuity_factor
 
 
 class VariablePercentageStrategy(WithdrawalStrategy):
@@ -774,12 +834,7 @@ class VariablePercentageStrategy(WithdrawalStrategy):
         # Rate = 1 / annuity_present_value_factor
         # where annuity PV factor = (1 - (1+r)^-n) / r
         # Using a conservative real return assumption of 3%
-        real_return = 0.03
-        if real_return > 0 and years_remaining > 1:
-            annuity_factor = (1 - (1 + real_return) ** (-years_remaining)) / real_return
-            rate = 1.0 / annuity_factor
-        else:
-            rate = 1.0 / years_remaining
+        rate = _vpw_annuity_rate(years_remaining, real_return=0.03)
 
         # Apply reasonable floor and ceiling
         rate = max(rate, 0.03)  # Floor at 3%
@@ -795,12 +850,11 @@ class VariablePercentageStrategy(WithdrawalStrategy):
         current_age: int = 65,
         **kwargs,
     ) -> NDArray:
-        """Vectorized VPW calculation."""
-        years_remaining = max(1, self.life_expectancy - current_age)
-        # VPW rate increases as years remaining decreases
-        vpw_rate = 1.0 / years_remaining
-        # Apply minimum floor (e.g., 3%) and maximum ceiling (e.g., 10%)
-        vpw_rate = np.clip(vpw_rate, 0.03, 0.10)
+        """Vectorized VPW calculation — uses the same annuity-factor formula as the scalar path."""
+        years_remaining = max(1, self.life_expectancy - current_age - year)
+        vpw_rate = _vpw_annuity_rate(years_remaining, real_return=0.03)
+        # Apply same floor/ceiling as scalar path
+        vpw_rate = float(np.clip(vpw_rate, 0.03, 0.15))
         return portfolio_balance * vpw_rate
 
 
@@ -831,6 +885,29 @@ def get_withdrawal_strategy(
         raise ValueError(f"Unknown strategy type: {strategy_type}")
 
     return strategy_class(**kwargs)
+
+
+def missed_rmd_excise(
+    actual_withdrawal: float, required: float, year: int = 0
+) -> float:
+    """Compute the SECURE 2.0 excise tax on a missed (or under-distributed) RMD.
+
+    Per IRC § 4974 as amended by SECURE 2.0:
+    - 25% of the shortfall between the required and actual distribution.
+    - Reducible to 10% if corrected within the 2-year correction window, but
+      this function returns the base 25% penalty; the caller should halve it
+      when a timely correction is modeled.
+
+    Args:
+        actual_withdrawal: Amount actually withdrawn from the pre-tax account.
+        required: Required Minimum Distribution for the year.
+        year: Simulation year offset (unused here, preserved for future use).
+
+    Returns:
+        Excise tax amount (0 if RMD was fully satisfied).
+    """
+    shortfall = max(0.0, required - actual_withdrawal)
+    return shortfall * 0.25
 
 
 class WithdrawalOptimizer:
@@ -880,6 +957,7 @@ class WithdrawalOptimizer:
             "roth": 0.0,
             "taxable": 0.0,
             "capital_gains": 0.0,
+            "rmd_excise_tax": 0.0,
         }
 
         remaining_need = target_amount
@@ -887,6 +965,10 @@ class WithdrawalOptimizer:
         # 1. RMDs first (mandatory)
         pretax_withdrawal = min(rmd_amount, self.pretax)
         result["pretax"] = pretax_withdrawal
+        # Model excise tax if RMD is not fully satisfied
+        result["rmd_excise_tax"] = missed_rmd_excise(
+            pretax_withdrawal, rmd_amount, year_offset
+        )
         remaining_need -= pretax_withdrawal
 
         if remaining_need <= 0:
@@ -908,11 +990,8 @@ class WithdrawalOptimizer:
             return result
 
         # 3. Additional pre-tax (fill low brackets)
-        # Include only the taxable portion of SS (max 85%) in bracket-space
-        # calculation; adding 100% of SS overstates ordinary income and
-        # incorrectly shrinks the available bracket room.
-        ss_taxable = tax_engine.calculate_ss_taxation(ss_income, result["pretax"], year_offset)
-        total_ordinary = result["pretax"] + ss_taxable
+        # Include SS income + RMD in bracket space calculation
+        total_ordinary = result["pretax"] + ss_income
         bracket_space = tax_engine.get_bracket_space(
             total_ordinary,
             year_offset,

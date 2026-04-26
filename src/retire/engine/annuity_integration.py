@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
+
 # ANNUITY TYPES AND PARAMETERS
 
 
@@ -170,13 +171,17 @@ class LifetimeIncomeCalculator:
 
         premium = target_income / payout_rate
 
-        # Life expectancy
+        # Life expectancy: conditional remaining years given survival to start_age.
+        # Each year survived past 65 reduces remaining life expectancy by ~0.65
+        # (less than 1.0 due to survivorship selection — older survivors are
+        # systematically healthier than those who didn't make it).
+        # This approximates SSA 2024 period-life-table conditional values.
         if gender == "male":
-            life_exp = self.params.life_expectancy_male_65 + (65 - start_age)
+            base_le = self.params.life_expectancy_male_65
         else:
-            life_exp = self.params.life_expectancy_female_65 + (65 - start_age)
+            base_le = self.params.life_expectancy_female_65
 
-        expected_years_receiving = max(0, life_exp - (start_age - 65))
+        expected_years_receiving = max(0, base_le - (start_age - 65) * 0.65)
         expected_total_income = target_income * expected_years_receiving
         expected_roi = (expected_total_income - premium) / premium
 
@@ -503,11 +508,11 @@ def analyze_lifepath_paycheck_impact(
         if current_age < 55:
             recommendation = "Too early for income floor. Focus on accumulation."
         elif annuity_premium > portfolio_value * 0.30:
-            recommendation = "Portfolio too small for optimal annuitization. Continue saving."
-        else:
             recommendation = (
-                "Current portfolio structure is adequate. Monitor as you approach retirement."
+                "Portfolio too small for optimal annuitization. Continue saving."
             )
+        else:
+            recommendation = "Current portfolio structure is adequate. Monitor as you approach retirement."
 
     return LifePathPaycheckImpact(
         base_withdrawal_amount=base_withdrawal,
@@ -556,7 +561,9 @@ def should_consider_annuity(
     coverage = guaranteed_income / annual_spending if annual_spending > 0 else 0
 
     if coverage < 0.50:
-        reasons_for.append(f"Only {coverage:.0%} of spending covered by guaranteed income")
+        reasons_for.append(
+            f"Only {coverage:.0%} of spending covered by guaranteed income"
+        )
     else:
         reasons_against.append(f"Already have {coverage:.0%} coverage from SS/pension")
 
