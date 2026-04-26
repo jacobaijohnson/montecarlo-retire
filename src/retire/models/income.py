@@ -1,9 +1,19 @@
 """Income stream modeling for retirement planning."""
 
+from decimal import Decimal
 from enum import Enum
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+_DECIMAL_ZERO = Decimal("0")
+
+
+def _coerce_decimal(v: object) -> Decimal:
+    """Coerce any numeric input to Decimal via str() to avoid float artifacts."""
+    if isinstance(v, Decimal):
+        return v
+    return Decimal(str(v))  # type: ignore[arg-type]
 
 
 class IncomeType(str, Enum):
@@ -46,7 +56,7 @@ class IncomeStream(BaseModel):
     owner: str = "primary"  # "primary" or "spouse"
 
     # Amount
-    annual_amount: float = Field(ge=0, description="Annual income amount in today's dollars")
+    annual_amount: Decimal = Field(ge=0, description="Annual income amount in today's dollars")
 
     # Timing
     start_age: int = Field(ge=0, le=120, description="Age when income starts")
@@ -85,6 +95,12 @@ class IncomeStream(BaseModel):
         description="Probability of receiving this income (for Monte Carlo)",
     )
 
+    @field_validator("annual_amount", mode="before")
+    @classmethod
+    def _coerce_annual_amount(cls, v: object) -> Decimal:
+        """Accept float/int/str at input; coerce to Decimal via str() conversion."""
+        return _coerce_decimal(v)
+
     @field_validator("end_age")
     @classmethod
     def validate_end_age(cls, v: int | None, info) -> int | None:
@@ -122,7 +138,7 @@ class IncomeStream(BaseModel):
             return 0.0
 
         years_since_start = age - self.start_age
-        base_amount = self.annual_amount
+        base_amount = float(self.annual_amount)  # float boundary: COLA math uses float rates
 
         # Apply COLA based on type
         if self.cola_type == COLAType.NONE:
