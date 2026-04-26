@@ -15,47 +15,21 @@ from typing import Optional
 import numpy as np
 from numpy.typing import NDArray
 
-# Import constants
-import sys
-from pathlib import Path
-
-_project_root = Path(__file__).parent.parent.parent.parent
-if str(_project_root) not in sys.path:
-    sys.path.insert(0, str(_project_root))
-
-try:
-    from utils.constants import (
-        DEFAULT_COLA_RATE,
-        DEFAULT_INFLATION_RATE,
-        DEFAULT_WAGE_GROWTH_RATE,
-        DEFAULT_BEND_POINT_COLA,
-        FRA_BASE_AGE,
-        FRA_TRANSITIONAL_START,
-        FRA_MID_AGE,
-        FRA_TRANSITIONAL_END,
-        FRA_FULL_AGE,
-        SS_EARLY_REDUCTION_FIRST_36,
-        SS_EARLY_REDUCTION_BEYOND_36,
-        SS_DELAYED_CREDIT_PER_MONTH,
-        SS_MIN_CLAIMING_AGE,
-        SS_MAX_CLAIMING_AGE,
-    )
-except ImportError:
-    # Fallback constants if import fails
-    DEFAULT_COLA_RATE = 0.02
-    DEFAULT_INFLATION_RATE = 0.03
-    DEFAULT_WAGE_GROWTH_RATE = 0.035
-    DEFAULT_BEND_POINT_COLA = 0.025
-    FRA_BASE_AGE = 65
-    FRA_TRANSITIONAL_START = 1938
-    FRA_MID_AGE = 66
-    FRA_TRANSITIONAL_END = 1959
-    FRA_FULL_AGE = 67
-    SS_EARLY_REDUCTION_FIRST_36 = 5 / 9 / 100
-    SS_EARLY_REDUCTION_BEYOND_36 = 5 / 12 / 100
-    SS_DELAYED_CREDIT_PER_MONTH = 2 / 3 / 100
-    SS_MIN_CLAIMING_AGE = 62
-    SS_MAX_CLAIMING_AGE = 70
+# utils.constants doesn't exist; inline the fallback constants.
+DEFAULT_COLA_RATE = 0.02
+DEFAULT_INFLATION_RATE = 0.03
+DEFAULT_WAGE_GROWTH_RATE = 0.035
+DEFAULT_BEND_POINT_COLA = 0.025
+FRA_BASE_AGE = 65
+FRA_TRANSITIONAL_START = 1938
+FRA_MID_AGE = 66
+FRA_TRANSITIONAL_END = 1959
+FRA_FULL_AGE = 67
+SS_EARLY_REDUCTION_FIRST_36 = 5 / 9 / 100
+SS_EARLY_REDUCTION_BEYOND_36 = 5 / 12 / 100
+SS_DELAYED_CREDIT_PER_MONTH = 2 / 3 / 100
+SS_MIN_CLAIMING_AGE = 62
+SS_MAX_CLAIMING_AGE = 70
 
 logger = logging.getLogger(__name__)
 

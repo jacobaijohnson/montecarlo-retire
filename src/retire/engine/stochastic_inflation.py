@@ -10,11 +10,8 @@ tax brackets were only adjusted by a fixed rate.
 
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 from numpy.typing import NDArray
-
 
 # Historical US CPI inflation parameters (1926-2023)
 HISTORICAL_MEAN_INFLATION = 0.03
@@ -23,7 +20,7 @@ HISTORICAL_MIN_INFLATION = -0.03  # Floor (deflation cap)
 # Historical maximum annual CPI-U: 14.8% (1947), 13.3% (1979).
 # Using 15% as conservative upper bound.
 # Source: BLS CPI historical data (bls.gov/cpi)
-HISTORICAL_MAX_INFLATION = 0.15   # Ceiling (hyperinflation cap)
+HISTORICAL_MAX_INFLATION = 0.15  # Ceiling (hyperinflation cap)
 
 # AR(1) autocorrelation coefficient for inflation persistence
 # Inflation tends to be "sticky" — this year's rate predicts next year's
@@ -50,7 +47,7 @@ class StochasticInflationModel:
         autocorrelation: float = INFLATION_AUTOCORRELATION,
         floor: float = HISTORICAL_MIN_INFLATION,
         ceiling: float = HISTORICAL_MAX_INFLATION,
-        seed: Optional[int] = None,
+        seed: int | None = None,
     ) -> None:
         self.mean = mean
         self.std = std
@@ -65,13 +62,13 @@ class StochasticInflationModel:
                 f"Typical range: 0.4-0.8 for inflation persistence."
             )
         # Innovation std is adjusted for the AR(1) process
-        self._innovation_std = std * np.sqrt(1 - autocorrelation ** 2)
+        self._innovation_std = std * np.sqrt(1 - autocorrelation**2)
 
     def generate(
         self,
         n_simulations: int,
         n_years: int,
-        initial_inflation: Optional[float] = None,
+        initial_inflation: float | None = None,
     ) -> NDArray:
         """Generate stochastic inflation paths.
 
@@ -107,7 +104,7 @@ class StochasticInflationModel:
         self,
         n_simulations: int,
         n_years: int,
-        initial_inflation: Optional[float] = None,
+        initial_inflation: float | None = None,
     ) -> NDArray:
         """Generate cumulative inflation factors (1-based, like a price index).
 
@@ -120,6 +117,7 @@ class StochasticInflationModel:
         # Guard against overflow in very long horizons
         if np.any(np.isinf(cumulative)):
             import warnings
+
             warnings.warn("Inflation cumulative product overflow. Capping at 1e15.")
             cumulative = np.minimum(cumulative, 1e15)
         return cumulative

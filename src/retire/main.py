@@ -113,18 +113,6 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Security guard check error: {e}")
 
-    # Recover any simulation jobs that were in-flight during the last shutdown
-    try:
-        from utils.background_simulation import recover_interrupted_jobs, cleanup_old_jobs
-        interrupted = await recover_interrupted_jobs()
-        if interrupted:
-            logger.info(f"Marked {interrupted} orphaned simulation job(s) as interrupted")
-        cleaned = await cleanup_old_jobs()
-        if cleaned:
-            logger.info(f"Cleaned up {cleaned} old simulation job(s)")
-    except Exception as e:
-        logger.debug(f"Simulation job recovery skipped: {e}")
-
     yield
 
     # ---- Graceful Shutdown ----
@@ -200,10 +188,28 @@ All endpoints are prefixed with `/api/v1/`
     openapi_url="/openapi.json",
 )
 
+# CORS wildcard-origin guard: prevent wildcard + credentials (a common misconfiguration)
+def _validate_cors_origins(
+    origins: list[str], *, allow_credentials: bool = True
+) -> list[str]:
+    """Reject wildcard or 'null' origins when credentials are enabled."""
+    if allow_credentials:
+        dangerous = {"*", "null"}
+        if dangerous & set(origins):
+            raise ValueError(
+                f"Origins {dangerous & set(origins)} cannot be combined with "
+                "allow_credentials=True \u2014 browsers will reject the response."
+            )
+    return origins
+
+
 # CORS middleware - uses environment-configured origins
+_validated_origins = _validate_cors_origins(
+    settings.cors_origins_list, allow_credentials=True
+)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
+    allow_origins=_validated_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allow_headers=["*"],

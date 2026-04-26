@@ -17,27 +17,26 @@ References:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
-import numpy as np
-from numpy.typing import NDArray
-
 
 # ANNUITY TYPES AND PARAMETERS
 
+
 class AnnuityType(Enum):
     """Types of annuities available."""
+
     SPIA = "spia"  # Single Premium Immediate Annuity
-    DIA = "dia"    # Deferred Income Annuity
+    DIA = "dia"  # Deferred Income Annuity
     QLAC = "qlac"  # Qualified Longevity Annuity Contract
-    VA = "va"      # Variable Annuity
-    FIA = "fia"    # Fixed Indexed Annuity
+    VA = "va"  # Variable Annuity
+    FIA = "fia"  # Fixed Indexed Annuity
 
 
 @dataclass
 class AnnuityQuote:
     """Quote for an annuity product."""
+
     annuity_type: AnnuityType
     premium: float  # Purchase price
     annual_income: float  # Guaranteed annual payout
@@ -53,6 +52,7 @@ class AnnuityQuote:
 @dataclass
 class AnnuityParams:
     """Parameters for annuity calculations."""
+
     # Pricing assumptions (based on current market rates, 2024)
     base_payout_rate_65: float = 0.065  # 6.5% for age 65 SPIA
     rate_increase_per_year: float = 0.004  # +0.4% per year of deferral
@@ -70,6 +70,7 @@ class AnnuityParams:
 
 # LIFETIME INCOME UNITS (BlackRock LifePath Paycheck Concept)
 
+
 @dataclass
 class LifetimeIncomeUnit:
     """A unit representing a claim on future guaranteed income.
@@ -78,6 +79,7 @@ class LifetimeIncomeUnit:
     all at once, investors accumulate Lifetime Income Units over time.
     Each LIU represents the right to a stream of future income.
     """
+
     units: float
     income_per_unit: float  # Annual income per unit at retirement
     current_value: float  # NAV of units
@@ -238,17 +240,19 @@ class LifetimeIncomeCalculator:
 
             # Project portfolio growth
             years_from_now = age - current_age
-            projected_portfolio = portfolio_value * (1.06 ** years_from_now)
+            projected_portfolio = portfolio_value * (1.06**years_from_now)
             liu_value = projected_portfolio * liu_allocation
             secured_income = liu_value * payout_rate
 
-            glide_path.append({
-                "age": age,
-                "liu_allocation": liu_allocation,
-                "liu_value": liu_value,
-                "secured_annual_income": secured_income,
-                "phase": self._get_phase(age, retirement_age),
-            })
+            glide_path.append(
+                {
+                    "age": age,
+                    "liu_allocation": liu_allocation,
+                    "liu_value": liu_value,
+                    "secured_annual_income": secured_income,
+                    "phase": self._get_phase(age, retirement_age),
+                }
+            )
 
         return glide_path
 
@@ -266,9 +270,11 @@ class LifetimeIncomeCalculator:
 
 # INCOME FLOOR STRATEGY
 
+
 @dataclass
 class IncomeFloorAnalysis:
     """Analysis of the income floor strategy."""
+
     essential_expenses: float
     discretionary_expenses: float
     total_expenses: float
@@ -338,9 +344,7 @@ def analyze_income_floor(
 
     # Premium needed to close gap
     if floor_gap > 0:
-        premium_info = calc.calculate_premium_for_income(
-            floor_gap, current_age
-        )
+        premium_info = calc.calculate_premium_for_income(floor_gap, current_age)
         premium_needed = premium_info["premium"]
     else:
         premium_needed = 0
@@ -380,6 +384,7 @@ def analyze_income_floor(
 
 # LIFEPATH PAYCHECK IMPACT ANALYSIS
 
+
 @dataclass
 class LifePathPaycheckImpact:
     """Impact of adding guaranteed income to a portfolio.
@@ -388,6 +393,7 @@ class LifePathPaycheckImpact:
     - Increase annual spending ability by 29%
     - Reduce downside risk by 33%
     """
+
     # Before adding guaranteed income
     base_withdrawal_amount: float
     base_success_rate: float
@@ -474,13 +480,17 @@ def analyze_lifepath_paycheck_impact(
 
     # Calculate impact percentages
     spending_increase = (enhanced_withdrawal - base_withdrawal) / base_withdrawal
-    risk_reduction = (worst_case_without_floor - enhanced_worst_case) / worst_case_without_floor if worst_case_without_floor > 0 else 0
+    risk_reduction = (
+        (worst_case_without_floor - enhanced_worst_case) / worst_case_without_floor
+        if worst_case_without_floor > 0
+        else 0
+    )
 
     # Recommendation logic
     should_add = (
-        spending_increase > 0.15 and  # At least 15% spending increase
-        annuity_premium < portfolio_value * 0.30 and  # Don't annuitize more than 30%
-        current_age >= 55  # Appropriate age for LIUs
+        spending_increase > 0.15  # At least 15% spending increase
+        and annuity_premium < portfolio_value * 0.30  # Don't annuitize more than 30%
+        and current_age >= 55  # Appropriate age for LIUs
     )
 
     if should_add:
@@ -495,7 +505,9 @@ def analyze_lifepath_paycheck_impact(
         elif annuity_premium > portfolio_value * 0.30:
             recommendation = "Portfolio too small for optimal annuitization. Continue saving."
         else:
-            recommendation = "Current portfolio structure is adequate. Monitor as you approach retirement."
+            recommendation = (
+                "Current portfolio structure is adequate. Monitor as you approach retirement."
+            )
 
     return LifePathPaycheckImpact(
         base_withdrawal_amount=base_withdrawal,
@@ -514,6 +526,7 @@ def analyze_lifepath_paycheck_impact(
 
 
 # ANNUITY DECISION HELPER
+
 
 def should_consider_annuity(
     current_age: int,

@@ -28,6 +28,7 @@ import logging
 import os
 
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.db.models import UserORM
@@ -62,9 +63,7 @@ async def seed_admin(session: AsyncSession) -> None:
     admin_email = admin_email.lower()
 
     # Check if admin account already exists
-    result = await session.execute(
-        select(UserORM).where(UserORM.email == admin_email)
-    )
+    result = await session.execute(select(UserORM).where(UserORM.email == admin_email))
     existing_user = result.scalar_one_or_none()
 
     if existing_user:
@@ -75,7 +74,9 @@ async def seed_admin(session: AsyncSession) -> None:
             existing_user.is_active = True
             await session.flush()
         else:
-            logger.info(f"[seed-admin] Admin account already exists: {admin_email} (role={existing_user.role})")
+            logger.info(
+                f"[seed-admin] Admin account already exists: {admin_email} (role={existing_user.role})"
+            )
         return
 
     # Check if this is the very first user (becomes owner)
@@ -85,6 +86,7 @@ async def seed_admin(session: AsyncSession) -> None:
 
     # Hash the password using the auth service
     from retire.auth.service import get_auth_service
+
     auth_service = get_auth_service()
     hashed_password = auth_service.hash_password(admin_password)
 
@@ -100,7 +102,16 @@ async def seed_admin(session: AsyncSession) -> None:
     )
 
     session.add(admin_user)
-    await session.flush()
-    await session.refresh(admin_user)
+    try:
+        await session.flush()
+        await session.refresh(admin_user)
+    except IntegrityError:
+        await session.rollback()
+        logger.warning(
+            "[seed-admin] Owner already exists (concurrent seed race) — skipping creation."
+        )
+        return
 
-    logger.info(f"[seed-admin] Created admin account: {admin_email} (id={admin_user.id}, role={role})")
+    logger.info(
+        f"[seed-admin] Created admin account: {admin_email} (id={admin_user.id}, role={role})"
+    )
