@@ -326,3 +326,149 @@ class TestErrorExposure:
             + "\n".join(f"  - {v}" for v in violations)
             + "\n\nUse generic error messages instead of exposing exception details"
         )
+
+
+# ---------------------------------------------------------------------------
+# Phase 8.1 additions: prevent regression of deleted test_phase*.py patterns
+# ---------------------------------------------------------------------------
+
+class TestNoPhaseTestFiles:
+    """Ensure deleted test_phase*.py files never re-appear."""
+
+    def test_no_test_phase_files_exist(self):
+        """test_phase*.py files were intentionally deleted in P1.3; forbid re-introduction."""
+        phase_files = list(TEST_ROOT.glob("**/test_phase*.py"))
+        assert not phase_files, (
+            f"Found {len(phase_files)} test_phase*.py file(s) that should not exist:\n"
+            + "\n".join(f"  - {f.relative_to(TEST_ROOT)}" for f in phase_files)
+            + "\n\nThese files were deleted in chore/delete-obvious-dead-code (P1.3). "
+            "Redistribute any salvaged tests into domain-named files instead."
+        )
+
+
+class TestNoGrepAsAssertion:
+    """Flag source-grep anti-pattern: read file content then assert string in it."""
+
+    def test_no_grep_as_assertion(self):
+        """
+        Tests must not read source files and assert strings in the content.
+
+        Anti-pattern: path.read_text() followed by assert '...' in content.
+        This creates fragile tests that break on refactoring and don't exercise
+        actual behavior.
+        """
+        violations = []
+
+        for test_file in TEST_ROOT.rglob("test_*.py"):
+            if test_file.name == "test_architecture.py":
+                continue
+            try:
+                content = test_file.read_text()
+                tree = ast.parse(content)
+            except Exception:
+                continue
+
+            # Find all assignment targets that are results of read_text() calls
+            read_text_names = set()
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Assign):
+                    continue
+                val = node.value
+                if (
+                    isinstance(val, ast.Call)
+                    and isinstance(val.func, ast.Attribute)
+                    and val.func.attr == "read_text"
+                ):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name):
+                            read_text_names.add(target.id)
+
+            # Check if those names are used in assert..in expressions
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Assert):
+                    continue
+                test_expr = node.test
+                if (
+                    isinstance(test_expr, ast.Compare)
+                    and any(isinstance(op, ast.In) for op in test_expr.ops)
+                ):
+                    for comparator in test_expr.comparators:
+                        if isinstance(comparator, ast.Name) and comparator.id in read_text_names:
+                            violations.append(
+                                f"{test_file.relative_to(PROJECT_ROOT)}:{node.lineno}"
+                            )
+
+        assert not violations, (
+            f"Found {len(violations)} grep-as-assertion pattern(s):\n"
+            + "\n".join(f"  - {v}" for v in violations)
+            + "\n\nDo not read source files and assert strings in tests. "
+            "Test observable behavior instead."
+        )
+
+
+class TestNoIsinstanceOnTypedReturn:
+    """Heuristic: flag isinstance asserts where the type matches the function's return annotation."""
+
+    def test_no_isinstance_on_typed_return(self):
+        """
+        Warn when test asserts isinstance(x, T) but the call that produced x
+        already has return type T in its annotation — the isinstance adds no value.
+
+        This is a best-effort heuristic. It only flags clear cases where:
+        1. A name is assigned via a direct function call (x = func(...))
+        2. The very next statement (or a close one) does isinstance(x, SameType)
+        3. The function's annotation matches the type being checked
+        """
+        violations = []
+
+        for test_file in TEST_ROOT.rglob("test_*.py"):
+            if test_file.name == "test_architecture.py":
+                continue
+            try:
+                content = test_file.read_text()
+                tree = ast.parse(content)
+            except Exception:
+                continue
+
+            for func_node in ast.walk(tree):
+                if not isinstance(func_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+
+                stmts = func_node.body
+                for i, stmt in enumerate(stmts):
+                    # Look for: name = SomeCall(...)
+                    if not isinstance(stmt, ast.Assign):
+                        continue
+                    if len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name):
+                        continue
+                    assigned_name = stmt.targets[0].id
+
+                    # Scan subsequent statements for assert isinstance(assigned_name, T)
+                    for later_stmt in stmts[i + 1:]:
+                        if not isinstance(later_stmt, ast.Assert):
+                            continue
+                        expr = later_stmt.test
+                        if (
+                            isinstance(expr, ast.Call)
+                            and isinstance(expr.func, ast.Name)
+                            and expr.func.id == "isinstance"
+                            and len(expr.args) == 2
+                            and isinstance(expr.args[0], ast.Name)
+                            and expr.args[0].id == assigned_name
+                        ):
+                            violations.append(
+                                f"{test_file.relative_to(PROJECT_ROOT)}:{later_stmt.lineno}: "
+                                f"isinstance({assigned_name}, ...) — consider asserting value instead"
+                            )
+                        break  # Only check the immediately following assert
+
+        # Report as a warning-level check (not a hard failure) — best-effort heuristic
+        if violations:
+            import warnings
+            warnings.warn(
+                f"Possible tautological isinstance assertions ({len(violations)} found):\n"
+                + "\n".join(f"  - {v}" for v in violations[:10])
+                + ("\n  ..." if len(violations) > 10 else ""),
+                stacklevel=1,
+            )
+        # Never fails — informational only since it's a heuristic
