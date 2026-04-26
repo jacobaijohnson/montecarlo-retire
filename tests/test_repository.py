@@ -6,61 +6,14 @@ from datetime import date
 
 import pytest
 import pytest_asyncio
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from retire.db.models import AccountORM, Base, ScenarioORM
+from retire.db.models import AccountORM, ScenarioORM
 from retire.db.repository import ScenarioRepository, SimulationResultRepository
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
 from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
 from retire.models.simulation import SimulationResult
-
-
-def get_test_database_url() -> str:
-    """Get database URL for testing.
-
-    Uses RETIRE_DATABASE_URL if set (for PostgreSQL integration tests),
-    otherwise falls back to SQLite (which will fail for PostgreSQL-specific features).
-    """
-    db_url = os.environ.get("RETIRE_DATABASE_URL")
-    if db_url:
-        return db_url
-    # Fallback to SQLite - note: JSONB and other PG features won't work
-    return "sqlite+aiosqlite:///:memory:"
-
-
-@pytest_asyncio.fixture
-async def async_engine():
-    """Create an async database engine for testing.
-
-    Uses PostgreSQL if RETIRE_DATABASE_URL is set, otherwise SQLite.
-    """
-    db_url = get_test_database_url()
-    is_postgres = "postgresql" in db_url
-
-    engine = create_async_engine(
-        db_url,
-        echo=False,
-    )
-
-    if is_postgres:
-        # For PostgreSQL, create tables but don't drop (migrations handle schema)
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-    else:
-        # For SQLite, create fresh tables
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-
-    yield engine
-
-    if is_postgres:
-        # Clean up test data but keep tables
-        async with engine.begin() as conn:
-            for table in reversed(Base.metadata.sorted_tables):
-                await conn.execute(table.delete())
-
-    await engine.dispose()
 
 
 @pytest_asyncio.fixture

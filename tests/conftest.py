@@ -1,10 +1,14 @@
 """Shared pytest fixtures for retirement planning tests."""
 
+import os
+from collections.abc import AsyncGenerator
 from datetime import date
 from typing import Optional
 
 import pytest
+import pytest_asyncio
 import numpy as np
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from retire.models.person import Person, EarningsRecord
 from retire.models.account import Account, AccountType
@@ -20,6 +24,51 @@ from retire.engine.tax_engine import TaxEngine
 from retire.engine.simulator import Simulator, SimulationConfig
 from retire.engine.rmd import RMDCalculator
 from retire.engine.social_security import SocialSecurityCalculator
+
+
+def get_test_database_url() -> str:
+    """Get database URL for testing.
+
+    Uses RETIRE_DATABASE_URL if set (for PostgreSQL integration tests),
+    otherwise falls back to SQLite.
+    """
+    db_url = os.environ.get("RETIRE_DATABASE_URL")
+    if db_url:
+        return db_url
+    return "sqlite+aiosqlite:///:memory:"
+
+
+@pytest_asyncio.fixture
+async def async_engine():
+    """Create an async database engine for testing.
+
+    Uses PostgreSQL if RETIRE_DATABASE_URL is set, otherwise SQLite.
+    """
+    from retire.db.models import Base
+
+    db_url = get_test_database_url()
+    is_postgres = "postgresql" in db_url
+
+    engine = create_async_engine(
+        db_url,
+        echo=False,
+    )
+
+    if is_postgres:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    else:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+    yield engine
+
+    if is_postgres:
+        async with engine.begin() as conn:
+            for table in reversed(Base.metadata.sorted_tables):
+                await conn.execute(table.delete())
+
+    await engine.dispose()
 
 
 @pytest.fixture
