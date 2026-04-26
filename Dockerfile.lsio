@@ -105,6 +105,7 @@ LABEL maintainer="retirement-planner"
 LABEL org.opencontainers.image.title="Retirement Planner"
 LABEL org.opencontainers.image.description="Self-hosted retirement planning with Monte Carlo simulation"
 LABEL org.opencontainers.image.url="https://github.com/retirement-planner"
+LABEL org.opencontainers.image.version="1.0.0"
 
 # environment settings
 ENV HOME="/root"

@@ -89,6 +89,8 @@ CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000", "--rel
 # ============================================================================
 FROM python:3.13-slim AS production
 
+LABEL org.opencontainers.image.version="1.0.0"
+
 WORKDIR /app
 
 # Install runtime dependencies only
