@@ -7,7 +7,7 @@ Includes institutional-grade modeling frameworks:
 """
 
 from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.monte_carlo import MonteCarloEngine
+from retire.engine.returns.lognormal import MonteCarloEngine
 from retire.engine.historical import HistoricalEngine
 
 # Advanced Monte Carlo with multiple sampling methods

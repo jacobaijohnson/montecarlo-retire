@@ -50,7 +50,7 @@ from retire.engine.protocols import (
     WithdrawalEngine,
     InflationEngine,
 )
-from retire.engine.monte_carlo import MonteCarloEngine
+from retire.engine.returns.lognormal import MonteCarloEngine
 from retire.engine.tax_engine import TaxEngine
 
 
