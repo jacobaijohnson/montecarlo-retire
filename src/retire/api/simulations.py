@@ -68,7 +68,7 @@ async def run_simulation(
     """Run a Monte Carlo simulation for a scenario."""
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -116,9 +116,13 @@ async def run_simulation(
 async def get_latest_simulation(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """Get the most recent simulation result for a scenario."""
+    # Verify the caller owns this scenario before returning its results.
+    scenario_repo = ScenarioRepository(db)
+    if not await scenario_repo.get_by_id(scenario_id, user_id=user.id):
+        raise HTTPException(status_code=404, detail="Scenario not found")
     result_repo = SimulationResultRepository(db)
     result = await result_repo.get_latest(scenario_id)
 
@@ -153,7 +157,7 @@ async def run_simulation_stream(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -274,7 +278,7 @@ async def get_tax_optimization(
     scenario_id: str,
     target_bracket: str = "12%",
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Generate tax optimization recommendations for a scenario.
@@ -293,7 +297,7 @@ async def get_tax_optimization(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -356,7 +360,7 @@ async def run_sensitivity_analysis(
     scenario_id: str,
     num_simulations: int = Query(default=10000, ge=1000, le=100000),
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Run sensitivity analysis (tornado chart) for a scenario.
@@ -374,7 +378,7 @@ async def run_sensitivity_analysis(
 
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -595,7 +599,7 @@ async def get_simulation_options(
 async def get_what_if_scenarios(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Get available what-if scenarios and run analysis.
@@ -605,7 +609,7 @@ async def get_what_if_scenarios(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -704,7 +708,7 @@ async def run_single_what_if(
     scenario_name: str,
     use_guardrails: bool = Query(default=True),
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Run a single what-if scenario with detailed results.
@@ -715,7 +719,7 @@ async def run_single_what_if(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -769,7 +773,7 @@ async def compare_strategies(
     scenario_id: str,
     scenario_name: str = Query(default="2008_crisis"),
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Compare guardrails vs fixed withdrawal strategy for a given scenario.
@@ -778,7 +782,7 @@ async def compare_strategies(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -861,7 +865,7 @@ def generate_comparison_recommendation(comparison: dict) -> str:
 async def get_guardrails_config(
     scenario_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Get guardrails configuration and current recommended action.
@@ -871,7 +875,7 @@ async def get_guardrails_config(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -952,7 +956,7 @@ async def simulate_guardrails_year(
     ),
     inflation_rate: float = Query(default=0.03, description="Current inflation rate"),
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """
     Simulate a single year with guardrails strategy.
@@ -964,7 +968,7 @@ async def simulate_guardrails_year(
     """
     # Get scenario
     scenario_repo = ScenarioRepository(db)
-    scenario_orm = await scenario_repo.get_by_id(scenario_id)
+    scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")

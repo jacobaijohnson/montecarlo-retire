@@ -192,7 +192,7 @@ class SortField(str, Enum):
 
 @router.get("/", response_model=list[ScenarioResponse])
 async def list_scenarios(
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
     db: AsyncSession = Depends(get_db),
     limit: int = Query(default=100, ge=1, le=1000, description="Maximum scenarios to return"),
     offset: int = Query(default=0, ge=0, description="Number of scenarios to skip"),
@@ -229,6 +229,7 @@ async def list_scenarios(
     """
     repo = ScenarioRepository(db)
     scenarios = await repo.get_all(
+        user_id=user.id,
         limit=limit,
         offset=offset,
         search=search,
@@ -252,7 +253,7 @@ async def list_scenarios(
 @router.get("/{scenario_id}", response_model=ScenarioDetailResponse)
 async def get_scenario(
     scenario_id: str = Path(..., description="Scenario UUID"),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
     db: AsyncSession = Depends(get_db),
 ):
     """Get a specific scenario."""
@@ -260,7 +261,7 @@ async def get_scenario(
     validate_scenario_id(scenario_id)
 
     repo = ScenarioRepository(db)
-    scenario = await repo.get_by_id(scenario_id)
+    scenario = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -370,7 +371,7 @@ async def create_scenario(
         )
 
         repo = ScenarioRepository(db)
-        created = await repo.create(scenario)
+        created = await repo.create(scenario, user_id=user.id)
 
         # Use the input accounts for total_balance to avoid lazy loading issues
         total_balance = sum(a.balance for a in accounts)
@@ -403,8 +404,8 @@ async def update_scenario(
     """Update an existing scenario."""
     repo = ScenarioRepository(db)
 
-    # Check exists
-    existing = await repo.get_by_id(scenario_id)
+    # Check exists — returns None for non-existent OR mismatched owner (→ 404, no existence leak)
+    existing = await repo.get_by_id(scenario_id, user_id=user.id)
     if not existing:
         raise HTTPException(status_code=404, detail="Scenario not found")
 
@@ -470,7 +471,7 @@ async def update_scenario(
             roth_conversion_limit=data.roth_conversion_limit,
         )
 
-        updated = await repo.update(scenario_id, scenario)
+        updated = await repo.update(scenario_id, scenario, user_id=user.id)
 
         # Use the input accounts for total_balance to avoid lazy loading issues
         total_balance = sum(a.balance for a in accounts)
@@ -501,7 +502,7 @@ async def delete_scenario(
 ):
     """Delete a scenario."""
     repo = ScenarioRepository(db)
-    deleted = await repo.delete(scenario_id)
+    deleted = await repo.delete(scenario_id, user_id=user.id)
 
     if not deleted:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -530,7 +531,7 @@ async def clone_scenario(
     Creates a complete copy of the scenario including all accounts and settings.
     """
     repo = ScenarioRepository(db)
-    cloned = await repo.clone(scenario_id, clone_data.new_name)
+    cloned = await repo.clone(scenario_id, clone_data.new_name, user_id=user.id)
 
     if not cloned:
         raise HTTPException(status_code=404, detail="Scenario not found")
@@ -566,7 +567,7 @@ async def quick_update_scenario(
     Performs validation after updates to ensure data integrity.
     """
     repo = ScenarioRepository(db)
-    scenario_orm = await repo.get_by_id(scenario_id)
+    scenario_orm = await repo.get_by_id(scenario_id, user_id=user.id)
 
     if not scenario_orm:
         raise HTTPException(status_code=404, detail="Scenario not found")

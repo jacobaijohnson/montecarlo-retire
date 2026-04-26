@@ -40,7 +40,7 @@ class BatchRunResponse(BaseModel):
 async def compare_scenarios(
     scenario_ids: list[str] = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """Compare multiple scenarios side by side."""
     if len(scenario_ids) < 2:
@@ -61,7 +61,7 @@ async def compare_scenarios(
     scenarios_data = []
 
     for scenario_id in scenario_ids:
-        scenario = await scenario_repo.get_by_id(scenario_id)
+        scenario = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
         if not scenario:
             raise HTTPException(
                 status_code=404,
@@ -96,7 +96,7 @@ async def compare_scenarios(
 async def compare_metrics(
     scenario_ids: list[str] = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: User | None = Depends(require_auth(required=False)),
+    user: User = Depends(require_auth()),
 ):
     """Get comparison metrics table for scenarios."""
     scenario_repo = ScenarioRepository(db)
@@ -105,7 +105,7 @@ async def compare_metrics(
     metrics = []
 
     for scenario_id in scenario_ids:
-        scenario = await scenario_repo.get_by_id(scenario_id)
+        scenario = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
         if not scenario:
             continue
 
@@ -159,10 +159,10 @@ async def batch_run_scenarios(
 
     scenario_repo = ScenarioRepository(db)
 
-    # Load all scenarios
+    # Load all scenarios — only those owned by the calling user
     scenarios = []
     for scenario_id in request.scenario_ids:
-        scenario_orm = await scenario_repo.get_by_id(scenario_id)
+        scenario_orm = await scenario_repo.get_by_id(scenario_id, user_id=user.id)
         if not scenario_orm:
             raise HTTPException(
                 status_code=404,
