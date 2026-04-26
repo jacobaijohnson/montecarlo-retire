@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from retire.engine.monte_carlo import MonteCarloEngine
+from retire.engine.returns.lognormal import MonteCarloEngine
 
 # Fixtures
 

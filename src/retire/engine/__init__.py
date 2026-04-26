@@ -6,6 +6,10 @@ Includes institutional-grade modeling frameworks:
 - Fidelity-style: Historical simulation, salary multipliers, readiness scoring
 """
 
+from retire.engine.simulator import Simulator, SimulationConfig
+from retire.engine.returns.lognormal import MonteCarloEngine
+from retire.engine.historical import HistoricalEngine
+
 # Advanced Monte Carlo with multiple sampling methods
 from retire.engine.advanced_monte_carlo import (
     AdvancedMonteCarloEngine,
