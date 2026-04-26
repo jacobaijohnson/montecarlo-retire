@@ -198,8 +198,8 @@ from retire.engine.modern_techniques import (
     calculate_expected_shortfall,
     calculate_sequence_risk_score,
     calculate_spending_flexibility_score,
-    generate_antithetic_returns,
 )
+from retire.engine.sampling.antithetic import generate_antithetic_returns
 
 
 # Type alias for progress callback: (phase, current, total, percent_complete, **kwargs)

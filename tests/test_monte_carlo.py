@@ -6,6 +6,7 @@ from numpy.typing import NDArray
 
 from retire.engine.returns.lognormal import MonteCarloEngine
 
+
 # Fixtures
 
 
@@ -24,13 +25,20 @@ def custom_engine() -> MonteCarloEngine:
 @pytest.fixture
 def correlation_matrix() -> NDArray[np.float64]:
     """Create a sample correlation matrix for stocks and bonds."""
-    return np.array([[1.0, 0.2], [0.2, 1.0]])
+    return np.array([
+        [1.0, 0.2],
+        [0.2, 1.0]
+    ])
 
 
 @pytest.fixture
 def three_asset_correlation_matrix() -> NDArray[np.float64]:
     """Create a correlation matrix for three asset classes."""
-    return np.array([[1.0, 0.3, -0.1], [0.3, 1.0, 0.5], [-0.1, 0.5, 1.0]])
+    return np.array([
+        [1.0, 0.3, -0.1],
+        [0.3, 1.0, 0.5],
+        [-0.1, 0.5, 1.0]
+    ])
 
 
 # MonteCarloEngine Initialization Tests
@@ -102,9 +110,7 @@ class TestGenerateReturns:
 
         assert returns.shape == (n_simulations, n_years)
 
-    def test_returns_correct_shape_single_simulation(
-        self, default_engine: MonteCarloEngine
-    ) -> None:
+    def test_returns_correct_shape_single_simulation(self, default_engine: MonteCarloEngine) -> None:
         """Test returns shape with a single simulation."""
         returns = default_engine.generate_returns(n_simulations=1, n_years=10)
         assert returns.shape == (1, 10)
@@ -124,9 +130,8 @@ class TestGenerateReturns:
         actual_mean = np.mean(returns)
 
         # Allow 1% tolerance for statistical variation
-        assert np.isclose(actual_mean, expected_mean, atol=0.01), (
+        assert np.isclose(actual_mean, expected_mean, atol=0.01), \
             f"Expected mean ~{expected_mean}, got {actual_mean}"
-        )
 
     def test_mean_return_with_custom_value(self) -> None:
         """Test mean return with a different expected value."""
@@ -147,9 +152,8 @@ class TestGenerateReturns:
         actual_std = np.std(returns)
 
         # Allow 2% tolerance for statistical variation
-        assert np.isclose(actual_std, expected_std, atol=0.02), (
+        assert np.isclose(actual_std, expected_std, atol=0.02), \
             f"Expected std ~{expected_std}, got {actual_std}"
-        )
 
     def test_std_dev_with_higher_volatility(self) -> None:
         """Test standard deviation with higher volatility."""
@@ -210,7 +214,9 @@ class TestGenerateCorrelatedReturns:
     """Tests for the generate_correlated_returns method."""
 
     def test_correct_shape_two_assets(
-        self, default_engine: MonteCarloEngine, correlation_matrix: NDArray[np.float64]
+        self,
+        default_engine: MonteCarloEngine,
+        correlation_matrix: NDArray[np.float64]
     ) -> None:
         """Test correct shape for two-asset returns."""
         n_simulations = 100
@@ -223,13 +229,15 @@ class TestGenerateCorrelatedReturns:
             n_years=n_years,
             asset_means=asset_means,
             asset_stds=asset_stds,
-            correlation_matrix=correlation_matrix,
+            correlation_matrix=correlation_matrix
         )
 
         assert returns.shape == (n_simulations, n_years, 2)
 
     def test_correct_shape_three_assets(
-        self, default_engine: MonteCarloEngine, three_asset_correlation_matrix: NDArray[np.float64]
+        self,
+        default_engine: MonteCarloEngine,
+        three_asset_correlation_matrix: NDArray[np.float64]
     ) -> None:
         """Test correct shape for three-asset returns."""
         n_simulations = 50
@@ -242,13 +250,14 @@ class TestGenerateCorrelatedReturns:
             n_years=n_years,
             asset_means=asset_means,
             asset_stds=asset_stds,
-            correlation_matrix=three_asset_correlation_matrix,
+            correlation_matrix=three_asset_correlation_matrix
         )
 
         assert returns.shape == (n_simulations, n_years, 3)
 
     def test_correlation_preserved_approximately(
-        self, correlation_matrix: NDArray[np.float64]
+        self,
+        correlation_matrix: NDArray[np.float64]
     ) -> None:
         """Test that correlation between assets is approximately preserved."""
         engine = MonteCarloEngine(seed=42)
@@ -261,7 +270,7 @@ class TestGenerateCorrelatedReturns:
             n_years=100,
             asset_means=asset_means,
             asset_stds=asset_stds,
-            correlation_matrix=correlation_matrix,
+            correlation_matrix=correlation_matrix
         )
 
         # Flatten to compute correlation across all simulations and years
@@ -272,12 +281,12 @@ class TestGenerateCorrelatedReturns:
         expected_correlation = correlation_matrix[0, 1]
 
         # Allow 5% tolerance for statistical variation
-        assert np.isclose(actual_correlation, expected_correlation, atol=0.05), (
+        assert np.isclose(actual_correlation, expected_correlation, atol=0.05), \
             f"Expected correlation ~{expected_correlation}, got {actual_correlation}"
-        )
 
     def test_correlation_preserved_three_assets(
-        self, three_asset_correlation_matrix: NDArray[np.float64]
+        self,
+        three_asset_correlation_matrix: NDArray[np.float64]
     ) -> None:
         """Test correlation preservation for three assets."""
         engine = MonteCarloEngine(seed=42)
@@ -289,7 +298,7 @@ class TestGenerateCorrelatedReturns:
             n_years=100,
             asset_means=asset_means,
             asset_stds=asset_stds,
-            correlation_matrix=three_asset_correlation_matrix,
+            correlation_matrix=three_asset_correlation_matrix
         )
 
         # Check correlation between asset 0 and asset 1
@@ -306,7 +315,8 @@ class TestGenerateCorrelatedReturns:
         assert np.isclose(corr_12, 0.5, atol=0.05)
 
     def test_asset_means_approximately_correct(
-        self, correlation_matrix: NDArray[np.float64]
+        self,
+        correlation_matrix: NDArray[np.float64]
     ) -> None:
         """Test that each asset's mean return is approximately correct."""
         engine = MonteCarloEngine(seed=42)
@@ -318,7 +328,7 @@ class TestGenerateCorrelatedReturns:
             n_years=100,
             asset_means=asset_means,
             asset_stds=asset_stds,
-            correlation_matrix=correlation_matrix,
+            correlation_matrix=correlation_matrix
         )
 
         actual_mean_0 = np.mean(returns[:, :, 0])
@@ -328,7 +338,8 @@ class TestGenerateCorrelatedReturns:
         assert np.isclose(actual_mean_1, 0.03, atol=0.01)
 
     def test_asset_stds_approximately_correct(
-        self, correlation_matrix: NDArray[np.float64]
+        self,
+        correlation_matrix: NDArray[np.float64]
     ) -> None:
         """Test that each asset's standard deviation is approximately correct."""
         engine = MonteCarloEngine(seed=42)
@@ -340,7 +351,7 @@ class TestGenerateCorrelatedReturns:
             n_years=100,
             asset_means=asset_means,
             asset_stds=asset_stds,
-            correlation_matrix=correlation_matrix,
+            correlation_matrix=correlation_matrix
         )
 
         actual_std_0 = np.std(returns[:, :, 0])
@@ -349,7 +360,10 @@ class TestGenerateCorrelatedReturns:
         assert np.isclose(actual_std_0, 0.15, atol=0.02)
         assert np.isclose(actual_std_1, 0.05, atol=0.01)
 
-    def test_seed_reproducibility(self, correlation_matrix: NDArray[np.float64]) -> None:
+    def test_seed_reproducibility(
+        self,
+        correlation_matrix: NDArray[np.float64]
+    ) -> None:
         """Test that same seed produces identical correlated returns."""
         asset_means = [0.07, 0.03]
         asset_stds = [0.15, 0.05]
@@ -362,7 +376,7 @@ class TestGenerateCorrelatedReturns:
             n_years=20,
             asset_means=asset_means,
             asset_stds=asset_stds,
-            correlation_matrix=correlation_matrix,
+            correlation_matrix=correlation_matrix
         )
 
         returns2 = engine2.generate_correlated_returns(
@@ -370,13 +384,15 @@ class TestGenerateCorrelatedReturns:
             n_years=20,
             asset_means=asset_means,
             asset_stds=asset_stds,
-            correlation_matrix=correlation_matrix,
+            correlation_matrix=correlation_matrix
         )
 
         np.testing.assert_array_equal(returns1, returns2)
 
     def test_returns_dtype(
-        self, default_engine: MonteCarloEngine, correlation_matrix: NDArray[np.float64]
+        self,
+        default_engine: MonteCarloEngine,
+        correlation_matrix: NDArray[np.float64]
     ) -> None:
         """Test that correlated returns are float64."""
         returns = default_engine.generate_correlated_returns(
@@ -384,7 +400,7 @@ class TestGenerateCorrelatedReturns:
             n_years=5,
             asset_means=[0.07, 0.03],
             asset_stds=[0.15, 0.05],
-            correlation_matrix=correlation_matrix,
+            correlation_matrix=correlation_matrix
         )
 
         assert returns.dtype == np.float64
@@ -402,16 +418,21 @@ class TestGenerateWithRegimeSwitching:
         n_years = 30
 
         returns = default_engine.generate_with_regime_switching(
-            n_simulations=n_simulations, n_years=n_years
+            n_simulations=n_simulations,
+            n_years=n_years
         )
 
         assert returns.shape == (n_simulations, n_years)
 
     def test_returns_correct_shape_single_simulation(
-        self, default_engine: MonteCarloEngine
+        self,
+        default_engine: MonteCarloEngine
     ) -> None:
         """Test returns shape with a single simulation."""
-        returns = default_engine.generate_with_regime_switching(n_simulations=1, n_years=20)
+        returns = default_engine.generate_with_regime_switching(
+            n_simulations=1,
+            n_years=20
+        )
 
         assert returns.shape == (1, 20)
 
@@ -426,7 +447,7 @@ class TestGenerateWithRegimeSwitching:
             bull_mean=0.12,
             bear_mean=-0.10,
             p_bull_to_bear=0.99,  # Almost always transition to bear
-            p_bear_to_bull=0.01,  # Almost never leave bear
+            p_bear_to_bull=0.01   # Almost never leave bear
         )
 
         mean_return = np.mean(returns)
@@ -446,7 +467,7 @@ class TestGenerateWithRegimeSwitching:
             bull_mean=0.12,
             bear_mean=-0.10,
             p_bull_to_bear=0.01,  # Almost never leave bull
-            p_bear_to_bull=0.99,  # Almost always return to bull
+            p_bear_to_bull=0.99   # Almost always return to bull
         )
 
         mean_return = np.mean(returns)
@@ -468,14 +489,15 @@ class TestGenerateWithRegimeSwitching:
             bear_mean=-0.15,
             bear_std=0.10,
             p_bull_to_bear=0.2,
-            p_bear_to_bull=0.3,
+            p_bear_to_bull=0.3
         )
 
         mean_return = np.mean(returns)
 
         # With regime switching, mean should be between bull and bear means
         # Not too close to either extreme
-        assert -0.10 < mean_return < 0.12, f"Mean {mean_return} suggests limited regime switching"
+        assert -0.10 < mean_return < 0.12, \
+            f"Mean {mean_return} suggests limited regime switching"
 
     def test_different_volatility_per_regime(self) -> None:
         """Test that volatility differs between regimes."""
@@ -488,22 +510,29 @@ class TestGenerateWithRegimeSwitching:
             bull_std=0.10,
             bear_std=0.30,
             p_bull_to_bear=0.5,
-            p_bear_to_bull=0.5,
+            p_bear_to_bull=0.5
         )
 
         std_return = np.std(returns)
 
         # Overall std should be between bull and bear std
-        assert 0.10 < std_return < 0.30, f"Std {std_return} not between regime stds"
+        assert 0.10 < std_return < 0.30, \
+            f"Std {std_return} not between regime stds"
 
     def test_seed_reproducibility(self) -> None:
         """Test that same seed produces identical regime-switching returns."""
         engine1 = MonteCarloEngine(seed=777)
         engine2 = MonteCarloEngine(seed=777)
 
-        returns1 = engine1.generate_with_regime_switching(n_simulations=100, n_years=50)
+        returns1 = engine1.generate_with_regime_switching(
+            n_simulations=100,
+            n_years=50
+        )
 
-        returns2 = engine2.generate_with_regime_switching(n_simulations=100, n_years=50)
+        returns2 = engine2.generate_with_regime_switching(
+            n_simulations=100,
+            n_years=50
+        )
 
         np.testing.assert_array_equal(returns1, returns2)
 
@@ -512,9 +541,15 @@ class TestGenerateWithRegimeSwitching:
         engine1 = MonteCarloEngine(seed=100)
         engine2 = MonteCarloEngine(seed=101)
 
-        returns1 = engine1.generate_with_regime_switching(n_simulations=100, n_years=50)
+        returns1 = engine1.generate_with_regime_switching(
+            n_simulations=100,
+            n_years=50
+        )
 
-        returns2 = engine2.generate_with_regime_switching(n_simulations=100, n_years=50)
+        returns2 = engine2.generate_with_regime_switching(
+            n_simulations=100,
+            n_years=50
+        )
 
         assert not np.array_equal(returns1, returns2)
 
@@ -530,14 +565,17 @@ class TestGenerateWithRegimeSwitching:
             bear_mean=-0.15,
             bear_std=0.35,
             p_bull_to_bear=0.15,
-            p_bear_to_bull=0.40,
+            p_bear_to_bull=0.40
         )
 
         assert returns.shape == (500, 30)
 
     def test_returns_dtype(self, default_engine: MonteCarloEngine) -> None:
         """Test that regime-switching returns are float64."""
-        returns = default_engine.generate_with_regime_switching(n_simulations=10, n_years=5)
+        returns = default_engine.generate_with_regime_switching(
+            n_simulations=10,
+            n_years=5
+        )
 
         assert returns.dtype == np.float64
 
@@ -555,7 +593,7 @@ class TestGenerateWithRegimeSwitching:
             bull_std=0.01,
             bear_std=0.01,
             p_bull_to_bear=0.0,  # Never transition out of bull
-            p_bear_to_bull=1.0,
+            p_bear_to_bull=1.0
         )
 
         # All returns should be around 1.0 (bull mean)
@@ -571,7 +609,7 @@ class TestGenerateWithRegimeSwitching:
             bull_mean=0.10,
             bear_mean=-0.10,
             p_bull_to_bear=0.5,
-            p_bear_to_bull=0.1,
+            p_bear_to_bull=0.1
         )
 
         # Low p_bull_to_bear should result in more time in bull market
@@ -582,7 +620,7 @@ class TestGenerateWithRegimeSwitching:
             bull_mean=0.10,
             bear_mean=-0.10,
             p_bull_to_bear=0.1,
-            p_bear_to_bull=0.5,
+            p_bear_to_bull=0.5
         )
 
         # Mean of high_bear should be lower than high_bull
@@ -622,7 +660,10 @@ class TestMonteCarloEngineIntegration:
 
     def test_large_simulation(self, default_engine: MonteCarloEngine) -> None:
         """Test that engine handles large simulations."""
-        returns = default_engine.generate_returns(n_simulations=10000, n_years=50)
+        returns = default_engine.generate_returns(
+            n_simulations=10000,
+            n_years=50
+        )
 
         assert returns.shape == (10000, 50)
         assert not np.any(np.isnan(returns))
