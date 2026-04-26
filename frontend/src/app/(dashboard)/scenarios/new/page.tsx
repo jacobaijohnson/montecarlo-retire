@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useCreateScenario } from "@/lib/hooks/use-scenarios";
+import { useUnsavedChangesWarning } from "@/lib/hooks/useUnsavedChangesWarning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -12,7 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { ArrowLeft, ArrowRight, Save, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Save, Loader2, RotateCcw, FileText } from "lucide-react";
 import type { ScenarioCreate, Person, Account } from "@/types";
 
 const STEPS = [
@@ -23,6 +24,9 @@ const STEPS = [
   "Financial Parameters",
   "Review",
 ];
+
+const DRAFT_KEY = "draft:scenario:new";
+const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const DEFAULT_PERSON: Person = {
   name: "",
@@ -45,32 +49,130 @@ const DEFAULT_ACCOUNT: Account = {
   expense_ratio: 0.001,
 };
 
+const INITIAL_FORM: ScenarioCreate = {
+  name: "",
+  description: "",
+  primary: { ...DEFAULT_PERSON },
+  spouse: null,
+  accounts: [],
+  return_model: "monte_carlo",
+  expected_return: 0.07,
+  return_std_dev: 0.15,
+  inflation_rate: 0.03,
+  withdrawal_strategy: "fixed_percentage",
+  withdrawal_rate: 0.04,
+  annual_expenses: 80000,
+  filing_status: "married_filing_jointly",
+  include_state_tax: true,
+  roth_conversion_strategy: true,
+  roth_conversion_limit: 50000,
+};
+
+interface DraftPayload {
+  formData: ScenarioCreate;
+  includeSpouse: boolean;
+  step: number;
+  savedAt: number;
+}
+
+function getRelativeTime(ms: number): string {
+  const diff = Date.now() - ms;
+  const mins = Math.round(diff / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} minute${mins === 1 ? "" : "s"} ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} hour${hrs === 1 ? "" : "s"} ago`;
+  const days = Math.round(hrs / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+function loadDraft(): DraftPayload | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const payload: DraftPayload = JSON.parse(raw);
+    if (Date.now() - payload.savedAt > DRAFT_TTL_MS) {
+      localStorage.removeItem(DRAFT_KEY);
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function saveDraft(payload: DraftPayload) {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+  } catch {
+    // Storage unavailable — ignore
+  }
+}
+
+function clearDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export default function NewScenarioPage() {
   const router = useRouter();
   const createMutation = useCreateScenario();
   const [step, setStep] = useState(0);
   const [includeSpouse, setIncludeSpouse] = useState(false);
-
-  const [formData, setFormData] = useState<ScenarioCreate>({
-    name: "",
-    description: "",
-    primary: { ...DEFAULT_PERSON },
-    spouse: null,
-    accounts: [],
-    return_model: "monte_carlo",
-    expected_return: 0.07,
-    return_std_dev: 0.15,
-    inflation_rate: 0.03,
-    withdrawal_strategy: "fixed_percentage",
-    withdrawal_rate: 0.04,
-    annual_expenses: 80000,
-    filing_status: "married_filing_jointly",
-    include_state_tax: true,
-    roth_conversion_strategy: true,
-    roth_conversion_limit: 50000,
-  });
-
+  const [formData, setFormData] = useState<ScenarioCreate>(INITIAL_FORM);
   const [newAccount, setNewAccount] = useState<Account>({ ...DEFAULT_ACCOUNT });
+
+  // Draft resume banner state
+  const [pendingDraft, setPendingDraft] = useState<DraftPayload | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+
+  // Track whether form is "dirty" (differs from initial blank state)
+  const isDirty = formData.name !== "" || formData.description !== "";
+  useUnsavedChangesWarning(isDirty);
+
+  // Check for stored draft on mount
+  useEffect(() => {
+    const draft = loadDraft();
+    if (draft) {
+      setPendingDraft(draft);
+    }
+  }, []);
+
+  const resumeDraft = () => {
+    if (!pendingDraft) return;
+    setFormData(pendingDraft.formData);
+    setIncludeSpouse(pendingDraft.includeSpouse);
+    setStep(pendingDraft.step);
+    setPendingDraft(null);
+    setBannerDismissed(true);
+  };
+
+  const discardDraft = () => {
+    clearDraft();
+    setPendingDraft(null);
+    setBannerDismissed(true);
+  };
+
+  // Debounced autosave
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const persistDraft = useCallback(
+    (data: ScenarioCreate, spouse: boolean, currentStep: number) => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(() => {
+        saveDraft({ formData: data, includeSpouse: spouse, step: currentStep, savedAt: Date.now() });
+      }, 500);
+    },
+    []
+  );
+
+  // Save on every formData / step change
+  useEffect(() => {
+    if (!bannerDismissed && pendingDraft) return; // don't overwrite until user decides
+    persistDraft(formData, includeSpouse, step);
+  }, [formData, includeSpouse, step, bannerDismissed, pendingDraft, persistDraft]);
 
   const addAccount = () => {
     if (!newAccount.name || newAccount.balance <= 0) return;
@@ -95,6 +197,7 @@ export default function NewScenarioPage() {
     };
     try {
       await createMutation.mutateAsync(payload);
+      clearDraft();
       router.push("/scenarios");
     } catch {
       // Error handled by mutation
@@ -103,6 +206,27 @@ export default function NewScenarioPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {/* Resume draft banner */}
+      {pendingDraft && !bannerDismissed && (
+        <div className="flex items-center justify-between rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-4 py-3">
+          <div className="flex items-center gap-2 text-sm">
+            <FileText className="h-4 w-4 text-yellow-600" />
+            <span>
+              Resume draft from{" "}
+              <strong>{getRelativeTime(pendingDraft.savedAt)}</strong>?
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={resumeDraft}>
+              Resume
+            </Button>
+            <Button size="sm" variant="ghost" onClick={discardDraft}>
+              Start fresh
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={() => router.back()}>
@@ -111,7 +235,7 @@ export default function NewScenarioPage() {
         <div>
           <h1 className="text-3xl font-bold">Create Scenario</h1>
           <p className="text-muted-foreground">
-            Step {step + 1} of {STEPS.length}: {STEPS[step]}
+            {step + 1} / {STEPS.length} — {STEPS[step]}
           </p>
         </div>
       </div>
@@ -132,7 +256,7 @@ export default function NewScenarioPage() {
       {step === 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Basic Information</CardTitle>
+            <CardTitle>Name your plan</CardTitle>
             <CardDescription>Name and describe your scenario</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
