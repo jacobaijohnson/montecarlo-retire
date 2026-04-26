@@ -15,16 +15,16 @@ from __future__ import annotations
 import hashlib
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
-from sqlalchemy import select, and_
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings
-from retire.db.models import UserORM, RefreshTokenORM
+from retire.db.models import RefreshTokenORM, UserORM
+
 from .models import (
     AuthProvider,
     Token,
@@ -70,10 +70,7 @@ class AuthService:
         consistent timing regardless of failure reason.
         """
         try:
-            return bcrypt.checkpw(
-                plain_password.encode("utf-8"),
-                hashed_password.encode("utf-8")
-            )
+            return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
         except Exception:
             # Perform dummy comparison to maintain constant time
             # This prevents timing attacks that could detect invalid users
@@ -87,13 +84,13 @@ class AuthService:
         user_id: str,
         email: str,
         role: str,
-        expires_delta: Optional[timedelta] = None,
+        expires_delta: timedelta | None = None,
     ) -> str:
         """Create a JWT access token for a user."""
         if expires_delta is None:
             expires_delta = timedelta(minutes=self.access_token_expire_minutes)
 
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = datetime.now(UTC) + expires_delta
 
         payload = {
             "sub": user_id,
@@ -101,7 +98,7 @@ class AuthService:
             "role": role,
             "type": "access",
             "exp": expire,
-            "iat": datetime.now(timezone.utc),
+            "iat": datetime.now(UTC),
         }
 
         return jwt.encode(payload, self.secret_key, algorithm=self.algorithm)
@@ -109,13 +106,13 @@ class AuthService:
     def create_refresh_token(self, user_id: str) -> tuple[str, str, datetime]:
         """Create a refresh token. Returns (token, hash, expires_at)."""
         expires_delta = timedelta(days=self.refresh_token_expire_days)
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = datetime.now(UTC) + expires_delta
 
         payload = {
             "sub": user_id,
             "type": "refresh",
             "exp": expire,
-            "iat": datetime.now(timezone.utc),
+            "iat": datetime.now(UTC),
             "jti": str(uuid.uuid4()),
         }
 
@@ -145,7 +142,7 @@ class AuthService:
             expires_in=self.access_token_expire_minutes * 60,
         )
 
-    def decode_token(self, token: str) -> Optional[TokenData]:
+    def decode_token(self, token: str) -> TokenData | None:
         """Decode and validate a JWT token."""
         try:
             payload = jwt.decode(token, self.secret_key, algorithms=[self.algorithm])
@@ -158,7 +155,7 @@ class AuthService:
                 user_id=user_id,
                 email=payload.get("email"),
                 role=UserRole(payload.get("role", "user")),
-                exp=datetime.fromtimestamp(payload.get("exp", 0), tz=timezone.utc),
+                exp=datetime.fromtimestamp(payload.get("exp", 0), tz=UTC),
                 token_type=payload.get("type", "access"),
             )
         except jwt.ExpiredSignatureError:
@@ -168,11 +165,7 @@ class AuthService:
             logger.debug(f"Invalid token: {e}")
             return None
 
-    async def refresh_access_token(
-        self,
-        db: AsyncSession,
-        refresh_token: str
-    ) -> Optional[Token]:
+    async def refresh_access_token(self, db: AsyncSession, refresh_token: str) -> Token | None:
         """Use a refresh token to get a new access token."""
         token_data = self.decode_token(refresh_token)
         if token_data is None or token_data.token_type != "refresh":
@@ -185,7 +178,7 @@ class AuthService:
                 and_(
                     RefreshTokenORM.token_hash == token_hash,
                     RefreshTokenORM.revoked.is_(False),
-                    RefreshTokenORM.expires_at > datetime.now(timezone.utc),
+                    RefreshTokenORM.expires_at > datetime.now(UTC),
                 )
             )
         )
@@ -225,7 +218,7 @@ class AuthService:
 
     # User Management
 
-    async def create_user(self, db: AsyncSession, user_create: UserCreate) -> Optional[User]:
+    async def create_user(self, db: AsyncSession, user_create: UserCreate) -> User | None:
         """Create a new local user."""
         # Check if email already exists
         existing = await self.get_user_by_email(db, user_create.email)
@@ -266,11 +259,8 @@ class AuthService:
         )
 
     async def authenticate_user(
-        self,
-        db: AsyncSession,
-        email: str,
-        password: str
-    ) -> Optional[UserORM]:
+        self, db: AsyncSession, email: str, password: str
+    ) -> UserORM | None:
         """Authenticate a user with email and password."""
         user = await self.get_user_by_email(db, email)
 
@@ -278,7 +268,7 @@ class AuthService:
             return None
 
         # Check if account is locked
-        if user.locked_until and user.locked_until > datetime.now(timezone.utc):
+        if user.locked_until and user.locked_until > datetime.now(UTC):
             logger.warning(f"Account {email} is locked until {user.locked_until}")
             return None
 
@@ -291,10 +281,12 @@ class AuthService:
             user.login_attempts += 1
 
             if user.login_attempts >= self.max_login_attempts:
-                user.locked_until = datetime.now(timezone.utc) + timedelta(
+                user.locked_until = datetime.now(UTC) + timedelta(
                     minutes=self.lockout_duration_minutes
                 )
-                logger.warning(f"Account {email} locked after {user.login_attempts} failed attempts")
+                logger.warning(
+                    f"Account {email} locked after {user.login_attempts} failed attempts"
+                )
 
             await db.flush()
             return None
@@ -302,27 +294,25 @@ class AuthService:
         # Successful login - reset attempts and update last login
         user.login_attempts = 0
         user.locked_until = None
-        user.last_login = datetime.now(timezone.utc)
-        user.updated_at = datetime.now(timezone.utc)
+        user.last_login = datetime.now(UTC)
+        user.updated_at = datetime.now(UTC)
         await db.flush()
 
         return user
 
-    async def get_user_by_id(self, db: AsyncSession, user_id: str) -> Optional[UserORM]:
+    async def get_user_by_id(self, db: AsyncSession, user_id: str) -> UserORM | None:
         """Get a user by ID."""
         result = await db.execute(select(UserORM).where(UserORM.id == user_id))
         return result.scalar_one_or_none()
 
-    async def get_user_by_email(self, db: AsyncSession, email: str) -> Optional[UserORM]:
+    async def get_user_by_email(self, db: AsyncSession, email: str) -> UserORM | None:
         """Get a user by email."""
-        result = await db.execute(
-            select(UserORM).where(UserORM.email == email.lower())
-        )
+        result = await db.execute(select(UserORM).where(UserORM.email == email.lower()))
         return result.scalar_one_or_none()
 
 
 # Singleton instance
-_auth_service: Optional[AuthService] = None
+_auth_service: AuthService | None = None
 
 
 def get_auth_service() -> AuthService:

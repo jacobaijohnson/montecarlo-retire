@@ -1,25 +1,21 @@
 """Shared pytest fixtures for retirement planning tests."""
 
 from datetime import date
-from typing import Optional
 
-import pytest
 import numpy as np
+import pytest
 
-from retire.models.person import Person, EarningsRecord
+from retire.engine.rmd import RMDCalculator
+from retire.engine.simulator import SimulationConfig
+from retire.engine.social_security import SocialSecurityCalculator
+from retire.engine.tax_engine import TaxEngine
 from retire.models.account import Account, AccountType
+from retire.models.person import EarningsRecord, Person
 from retire.models.scenario import (
+    ReturnModel,
     Scenario,
     WithdrawalStrategy,
-    ReturnModel,
-    GlidePathPhilosophy,
-    RiskToleranceLevel,
-    AnnuityStrategy,
 )
-from retire.engine.tax_engine import TaxEngine
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.rmd import RMDCalculator
-from retire.engine.social_security import SocialSecurityCalculator
 
 
 @pytest.fixture
@@ -167,10 +163,7 @@ def ss_calculator() -> SocialSecurityCalculator:
 def sample_earnings_history() -> list[EarningsRecord]:
     """Create a sample earnings history for SS calculations."""
     # 35 years of earnings from age 25 to 60
-    return [
-        EarningsRecord(year=1990 + i, earnings=50000 + i * 2000)
-        for i in range(35)
-    ]
+    return [EarningsRecord(year=1990 + i, earnings=50000 + i * 2000) for i in range(35)]
 
 
 @pytest.fixture
@@ -192,11 +185,9 @@ def fixed_returns() -> np.ndarray:
 
 # Helper functions for tests
 
+
 def assert_approx_equal(
-    actual: float,
-    expected: float,
-    rel_tolerance: float = 0.01,
-    abs_tolerance: float = 0.01
+    actual: float, expected: float, rel_tolerance: float = 0.01, abs_tolerance: float = 0.01
 ):
     """
     Assert that two values are approximately equal.
@@ -214,8 +205,9 @@ def assert_approx_equal(
     diff = abs(actual - expected)
     # Use the larger of relative and absolute tolerance
     threshold = max(abs(expected * rel_tolerance), abs_tolerance)
-    assert diff < threshold, \
+    assert diff < threshold, (
         f"Expected {expected}, got {actual} (diff: {diff}, threshold: {threshold})"
+    )
 
 
 def create_person_with_age(current_age: int, **kwargs) -> Person:

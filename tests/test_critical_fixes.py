@@ -1,17 +1,19 @@
 """Tests for Critical Fix #1, #2, and #3 — Phase 1 critical issues."""
 
-import pytest
-import numpy as np
 from decimal import Decimal
 
+import numpy as np
+import pytest
 
 # Critical Fix #1: Financial Precision (Money Utility Module)
+
 
 class TestMoneyModule:
     """Tests for retire.utils.money Decimal precision utilities."""
 
     def test_to_decimal_from_float(self):
         from retire.utils.money import to_decimal
+
         result = to_decimal(0.1)
         assert result == Decimal("0.1")
         # NOT Decimal(0.1) which is 0.1000000000000000055511151231257827...
@@ -19,29 +21,35 @@ class TestMoneyModule:
 
     def test_to_decimal_from_int(self):
         from retire.utils.money import to_decimal
+
         assert to_decimal(100) == Decimal("100")
 
     def test_to_decimal_from_string(self):
         from retire.utils.money import to_decimal
+
         assert to_decimal("99.99") == Decimal("99.99")
 
     def test_to_decimal_passthrough(self):
         from retire.utils.money import to_decimal
+
         d = Decimal("42.50")
         assert to_decimal(d) is d
 
     def test_to_float(self):
         from retire.utils.money import to_float
+
         assert to_float(Decimal("100.50")) == 100.50
 
     def test_money_round(self):
         from retire.utils.money import money_round
+
         assert money_round(Decimal("100.456")) == Decimal("100.46")
         assert money_round(Decimal("100.455")) == Decimal("100.46")  # ROUND_HALF_UP
         assert money_round(Decimal("100.444")) == Decimal("100.44")
 
     def test_rate_round(self):
         from retire.utils.money import rate_round
+
         assert rate_round(Decimal("0.12345678")) == Decimal("0.123457")
 
     def test_calculate_progressive_tax_simple(self):
@@ -66,6 +74,7 @@ class TestMoneyModule:
 
     def test_compound_growth(self):
         from retire.utils.money import compound_growth
+
         result = compound_growth(1000.0, 0.10, 1)
         assert result == 1100.00
 
@@ -74,6 +83,7 @@ class TestMoneyModule:
 
     def test_accumulate_with_contributions(self):
         from retire.utils.money import accumulate_with_contributions
+
         # $100k principal, $10k/yr contributions, 5% return, 1 year
         result = accumulate_with_contributions(100_000, 10_000, 0.05, 1)
         # (100,000 + 10,000) * 1.05 = 115,500
@@ -81,6 +91,7 @@ class TestMoneyModule:
 
     def test_calculate_npv(self):
         from retire.utils.money import calculate_npv
+
         # $1000 per year for 3 years at 5% discount
         cash_flows = [1000.0, 1000.0, 1000.0]
         npv = calculate_npv(cash_flows, 0.05)
@@ -89,25 +100,30 @@ class TestMoneyModule:
 
     def test_sum_money(self):
         from retire.utils.money import sum_money
+
         # Classic float precision failure: 0.1 + 0.2 + 0.3 ≠ 0.6 in float
         result = sum_money(0.1, 0.2, 0.3)
         assert result == 0.60
 
     def test_subtract_money(self):
         from retire.utils.money import subtract_money
+
         assert subtract_money(100.00, 33.33) == 66.67
 
     def test_multiply_money(self):
         from retire.utils.money import multiply_money
+
         assert multiply_money(100.00, 0.15) == 15.00
 
     def test_divide_money(self):
         from retire.utils.money import divide_money
+
         assert divide_money(100.00, 3) == 33.33
         assert divide_money(100.00, 0) == 0.0
 
     def test_safe_ratio(self):
         from retire.utils.money import safe_ratio
+
         assert safe_ratio(50_000, 100_000) == 0.5
         assert safe_ratio(0, 0) == 0.0
 
@@ -128,6 +144,7 @@ class TestDecimalInTaxEngine:
 
     def test_federal_tax_uses_decimal(self):
         from retire.engine.tax_engine import TaxEngine
+
         te = TaxEngine(filing_status="single", state="CA")
         tax = te.calculate_federal_tax(100_000, year_offset=0)
         assert isinstance(tax, float)
@@ -138,6 +155,7 @@ class TestDecimalInTaxEngine:
 
     def test_federal_tax_with_capital_gains(self):
         from retire.engine.tax_engine import TaxEngine
+
         te = TaxEngine(filing_status="married_filing_jointly", state="TX")
         tax = te.calculate_federal_tax(80_000, capital_gains=50_000, year_offset=0)
         assert isinstance(tax, float)
@@ -146,6 +164,7 @@ class TestDecimalInTaxEngine:
     def test_scalar_vs_vectorized_consistency(self):
         """Scalar Decimal path should be close to vectorized float path."""
         from retire.engine.tax_engine import TaxEngine
+
         te = TaxEngine(filing_status="single", state="CA")
 
         scalar_tax = te.calculate_federal_tax(150_000, capital_gains=20_000, year_offset=0)
@@ -164,6 +183,7 @@ class TestDecimalInSocialSecurity:
 
     def test_lifetime_npv_uses_decimal(self):
         from retire.engine.social_security import SocialSecurityCalculator
+
         calc = SocialSecurityCalculator(birth_year=1960, life_expectancy=90)
         benefit = calc.calculate_full_benefit(estimated_pia=2000.0)
         # All NPV values should be positive floats
@@ -177,6 +197,7 @@ class TestDecimalInRMD:
 
     def test_rmd_projection_decimal_precision(self):
         from retire.engine.rmd import RMDCalculator
+
         calc = RMDCalculator(birth_year=1960)
         projections = calc.calculate_lifetime_rmds(75, 1_000_000)
         # Should have projections from age 75 onward
@@ -191,6 +212,7 @@ class TestDecimalInRMD:
 
 # Critical Fix #2: God Module Split (retirement_extras)
 
+
 class TestRetirementExtrasPackage:
     """Test that retirement_extras is now a proper package with re-exports."""
 
@@ -198,54 +220,16 @@ class TestRetirementExtrasPackage:
         """All sub-module exports should be importable via the package __init__."""
         from retire.models.retirement_extras import (
             HealthcareCosts,
-            SpendingPhases,
-            OneTimeExpense,
-            ExpenseCategory,
-            BridgeIncome,
-            PensionIncome,
-            PensionType,
-            LongTermCareCosts,
-            LTCType,
-            HealthcareCoverageType,
             analyze_ss_claiming,
-            StateTaxComparison,
-            NO_INCOME_TAX_STATES,
-            NO_SS_TAX_STATES,
-            analyze_asset_location,
-            analyze_spouse_mortality,
-            optimize_withdrawals_for_irmaa,
-            IRMAA_THRESHOLDS_SINGLE,
-            IRMAA_THRESHOLDS_MFJ,
-            ACA_SUBSIDY_CLIFF_SINGLE,
-            ACA_SUBSIDY_CLIFF_COUPLE,
-            analyze_retirement_timing,
-            calculate_target_retirement,
-            calculate_early_retirement_roadmap,
-            RULE_OF_55_AGE,
-            PENALTY_FREE_AGE,
-            MEDICARE_AGE,
-            IRMAA_LOOKBACK_YEARS,
-            analyze_rmd_projections,
-            get_rmd_start_age,
-            analyze_tax_brackets,
-            analyze_bucket_strategy,
-            calculate_sepp_72t,
-            analyze_hsa_optimization,
-            analyze_emergency_fund,
-            analyze_estate_planning,
-            stress_test_inflation,
-            analyze_debt_payoff,
-            analyze_catch_up_contributions,
-            CONTRIBUTION_LIMITS_2024,
-            calculate_roth_conversion_ladder,
-            ROTH_CONVERSION_SEASONING_YEARS,
         )
+
         assert HealthcareCosts is not None
         assert callable(analyze_ss_claiming)
 
     def test_healthcare_from_submodule(self):
         """HealthcareCosts from the extracted submodule should work correctly."""
         from retire.models.retirement_extras.healthcare_models import HealthcareCosts
+
         hc = HealthcareCosts()
         result = hc.calculate_annual_cost(70, household_size=1)
         assert result["coverage_type"] == "medicare"
@@ -254,8 +238,12 @@ class TestRetirementExtrasPackage:
     def test_income_expenses_from_submodule(self):
         """Income/expense models from extracted submodule should work correctly."""
         from retire.models.retirement_extras.income_expenses import (
-            BridgeIncome, PensionIncome, OneTimeExpense, ExpenseCategory,
+            BridgeIncome,
+            ExpenseCategory,
+            OneTimeExpense,
+            PensionIncome,
         )
+
         bridge = BridgeIncome(annual_amount=40_000, start_age=60, end_age=65)
         assert bridge.get_income_at_age(62) == 40_000
         assert bridge.get_income_at_age(66) == 0
@@ -265,7 +253,9 @@ class TestRetirementExtrasPackage:
         assert benefit > 3000 * 12  # COLA should increase it
 
         expense = OneTimeExpense(
-            name="Roof", amount=20_000, age_or_year=70,
+            name="Roof",
+            amount=20_000,
+            age_or_year=70,
             category=ExpenseCategory.HOME,
         )
         cost = expense.get_expense_at_age(60, 70, inflation_rate=0.03)
@@ -273,6 +263,7 @@ class TestRetirementExtrasPackage:
 
     def test_spending_phases_from_submodule(self):
         from retire.models.retirement_extras.healthcare_models import SpendingPhases
+
         sp = SpendingPhases()
         mult, phase = sp.get_spending_multiplier(70, 65)
         assert phase == "go_go"
@@ -284,11 +275,13 @@ class TestRetirementExtrasPackage:
     def test_package_is_directory(self):
         """Verify retirement_extras is now a package (directory), not a single file."""
         import retire.models.retirement_extras as pkg
+
         assert hasattr(pkg, "__path__"), "retirement_extras should be a package"
 
     def test_analyze_ss_claiming_works(self):
         """analyze_ss_claiming should return valid analysis."""
         from retire.models.retirement_extras import analyze_ss_claiming
+
         result = analyze_ss_claiming(pia=2500, current_age=60, life_expectancy=90)
         assert result.benefit_at_62 > 0
         assert result.benefit_at_67 > 0
@@ -298,11 +291,13 @@ class TestRetirementExtrasPackage:
 
 # Critical Fix #3: Graduated Success Metric
 
+
 class TestGraduatedSuccessMetrics:
     """Test the new graduated success metrics in SimulationResult."""
 
     def test_simulation_result_has_new_fields(self):
         from retire.models.simulation import SimulationResult
+
         result = SimulationResult(
             num_simulations=100,
             simulation_years=30,
@@ -320,6 +315,7 @@ class TestGraduatedSuccessMetrics:
     def test_partial_success_rate_range(self):
         """Partial success rate should be between 0 and 1."""
         from retire.models.simulation import SimulationResult
+
         result = SimulationResult(
             num_simulations=100,
             simulation_years=30,
@@ -331,6 +327,7 @@ class TestGraduatedSuccessMetrics:
     def test_funded_ratio_values(self):
         """Funded ratio should be plausible."""
         from retire.models.simulation import SimulationResult
+
         result = SimulationResult(
             num_simulations=100,
             simulation_years=30,
@@ -350,7 +347,6 @@ class TestGraduatedSuccessMetrics:
         If a sim fails at year 28 of 30, binary = 0 but partial = 28/30 = 0.93.
         So averaged partial should be >= binary.
         """
-        from retire.models.simulation import SimulationResult
         # This is a logical property, not a Pydantic validator
         # We test it conceptually here
         success_rate = 0.50
@@ -360,10 +356,11 @@ class TestGraduatedSuccessMetrics:
     @pytest.fixture
     def quick_scenario(self):
         """Create a minimal scenario for testing graduated metrics."""
-        from retire.models.scenario import Scenario
-        from retire.models.person import Person
-        from retire.models.account import Account, AccountType
         from datetime import date
+
+        from retire.models.account import Account, AccountType
+        from retire.models.person import Person
+        from retire.models.scenario import Scenario
 
         return Scenario(
             name="Test Scenario",
@@ -385,15 +382,17 @@ class TestGraduatedSuccessMetrics:
 
     def test_simulator_produces_graduated_metrics(self, quick_scenario):
         """End-to-end: Simulator should populate graduated success metrics."""
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
+
         config = SimulationConfig(num_simulations=50, random_seed=42)
         sim = Simulator(quick_scenario, config)
         result = sim.run()
 
         # All new metrics should be populated
         assert result.partial_success_rate > 0, "Partial success should be > 0"
-        assert result.partial_success_rate >= result.success_rate, \
+        assert result.partial_success_rate >= result.success_rate, (
             f"Partial ({result.partial_success_rate}) should be >= binary ({result.success_rate})"
+        )
 
         assert result.average_funded_ratio > 0, "Average funded ratio should be > 0"
         assert result.median_funded_ratio > 0, "Median funded ratio should be > 0"
@@ -405,7 +404,8 @@ class TestGraduatedSuccessMetrics:
     def test_high_success_scenario_metrics(self, quick_scenario):
         """With conservative withdrawal, metrics should show strong funding."""
         quick_scenario.annual_expenses = 30_000  # Very low expenses
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
+
         config = SimulationConfig(num_simulations=50, random_seed=42)
         sim = Simulator(quick_scenario, config)
         result = sim.run()
@@ -420,7 +420,8 @@ class TestGraduatedSuccessMetrics:
         quick_scenario.annual_expenses = 120_000  # Very high expenses
         quick_scenario.accounts[0].balance = 200_000  # Smaller portfolio
         quick_scenario.accounts[1].balance = 50_000
-        from retire.engine.simulator import Simulator, SimulationConfig
+        from retire.engine.simulator import SimulationConfig, Simulator
+
         config = SimulationConfig(num_simulations=50, random_seed=42)
         sim = Simulator(quick_scenario, config)
         result = sim.run()

@@ -10,12 +10,13 @@ observable side-effects on the SimulationResult.
 from datetime import date
 
 import numpy as np
-from retire.models.person import Person
-from retire.models.account import Account, AccountType
-from retire.models.scenario import Scenario, WithdrawalStrategy
-from retire.engine.simulator import Simulator, SimulationConfig
+
 from retire.engine.asset_allocation import glide_path
+from retire.engine.simulator import SimulationConfig, Simulator
 from retire.engine.stochastic_inflation import StochasticInflationModel  # noqa: F401
+from retire.models.account import Account, AccountType
+from retire.models.person import Person
+from retire.models.scenario import Scenario, WithdrawalStrategy
 
 
 def _person(age: int, **kw) -> Person:
@@ -52,16 +53,22 @@ def _scenario(person, accounts, **overrides):
 
 # 1. Correlated asset-allocation returns are actually used
 
-class TestAssetAllocationActuallyExecutes:
 
+class TestAssetAllocationActuallyExecutes:
     def test_returns_come_from_correlated_generator(self):
         """Prove the simulator uses CorrelatedReturnGenerator, not
         plain MonteCarloEngine, by checking that a deterministic seed
         produces returns whose mean matches the glide-path expected
         return (which differs from scenario.expected_return)."""
         person = _person(45)
-        accounts = [Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                            balance=500_000, owner="primary")]
+        accounts = [
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=500_000,
+                owner="primary",
+            )
+        ]
         scenario = _scenario(person, accounts)
 
         # The glide-path allocation at age 45 has a DIFFERENT expected
@@ -93,8 +100,14 @@ class TestAssetAllocationActuallyExecutes:
 
         young = _person(30)
         old = _person(70, life_expectancy=95)
-        accounts = [Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                            balance=500_000, owner="primary")]
+        accounts = [
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=500_000,
+                owner="primary",
+            )
+        ]
 
         sim_young = Simulator(_scenario(young, accounts), config)
         sim_old = Simulator(_scenario(old, accounts), config)
@@ -109,14 +122,20 @@ class TestAssetAllocationActuallyExecutes:
 
 # 2. Stochastic inflation is actually running
 
-class TestStochasticInflationActuallyExecutes:
 
+class TestStochasticInflationActuallyExecutes:
     def test_different_seeds_produce_different_inflation(self):
         """Two simulators with different seeds should get different
         stochastic inflation paths, producing different success rates."""
         person = _person(50)
-        accounts = [Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                            balance=800_000, owner="primary")]
+        accounts = [
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=800_000,
+                owner="primary",
+            )
+        ]
         scenario = _scenario(person, accounts)
 
         r1 = Simulator(scenario, SimulationConfig(num_simulations=200, random_seed=1)).run()
@@ -124,8 +143,9 @@ class TestStochasticInflationActuallyExecutes:
 
         # With stochastic inflation, the different seeds should lead to
         # different success rates (even if only slightly)
-        assert r1.success_rate != r2.success_rate or \
-               r1.median_final_balance != r2.median_final_balance, (
+        assert (
+            r1.success_rate != r2.success_rate or r1.median_final_balance != r2.median_final_balance
+        ), (
             "Different seeds should produce at least slightly different "
             "results when stochastic inflation is active"
         )
@@ -133,16 +153,22 @@ class TestStochasticInflationActuallyExecutes:
 
 # 3. Sequence-of-returns risk adjustment is live
 
-class TestSequenceRiskActuallyExecutes:
 
+class TestSequenceRiskActuallyExecutes:
     def test_returns_are_penalised_in_early_retirement(self):
         """A person in year 2 of retirement (inside the 10-year risk
         zone) should have lower effective returns than the raw
         correlated returns, because sequence_risk_adjusted_returns()
         subtracts a risk premium."""
         person = _person(67, retirement_age=65)
-        accounts = [Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                            balance=1_000_000, owner="primary")]
+        accounts = [
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=1_000_000,
+                owner="primary",
+            )
+        ]
         scenario = _scenario(person, accounts)
 
         config = SimulationConfig(num_simulations=500, random_seed=42)
@@ -168,15 +194,13 @@ class TestSequenceRiskActuallyExecutes:
         assert result.success_rate > 0, "Simulation should still succeed"
         # The result should be reasonable — sequence risk doesn't
         # destroy the portfolio, just makes it slightly harder
-        assert result.median_final_balance >= 0, (
-            "Median final balance should be non-negative"
-        )
+        assert result.median_final_balance >= 0, "Median final balance should be non-negative"
 
 
 # 4. FICA is actually deducted from contributions
 
-class TestFICAActuallyExecutes:
 
+class TestFICAActuallyExecutes:
     def test_fica_reduces_roth_and_taxable_contributions(self):
         """After FICA, the effective contribution to Roth and taxable
         accounts should be less than the nominal annual_contribution.
@@ -190,12 +214,22 @@ class TestFICAActuallyExecutes:
         person = _person(35, retirement_age=65)
 
         roth_accounts = [
-            Account(name="Roth IRA", account_type=AccountType.ROTH_IRA,
-                    balance=0, annual_contribution=30_000, owner="primary"),
+            Account(
+                name="Roth IRA",
+                account_type=AccountType.ROTH_IRA,
+                balance=0,
+                annual_contribution=30_000,
+                owner="primary",
+            ),
         ]
         pretax_accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=0, annual_contribution=30_000, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=0,
+                annual_contribution=30_000,
+                owner="primary",
+            ),
         ]
 
         config = SimulationConfig(num_simulations=50, random_seed=42)
@@ -221,8 +255,8 @@ class TestFICAActuallyExecutes:
 
 # 5. Rebalancing is actually happening in distribution years
 
-class TestRebalancingActuallyExecutes:
 
+class TestRebalancingActuallyExecutes:
     def test_rebalancing_reduces_extreme_allocation_drift(self):
         """With rebalancing wired in, a highly skewed initial allocation
         should NOT remain as skewed after many years.
@@ -233,10 +267,19 @@ class TestRebalancingActuallyExecutes:
         could wipe out the tiny taxable account entirely."""
         person = _person(66, retirement_age=65)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=900_000, owner="primary"),
-            Account(name="Brokerage", account_type=AccountType.TAXABLE_BROKERAGE,
-                    balance=100_000, owner="primary", cost_basis=80_000),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=900_000,
+                owner="primary",
+            ),
+            Account(
+                name="Brokerage",
+                account_type=AccountType.TAXABLE_BROKERAGE,
+                balance=100_000,
+                owner="primary",
+                cost_basis=80_000,
+            ),
         ]
         scenario = _scenario(person, accounts, withdrawal_rate=0.04)
         config = SimulationConfig(num_simulations=200, random_seed=42)
@@ -250,16 +293,20 @@ class TestRebalancingActuallyExecutes:
 
 # 6. Dividend yield adds income and affects taxes
 
-class TestDividendYieldActuallyExecutes:
 
+class TestDividendYieldActuallyExecutes:
     def test_dividends_add_income_during_distribution(self):
         """With dividends wired in, a lower withdrawal rate should
         leave more room for dividends to compound, producing a
         higher final balance."""
         person = _person(66, retirement_age=65)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=1_000_000, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=1_000_000,
+                owner="primary",
+            ),
         ]
 
         config = SimulationConfig(num_simulations=200, random_seed=42)
@@ -286,12 +333,15 @@ class TestDividendYieldActuallyExecutes:
         the portfolio above its starting value."""
         person = _person(66, retirement_age=65)
         accounts = [
-            Account(name="401k", account_type=AccountType.TRADITIONAL_401K,
-                    balance=1_000_000, owner="primary"),
+            Account(
+                name="401k",
+                account_type=AccountType.TRADITIONAL_401K,
+                balance=1_000_000,
+                owner="primary",
+            ),
         ]
         # Low withdrawal to isolate dividend effect
-        scenario = _scenario(person, accounts,
-                             withdrawal_rate=0.01, annual_expenses=10_000)
+        scenario = _scenario(person, accounts, withdrawal_rate=0.01, annual_expenses=10_000)
         config = SimulationConfig(num_simulations=300, random_seed=42)
         result = Simulator(scenario, config).run()
 

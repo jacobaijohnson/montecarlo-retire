@@ -4,29 +4,20 @@ These tests verify the complete workflow from scenario creation to simulation
 results, covering integration between all major components.
 """
 
-import pytest
+import sys
 from datetime import date
 from pathlib import Path
-import sys
+
+import pytest
 
 # Add project paths
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from retire.models.person import Person
+from retire.engine.simulator import SimulationConfig, Simulator
 from retire.models.account import Account, AccountType
-from retire.models.scenario import Scenario, FilingStatus, WithdrawalStrategy
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.tax_engine import TaxEngine
-from retire.engine.rmd import RMDCalculator
-from retire.engine.social_security import SocialSecurityCalculator
-from retire.engine.withdrawal import (
-    FixedPercentageStrategy,
-    VariablePercentageStrategy,
-    get_withdrawal_strategy,
-    WithdrawalStrategyType,
-)
-
+from retire.models.person import Person
+from retire.models.scenario import FilingStatus, Scenario, WithdrawalStrategy
 
 # Fixtures
 
@@ -736,7 +727,7 @@ class TestE2EResultValidation:
 
         # Ruin probability should be monotonically increasing
         for i in range(1, len(result.ruin_probability_by_year)):
-            assert result.ruin_probability_by_year[i] >= result.ruin_probability_by_year[i-1]
+            assert result.ruin_probability_by_year[i] >= result.ruin_probability_by_year[i - 1]
 
     def test_safe_withdrawal_rate_reasonable(self, basic_scenario):
         """Test that calculated safe withdrawal rate is reasonable."""

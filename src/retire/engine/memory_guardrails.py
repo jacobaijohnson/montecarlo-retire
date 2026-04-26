@@ -1,12 +1,14 @@
 """Memory estimation and guardrails for Monte Carlo simulations."""
-from dataclasses import dataclass
+
 import platform
 import subprocess
+from dataclasses import dataclass
 
 
 @dataclass
 class MemoryEstimate:
     """Memory estimate for simulation parameters."""
+
     base_bytes: int
     worker_bytes: int
     total_bytes: int
@@ -48,7 +50,7 @@ def get_available_memory() -> int:
 
 
 def _get_linux_memory() -> int:
-    with open("/proc/meminfo", "r") as f:
+    with open("/proc/meminfo") as f:
         for line in f:
             if line.startswith("MemAvailable:"):
                 return int(line.split()[1]) * 1024
@@ -62,11 +64,7 @@ def _get_macos_memory() -> int:
     for line in vm.stdout.splitlines():
         if "page size" in line.lower():
             page_size = int(line.split()[-2])
-        elif "Pages free:" in line:
-            free_pages += int(line.split()[-1].rstrip("."))
-        elif "Pages inactive:" in line:
-            free_pages += int(line.split()[-1].rstrip("."))
-        elif "Pages purgeable:" in line:
+        elif "Pages free:" in line or "Pages inactive:" in line or "Pages purgeable:" in line:
             free_pages += int(line.split()[-1].rstrip("."))
     return free_pages * page_size
 
@@ -93,9 +91,7 @@ def _get_windows_memory() -> int:
     return stat.ullAvailPhys
 
 
-def check_memory_budget(
-    n_sims: int, n_years: int, n_workers: int
-) -> tuple[bool, str, int]:
+def check_memory_budget(n_sims: int, n_years: int, n_workers: int) -> tuple[bool, str, int]:
     """Check if simulation fits in memory budget.
 
     Returns (ok, message, max_safe_sims). Reserves 20% for OS headroom.

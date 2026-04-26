@@ -1,7 +1,5 @@
 """Tax calculation engine with federal and state brackets."""
 
-from typing import Optional
-
 import numpy as np
 from numpy.typing import NDArray
 
@@ -182,7 +180,9 @@ class TaxEngine:
 
         self.filing_status = filing_status
         self.state = state_upper
-        self.inflation_rate = inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
+        self.inflation_rate = (
+            inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
+        )
         self.base_year = TAX_BRACKET_BASE_YEAR
 
         # Set brackets based on filing status
@@ -223,33 +223,38 @@ class TaxEngine:
         # Cumulative tax at each bracket boundary
         self._fed_cumulative = np.zeros(len(self.federal_brackets))
         for i in range(1, len(self.federal_brackets)):
-            width = self._fed_boundaries[i] - self._fed_boundaries[i-1]
-            self._fed_cumulative[i] = self._fed_cumulative[i-1] + width * self._fed_rates[i-1]
+            width = self._fed_boundaries[i] - self._fed_boundaries[i - 1]
+            self._fed_cumulative[i] = self._fed_cumulative[i - 1] + width * self._fed_rates[i - 1]
 
         # Same for capital gains
         self._cg_boundaries = np.array([b.min_income for b in self.capital_gains_brackets])
         self._cg_rates = np.array([b.rate for b in self.capital_gains_brackets])
         self._cg_cumulative = np.zeros(len(self.capital_gains_brackets))
         for i in range(1, len(self.capital_gains_brackets)):
-            width = self._cg_boundaries[i] - self._cg_boundaries[i-1]
-            self._cg_cumulative[i] = self._cg_cumulative[i-1] + width * self._cg_rates[i-1]
+            width = self._cg_boundaries[i] - self._cg_boundaries[i - 1]
+            self._cg_cumulative[i] = self._cg_cumulative[i - 1] + width * self._cg_rates[i - 1]
 
         # Try loading progressive state brackets
         self._progressive_state_brackets = self._load_progressive_brackets()
 
         # Pre-compute state bracket arrays if available
         if self._progressive_state_brackets:
-            self._state_boundaries = np.array([b["begin"] for b in self._progressive_state_brackets])
+            self._state_boundaries = np.array(
+                [b["begin"] for b in self._progressive_state_brackets]
+            )
             self._state_rates = np.array([b["rate"] for b in self._progressive_state_brackets])
             self._state_cumulative = np.zeros(len(self._progressive_state_brackets))
             for i in range(1, len(self._progressive_state_brackets)):
-                width = self._state_boundaries[i] - self._state_boundaries[i-1]
-                self._state_cumulative[i] = self._state_cumulative[i-1] + width * self._state_rates[i-1]
+                width = self._state_boundaries[i] - self._state_boundaries[i - 1]
+                self._state_cumulative[i] = (
+                    self._state_cumulative[i - 1] + width * self._state_rates[i - 1]
+                )
 
-    def _load_progressive_brackets(self) -> Optional[list]:
+    def _load_progressive_brackets(self) -> list | None:
         """Load progressive state tax brackets if available."""
         try:
             from retire.data.tax_brackets_progressive import BRACKETS
+
             filing_key = "MFJ" if self.filing_status == "married_filing_jointly" else "Single"
             key = (self.state, filing_key)
             brackets = BRACKETS.get(key)
@@ -282,7 +287,7 @@ class TaxEngine:
             filing_status = "single"
 
         # Use scenario state or default
-        state = getattr(scenario, 'state', 'CA') or 'CA'
+        state = getattr(scenario, "state", "CA") or "CA"
 
         return cls(
             filing_status=filing_status,
@@ -307,7 +312,7 @@ class TaxEngine:
         Returns:
             Total federal tax
         """
-        from retire.utils.money import to_decimal, to_float, money_round, Decimal
+        from retire.utils.money import Decimal, money_round, to_decimal, to_float
 
         d_inflation = to_decimal(self.inflation_rate)
         inflation_factor = (Decimal("1") + d_inflation) ** year_offset
@@ -365,7 +370,9 @@ class TaxEngine:
 
         # Additional Medicare Tax (0.9% on earned income above threshold)
         # IMPORTANT: Medicare threshold is NOT inflation-indexed per IRS rules (fixed since ACA 2013)
-        adj_medicare_threshold = to_decimal(self.additional_medicare_threshold)  # No inflation adjustment
+        adj_medicare_threshold = to_decimal(
+            self.additional_medicare_threshold
+        )  # No inflation adjustment
         if d_ordinary > adj_medicare_threshold:
             tax += (d_ordinary - adj_medicare_threshold) * to_decimal(self.additional_medicare_rate)
 
@@ -402,9 +409,12 @@ class TaxEngine:
         # Vectorized ordinary income tax using searchsorted
         adj_boundaries = self._fed_boundaries * inflation_factor
         adj_cumulative = self._fed_cumulative * inflation_factor
-        bracket_idx = np.searchsorted(adj_boundaries, taxable_ordinary, side='right') - 1
+        bracket_idx = np.searchsorted(adj_boundaries, taxable_ordinary, side="right") - 1
         bracket_idx = np.clip(bracket_idx, 0, len(self._fed_rates) - 1)
-        taxes = adj_cumulative[bracket_idx] + (taxable_ordinary - adj_boundaries[bracket_idx]) * self._fed_rates[bracket_idx]
+        taxes = (
+            adj_cumulative[bracket_idx]
+            + (taxable_ordinary - adj_boundaries[bracket_idx]) * self._fed_rates[bracket_idx]
+        )
         taxes = np.maximum(0, taxes)
 
         # Capital gains tax - properly stacked on ordinary income
@@ -417,14 +427,20 @@ class TaxEngine:
         cg_adj_cumulative = self._cg_cumulative * inflation_factor
 
         # Tax as if total_income was all capital gains
-        total_idx = np.searchsorted(cg_adj_boundaries, total_income, side='right') - 1
+        total_idx = np.searchsorted(cg_adj_boundaries, total_income, side="right") - 1
         total_idx = np.clip(total_idx, 0, len(self._cg_rates) - 1)
-        cg_tax_total = cg_adj_cumulative[total_idx] + (total_income - cg_adj_boundaries[total_idx]) * self._cg_rates[total_idx]
+        cg_tax_total = (
+            cg_adj_cumulative[total_idx]
+            + (total_income - cg_adj_boundaries[total_idx]) * self._cg_rates[total_idx]
+        )
 
         # Tax as if taxable_ordinary was all capital gains (the base we subtract)
-        base_idx = np.searchsorted(cg_adj_boundaries, taxable_ordinary, side='right') - 1
+        base_idx = np.searchsorted(cg_adj_boundaries, taxable_ordinary, side="right") - 1
         base_idx = np.clip(base_idx, 0, len(self._cg_rates) - 1)
-        cg_tax_base = cg_adj_cumulative[base_idx] + (taxable_ordinary - cg_adj_boundaries[base_idx]) * self._cg_rates[base_idx]
+        cg_tax_base = (
+            cg_adj_cumulative[base_idx]
+            + (taxable_ordinary - cg_adj_boundaries[base_idx]) * self._cg_rates[base_idx]
+        )
 
         # The difference gives us the marginal CG tax on gains stacked on ordinary income
         gains_tax = np.maximum(0, cg_tax_total - cg_tax_base)
@@ -439,7 +455,9 @@ class TaxEngine:
 
         # Additional Medicare Tax (0.9% on earned income above threshold)
         # FIN-003 FIX: Medicare threshold is also NOT inflation-indexed (fixed since ACA 2013)
-        adj_medicare_threshold = self.additional_medicare_threshold  # Fixed - no inflation adjustment
+        adj_medicare_threshold = (
+            self.additional_medicare_threshold
+        )  # Fixed - no inflation adjustment
         medicare_excess = np.maximum(0, ordinary_incomes - adj_medicare_threshold)
         taxes += medicare_excess * self.additional_medicare_rate
 
@@ -506,9 +524,12 @@ class TaxEngine:
         # Vectorized state tax using searchsorted
         adj_boundaries = self._state_boundaries * inflation_factor
         adj_cumulative = self._state_cumulative * inflation_factor
-        bracket_idx = np.searchsorted(adj_boundaries, incomes, side='right') - 1
+        bracket_idx = np.searchsorted(adj_boundaries, incomes, side="right") - 1
         bracket_idx = np.clip(bracket_idx, 0, len(self._state_rates) - 1)
-        taxes = adj_cumulative[bracket_idx] + (incomes - adj_boundaries[bracket_idx]) * self._state_rates[bracket_idx]
+        taxes = (
+            adj_cumulative[bracket_idx]
+            + (incomes - adj_boundaries[bracket_idx]) * self._state_rates[bracket_idx]
+        )
         return np.maximum(0, taxes)
 
     def calculate_ss_taxation(
@@ -585,10 +606,7 @@ class TaxEngine:
 
         # Tier 1: Between threshold_1 and threshold_2 -> up to 50% taxable
         tier1_mask = (provisional > threshold_1) & (provisional <= threshold_2)
-        tier1_taxable = np.minimum(
-            0.5 * ss_income,
-            0.5 * (provisional - threshold_1)
-        )
+        tier1_taxable = np.minimum(0.5 * ss_income, 0.5 * (provisional - threshold_1))
         taxable = np.where(tier1_mask, tier1_taxable, taxable)
 
         # Tier 2: Above threshold_2 -> up to 85% taxable

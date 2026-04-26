@@ -35,11 +35,15 @@ dependencies = [
 dev = [
     "pytest>=7.4,<9",              # Bound to pytest 7.x/8.x
     "pytest-asyncio>=0.23,<2",     # Pre-1.0; bound to 0.x
-    "httpx>=0.28.1,<1",              # Pre-1.0; bound to 0.x
+    "pytest-cov>=5.0",             # Coverage reporting
+    "pytest-xdist>=3.5",           # Parallel test execution
+    "pytest-mock>=3.12",           # Mock fixtures
+    "hypothesis>=6.100",           # Property-based testing
+    "httpx>=0.28.1,<1",            # Pre-1.0; bound to 0.x (also used by ai extra)
     "aiosqlite>=0.19,<1",          # SQLite async driver for tests
 ]
 ai = [
-    "httpx>=0.28.1,<1",              # Pre-1.0; bound to 0.x
+    # httpx provided by [dev]; install retire[dev,ai] to get it
     "pypdf>=4.0,<7",               # Bound to pypdf 4.x
 ]
 audit = [
@@ -56,15 +60,47 @@ retire = "retire.main:run"
 [tool.hatch.build.targets.wheel]
 packages = ["src/retire"]
 
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501"]  # line-length enforced by formatter, not linter
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S106"]  # asserts and hardcoded passwords ok in tests
+
+[tool.black]
+line-length = 100
+target-version = ["py313"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = false
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+exclude = ["alembic/", "tests/"]
+
+[tool.pyright]
+pythonVersion = "3.13"
+reportMissingImports = "warning"
+
 [tool.bandit]
 exclude_dirs = ["tests", "scripts"]
 skips = ["B101"]
 
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
+asyncio_mode = "strict"
 testpaths = ["tests"]
+markers = [
+    "requires_postgres: tests requiring real PostgreSQL",
+    "requires_ollama: tests requiring Ollama service",
+    "slow: long-running tests",
+]
 filterwarnings = [
-    "error",
+    # Only error on deprecations from our own code; third-party deprecations are noise
+    "error::DeprecationWarning:retire.*",
     # SQLAlchemy internally calls datetime.utcnow() in schema reflection (3rd-party, unfixable)
     "ignore:datetime.datetime.utcnow:DeprecationWarning:sqlalchemy",
     # AsyncMock creates coroutines that TestClient's sync adapter can't await (pytest limitation)

@@ -1,7 +1,6 @@
 """Person demographics model."""
 
 from datetime import date
-from typing import Optional
 
 from pydantic import BaseModel, Field, computed_field, field_validator, model_validator
 
@@ -25,7 +24,7 @@ class Person(BaseModel):
     ss_claiming_age: int = Field(default=67)
     earnings_history: list[EarningsRecord] = Field(default_factory=list)
     # If no earnings history, use this as estimated monthly benefit at FRA
-    estimated_ss_benefit: Optional[float] = None
+    estimated_ss_benefit: float | None = None
 
     # Location for state taxes
     state_of_residence: str = Field(default="CA", min_length=2, max_length=2)
@@ -58,9 +57,7 @@ class Person(BaseModel):
         birth_year = self.birth_date.year
         if birth_year <= 1937:
             return 65
-        elif birth_year <= 1942:
-            return 66
-        elif birth_year <= 1954:
+        elif birth_year <= 1942 or birth_year <= 1954:
             return 66
         elif birth_year <= 1959:
             # SSA FRA months: 1955=66+2mo, 1956=66+4mo, 1957=66+6mo, 1958=66+8mo, 1959=66+10mo
@@ -76,9 +73,7 @@ class Person(BaseModel):
         birth_year = self.birth_date.year
         if birth_year <= 1937:
             return 65 * 12
-        elif birth_year <= 1942:
-            return 66 * 12
-        elif birth_year <= 1954:
+        elif birth_year <= 1942 or birth_year <= 1954:
             return 66 * 12
         elif birth_year <= 1959:
             return 66 * 12 + (birth_year - 1954) * 2
@@ -110,9 +105,7 @@ class Person(BaseModel):
     def validate_retirement_age_range(cls, v: int) -> int:
         """Validate retirement age is within reasonable range."""
         if not 50 <= v <= 80:
-            raise ValueError(
-                f"Retirement age must be between 50 and 80. Received: {v}"
-            )
+            raise ValueError(f"Retirement age must be between 50 and 80. Received: {v}")
         return v
 
     @field_validator("life_expectancy")
@@ -120,9 +113,7 @@ class Person(BaseModel):
     def validate_life_expectancy_range(cls, v: int) -> int:
         """Validate life expectancy is within reasonable range."""
         if not 70 <= v <= 120:
-            raise ValueError(
-                f"Life expectancy must be between 70 and 120. Received: {v}"
-            )
+            raise ValueError(f"Life expectancy must be between 70 and 120. Received: {v}")
         return v
 
     @model_validator(mode="after")

@@ -16,20 +16,17 @@ This module provides application-level auditing that complements pgaudit.
 
 from __future__ import annotations
 
-import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Optional, Any
 
-from sqlalchemy import Column, String, DateTime, Integer, Text, Index, text, JSON
+from sqlalchemy import JSON, Column, DateTime, Index, Integer, String, Text, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Use generic JSON type for cross-database compatibility (PostgreSQL + SQLite)
 # On PostgreSQL, SQLAlchemy's JSON type still supports indexing and querying.
 # For JSONB-specific features, use: from sqlalchemy.dialects.postgresql import JSONB
-
 from retire.db.models import Base
 
 logger = logging.getLogger(__name__)
@@ -37,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 class AuditAction(str, Enum):
     """Audit action types for financial compliance."""
+
     # Authentication events
     LOGIN = "login"
     LOGOUT = "logout"
@@ -44,7 +42,6 @@ class AuditAction(str, Enum):
     PASSWORD_CHANGE = "password_change"
     MFA_ENABLED = "mfa_enabled"
     MFA_DISABLED = "mfa_disabled"
-
 
     # User management
     USER_CREATED = "user_created"
@@ -82,6 +79,7 @@ class AuditAction(str, Enum):
 
 class AuditSeverity(str, Enum):
     """Audit event severity levels."""
+
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
@@ -97,41 +95,40 @@ class AuditLogORM(Base):
 
     # When
     timestamp: datetime = Column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        nullable=False,
-        index=True
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False, index=True
     )
 
     # Who
-    user_id: Optional[str] = Column(String(36), nullable=True, index=True)
-    user_email: Optional[str] = Column(String(255), nullable=True)
-    ip_address: Optional[str] = Column(String(45), nullable=True)  # IPv6 max length
-    user_agent: Optional[str] = Column(String(500), nullable=True)
+    user_id: str | None = Column(String(36), nullable=True, index=True)
+    user_email: str | None = Column(String(255), nullable=True)
+    ip_address: str | None = Column(String(45), nullable=True)  # IPv6 max length
+    user_agent: str | None = Column(String(500), nullable=True)
 
     # What
     action: str = Column(String(50), nullable=False, index=True)
     severity: str = Column(String(20), default="info", nullable=False)
-    resource_type: Optional[str] = Column(String(50), nullable=True)  # e.g., 'scenario', 'user'
-    resource_id: Optional[str] = Column(String(36), nullable=True)
+    resource_type: str | None = Column(String(50), nullable=True)  # e.g., 'scenario', 'user'
+    resource_id: str | None = Column(String(36), nullable=True)
 
     # Details (use JSONB for better query performance and indexing)
     description: str = Column(Text, nullable=False)
     details: dict = Column(JSON, nullable=True)  # Additional context (cross-DB compatible)
 
     # Request context
-    request_id: Optional[str] = Column(String(36), nullable=True, index=True)
-    session_id: Optional[str] = Column(String(36), nullable=True)
+    request_id: str | None = Column(String(36), nullable=True, index=True)
+    session_id: str | None = Column(String(36), nullable=True)
 
     # Compliance fields
-    data_classification: Optional[str] = Column(String(20), nullable=True)  # public, internal, confidential, restricted
+    data_classification: str | None = Column(
+        String(20), nullable=True
+    )  # public, internal, confidential, restricted
     retention_days: int = Column(Integer, default=2555)  # 7 years default (2555 days)
 
     # Indexes for common queries
     __table_args__ = (
-        Index('ix_audit_user_action', 'user_id', 'action'),
-        Index('ix_audit_resource', 'resource_type', 'resource_id'),
-        Index('ix_audit_timestamp_action', 'timestamp', 'action'),
+        Index("ix_audit_user_action", "user_id", "action"),
+        Index("ix_audit_resource", "resource_type", "resource_id"),
+        Index("ix_audit_timestamp_action", "timestamp", "action"),
     )
 
 
@@ -151,17 +148,17 @@ class AuditLogger:
 
     def set_request_context(
         self,
-        request_id: Optional[str] = None,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
-        session_id: Optional[str] = None,
+        request_id: str | None = None,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+        session_id: str | None = None,
     ) -> None:
         """Set context from the current request for all subsequent logs."""
         self._request_context = {
-            'request_id': request_id,
-            'ip_address': ip_address,
-            'user_agent': user_agent,
-            'session_id': session_id,
+            "request_id": request_id,
+            "ip_address": ip_address,
+            "user_agent": user_agent,
+            "session_id": session_id,
         }
 
     async def log(
@@ -169,13 +166,13 @@ class AuditLogger:
         action: AuditAction,
         description: str,
         *,
-        user_id: Optional[str] = None,
-        user_email: Optional[str] = None,
-        resource_type: Optional[str] = None,
-        resource_id: Optional[str] = None,
+        user_id: str | None = None,
+        user_email: str | None = None,
+        resource_type: str | None = None,
+        resource_id: str | None = None,
         severity: AuditSeverity = AuditSeverity.INFO,
-        details: Optional[dict] = None,
-        data_classification: Optional[str] = None,
+        details: dict | None = None,
+        data_classification: str | None = None,
     ) -> AuditLogORM:
         """
         Log an audit event.
@@ -222,11 +219,11 @@ class AuditLogger:
             log_level,
             f"AUDIT [{action.value}] {description}",
             extra={
-                'audit_id': audit_entry.id,
-                'user_id': user_id,
-                'resource_type': resource_type,
-                'resource_id': resource_id,
-            }
+                "audit_id": audit_entry.id,
+                "user_id": user_id,
+                "resource_type": resource_type,
+                "resource_id": resource_id,
+            },
         )
 
         return audit_entry
@@ -238,7 +235,7 @@ class AuditLogger:
         user_id: str,
         user_email: str,
         success: bool = True,
-        reason: Optional[str] = None,
+        reason: str | None = None,
     ) -> AuditLogORM:
         """Log a login attempt."""
         if success:
@@ -255,7 +252,7 @@ class AuditLogger:
                 description=f"Failed login attempt for {user_email}: {reason or 'invalid credentials'}",
                 user_email=user_email,
                 severity=AuditSeverity.WARNING,
-                details={'reason': reason},
+                details={"reason": reason},
             )
 
     async def log_logout(self, user_id: str, user_email: str) -> AuditLogORM:
@@ -281,9 +278,9 @@ class AuditLogger:
             description=f"User {new_user_email} created with role {role}",
             user_id=admin_id,
             user_email=admin_email,
-            resource_type='user',
+            resource_type="user",
             resource_id=new_user_id,
-            details={'new_user_email': new_user_email, 'role': role},
+            details={"new_user_email": new_user_email, "role": role},
         )
 
     async def log_financial_operation(
@@ -294,11 +291,11 @@ class AuditLogger:
         resource_type: str,
         resource_id: str,
         description: str,
-        amount: Optional[float] = None,
+        amount: float | None = None,
         **kwargs,
     ) -> AuditLogORM:
         """Log a financial operation (always CRITICAL severity)."""
-        details = {'amount': amount, **kwargs} if amount else kwargs
+        details = {"amount": amount, **kwargs} if amount else kwargs
 
         return await self.log(
             action=action,
@@ -309,7 +306,7 @@ class AuditLogger:
             resource_id=resource_id,
             severity=AuditSeverity.CRITICAL,
             details=details,
-            data_classification='confidential',
+            data_classification="confidential",
         )
 
 
@@ -359,20 +356,22 @@ class PgAuditConfig:
     @staticmethod
     async def check_pgaudit_enabled(db: AsyncSession) -> bool:
         """Check if pgaudit extension is installed."""
-        result = await db.execute(text(
-            "SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'pgaudit')"
-        ))
+        result = await db.execute(
+            text("SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'pgaudit')")
+        )
         row = result.scalar()
         return bool(row)
 
     @staticmethod
     async def get_current_settings(db: AsyncSession) -> dict:
         """Get current pgaudit settings."""
-        result = await db.execute(text("""
+        result = await db.execute(
+            text("""
             SELECT name, setting
             FROM pg_settings
             WHERE name LIKE 'pgaudit.%'
-        """))
+        """)
+        )
         rows = result.fetchall()
         return {row[0]: row[1] for row in rows}
 
