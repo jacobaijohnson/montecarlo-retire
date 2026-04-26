@@ -16,30 +16,32 @@ These routes provide the backend's own auth for direct API access and admin oper
 from __future__ import annotations
 
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from retire.api.rate_limit import rate_limit, rate_limit_login, rate_limit_register
+from retire.config import settings, AuthMode
+from retire.db.engine import get_db
+from retire.auth.service import get_auth_service, AuthService
+from retire.auth.models import (
+    User,
+    UserCreate,
+    UserLogin,
+    Token,
+    UserRole,
+    AuthProvider,
+)
+from retire.db.models import UserORM
 from retire.auth.dependencies import (
     get_current_active_user,
     require_role,
 )
-from retire.auth.models import (
-    AuthProvider,
-    Token,
-    User,
-    UserCreate,
-    UserLogin,
-    UserRole,
-)
-from retire.auth.service import AuthService, get_auth_service
-from retire.config import AuthMode, settings
-from retire.db.engine import get_db
-from retire.db.models import UserORM
+from retire.api.rate_limit import rate_limit_login, rate_limit_register, rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +120,9 @@ async def login(
             detail="Login disabled in LOCAL auth mode",
         )
 
-    user = await auth_service.authenticate_user(db, form_data.username, form_data.password)
+    user = await auth_service.authenticate_user(
+        db, form_data.username, form_data.password
+    )
 
     if user is None:
         raise HTTPException(
@@ -153,7 +157,9 @@ async def login_json(
             detail="Login disabled in LOCAL auth mode",
         )
 
-    user = await auth_service.authenticate_user(db, credentials.email, credentials.password)
+    user = await auth_service.authenticate_user(
+        db, credentials.email, credentials.password
+    )
 
     if user is None:
         raise HTTPException(
@@ -171,26 +177,54 @@ async def login_json(
 # Token Refresh
 
 
+class RefreshTokenRequest(BaseModel):
+    """Request body for token refresh.
+
+    The refresh token is accepted exclusively via the request body to prevent
+    it from appearing in server access logs, browser history, or proxy caches.
+    Do NOT accept it as a query parameter.
+    """
+
+    # repr=False prevents the token from appearing in repr() / logging output.
+    refresh_token: str = Field(..., repr=False)
+
+
 @router.post("/refresh", response_model=Token)
 async def refresh_token(
-    refresh_token: str,
+    request: Request,
+    payload: RefreshTokenRequest,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
+    _: None = Depends(
+        rate_limit(
+            limit=10,
+            window_seconds=60,
+            error_message="Too many refresh attempts. Please wait before trying again.",
+        )
+    ),
 ) -> Token:
     """
-    Get a new access token using a refresh token.
+    Rotate refresh tokens
+    Rotate refresh tokens — issues a new access token and a new refresh token.
 
-    The refresh token remains valid until it expires or is revoked.
+    The incoming refresh token is invalidated on use. If it has already been
+    used (replay), all tokens for the user are revoked immediately to limit
+    the blast radius of token theft.
+
+    Security: refresh_token must be sent in the request body only.
     """
-    tokens = await auth_service.refresh_access_token(db, refresh_token)
+    # NOTE: do NOT log payload.refresh_token — it must not appear in logs.
+    tokens = await auth_service.refresh_access_token(db, payload.refresh_token)
 
     if tokens is None:
+        await db.commit()  # persist any revocations from replay detection
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired refresh token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    await db.commit()
     return tokens
 
 
@@ -199,7 +233,7 @@ async def refresh_token(
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
-    refresh_token: str | None = None,
+    refresh_token: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
     current_user: User = Depends(get_current_active_user),
@@ -256,7 +290,9 @@ async def setup_status(
     Used by the frontend setup wizard to decide whether to show
     the admin creation form or redirect to login.
     """
-    result = await db.execute(select(UserORM).where(UserORM.role.in_(["admin", "owner"])))
+    result = await db.execute(
+        select(UserORM).where(UserORM.role.in_(["admin", "owner"]))
+    )
     has_admin = result.scalar_one_or_none() is not None
     return {
         "setupRequired": not has_admin,
@@ -269,7 +305,7 @@ class SetupCreateAdmin(BaseModel):
 
     email: EmailStr
     password: str = Field(..., min_length=8)
-    name: str | None = None
+    name: Optional[str] = None
 
 
 @router.post("/setup/create-admin")
@@ -277,13 +313,9 @@ async def setup_create_admin(
     body: SetupCreateAdmin,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-    _: None = Depends(
-        rate_limit(
-            limit=3, window_seconds=60, error_message="Too many setup attempts. Please wait."
-        )
-    ),
-) -> dict:
+) -> Token:
     """
+    Rotate refresh tokens
     Create the initial admin account during first-boot setup.
 
     SECURITY: This endpoint only works when NO admin/owner user exists.
@@ -293,7 +325,9 @@ async def setup_create_admin(
     ADMIN_PASSWORD environment variables for automated deployments.
     """
     # Guard: only allow if no admin exists
-    result = await db.execute(select(UserORM).where(UserORM.role.in_(["admin", "owner"])))
+    result = await db.execute(
+        select(UserORM).where(UserORM.role.in_(["admin", "owner"]))
+    )
     if result.scalar_one_or_none() is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -312,12 +346,21 @@ async def setup_create_admin(
     )
 
     db.add(user_orm)
-    await db.flush()
-    await db.refresh(user_orm)
-    await db.commit()
+    try:
+        await db.flush()
+        await db.refresh(user_orm)
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An owner account already exists (concurrent setup race).",
+        )
 
     logger.info(
-        f"[setup] Created admin account via setup wizard: {user_orm.email} (id={user_orm.id})"
+        "[setup] Created admin account via setup wizard: %s (id=%s)",
+        user_orm.email,
+        user_orm.id,
     )
 
     return {
@@ -333,13 +376,12 @@ async def setup_create_admin(
 @router.get("/users", response_model=list[User])
 async def list_users(
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_role(UserRole.ADMIN, UserRole.OWNER)),
+    _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.OWNER)),
 ) -> list[User]:
     """
     List all users (admin only).
     """
     from sqlalchemy import select
-
     from retire.db.models import UserORM
 
     result = await db.execute(select(UserORM))
@@ -366,7 +408,7 @@ async def update_user_role(
     role: UserRole,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-    admin: User = Depends(require_role(UserRole.OWNER)),
+    _admin: User = Depends(require_role(UserRole.OWNER)),
 ) -> User:
     """
     Update a user's role (owner only).
@@ -407,7 +449,7 @@ async def delete_user(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     auth_service: AuthService = Depends(get_auth_service),
-    admin: User = Depends(require_role(UserRole.OWNER)),
+    _admin: User = Depends(require_role(UserRole.OWNER)),
 ) -> Response:
     """
     Delete a user (owner only).

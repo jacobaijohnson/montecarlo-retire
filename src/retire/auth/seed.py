@@ -27,7 +27,8 @@ from __future__ import annotations
 import logging
 import os
 
-from sqlalchemy import func, select
+from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.db.models import UserORM
@@ -101,8 +102,15 @@ async def seed_admin(session: AsyncSession) -> None:
     )
 
     session.add(admin_user)
-    await session.flush()
-    await session.refresh(admin_user)
+    try:
+        await session.flush()
+        await session.refresh(admin_user)
+    except IntegrityError:
+        await session.rollback()
+        logger.warning(
+            "[seed-admin] Owner already exists (concurrent seed race) — skipping creation."
+        )
+        return
 
     logger.info(
         f"[seed-admin] Created admin account: {admin_email} (id={admin_user.id}, role={role})"

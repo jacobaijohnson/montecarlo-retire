@@ -1,21 +1,25 @@
 """Shared pytest fixtures for retirement planning tests."""
 
 from datetime import date
+from typing import Optional
 
-import numpy as np
 import pytest
+import numpy as np
 
-from retire.engine.rmd import RMDCalculator
-from retire.engine.simulator import SimulationConfig
-from retire.engine.social_security import SocialSecurityCalculator
-from retire.engine.tax_engine import TaxEngine
+from retire.models.person import Person, EarningsRecord
 from retire.models.account import Account, AccountType
-from retire.models.person import EarningsRecord, Person
 from retire.models.scenario import (
-    ReturnModel,
     Scenario,
     WithdrawalStrategy,
+    ReturnModel,
+    GlidePathPhilosophy,
+    RiskToleranceLevel,
+    AnnuityStrategy,
 )
+from retire.engine.tax_engine import TaxEngine
+from retire.engine.simulator import Simulator, SimulationConfig
+from retire.engine.rmd import RMDCalculator
+from retire.engine.social_security import SocialSecurityCalculator
 
 
 @pytest.fixture
@@ -183,11 +187,31 @@ def fixed_returns() -> np.ndarray:
     return np.full((100, 30), 0.07)
 
 
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """
+    Reset the in-memory rate limiter singleton between tests.
+
+    The rate limiter is a global singleton whose state accumulates across
+    test functions (all sharing the same "unknown" client IP). Without a
+    reset, tests that hit rate-limited endpoints fail with 429 after just
+    a few requests within the 60-second window.
+    """
+    import retire.api.rate_limit as rl
+
+    rl._rate_limiter = None
+    yield
+    rl._rate_limiter = None
+
+
 # Helper functions for tests
 
 
 def assert_approx_equal(
-    actual: float, expected: float, rel_tolerance: float = 0.01, abs_tolerance: float = 0.01
+    actual: float,
+    expected: float,
+    rel_tolerance: float = 0.01,
+    abs_tolerance: float = 0.01,
 ):
     """
     Assert that two values are approximately equal.

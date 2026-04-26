@@ -119,3 +119,4 @@ class TokenData(BaseModel):
     role: UserRole = UserRole.USER
     exp: datetime | None = None
     token_type: str = "access"  # access or refresh
+    jti: Optional[str] = None  # JWT ID — used for refresh token rotation

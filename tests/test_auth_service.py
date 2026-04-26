@@ -10,22 +10,32 @@ Tests cover:
 """
 
 import hashlib
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from retire.auth.models import (
-    UserCreate,
-    UserRole,
-)
-from retire.auth.service import AuthService
-from retire.db.models import RefreshTokenORM, UserORM
 from tests.conftest_auth import (
+    async_engine,
+    db_session,
+    auth_service,
+    valid_user_create,
+    test_user,
+    owner_user,
+    second_user,
+    user_tokens,
     create_expired_token,
     create_locked_user,
 )
+from retire.db.models import UserORM, RefreshTokenORM
+from retire.auth.service import AuthService
+from retire.auth.models import (
+    UserCreate,
+    UserRole,
+    AuthProvider,
+)
+
 
 # USER REGISTRATION TESTS
 
@@ -120,7 +130,9 @@ class TestUserRegistration:
         await auth_service.create_user(db_session, valid_user_create)
         await db_session.commit()
 
-        user_orm = await auth_service.get_user_by_email(db_session, valid_user_create.email)
+        user_orm = await auth_service.get_user_by_email(
+            db_session, valid_user_create.email
+        )
 
         assert user_orm.hashed_password is not None
         assert user_orm.hashed_password != valid_user_create.password
@@ -141,19 +153,21 @@ class TestPasswordVerification:
         assert hashed != password
         assert hashed.startswith("$2b$")
 
-    def test_verify_password_correct(self, auth_service: AuthService):
+    @pytest.mark.asyncio
+    async def test_verify_password_correct(self, auth_service: AuthService):
         """Correct password should verify successfully."""
         password = "TestPassword123"
         hashed = auth_service.hash_password(password)
 
-        assert auth_service.verify_password(password, hashed) is True
+        assert await auth_service.verify_password(password, hashed) is True
 
-    def test_verify_password_incorrect(self, auth_service: AuthService):
+    @pytest.mark.asyncio
+    async def test_verify_password_incorrect(self, auth_service: AuthService):
         """Incorrect password should fail verification."""
         password = "TestPassword123"
         hashed = auth_service.hash_password(password)
 
-        assert auth_service.verify_password("WrongPassword", hashed) is False
+        assert await auth_service.verify_password("WrongPassword", hashed) is False
 
 
 # AUTHENTICATION TESTS
@@ -224,7 +238,7 @@ class TestAuthentication:
         await auth_service.create_user(db_session, valid_user_create)
         await db_session.commit()
 
-        before = datetime.now(UTC)
+        before = datetime.now(timezone.utc)
 
         await auth_service.authenticate_user(
             db_session,
@@ -233,13 +247,15 @@ class TestAuthentication:
         )
         await db_session.commit()
 
-        user_orm = await auth_service.get_user_by_email(db_session, valid_user_create.email)
+        user_orm = await auth_service.get_user_by_email(
+            db_session, valid_user_create.email
+        )
 
         assert user_orm.last_login is not None
         # Compare timezone-aware datetimes (PostgreSQL returns tz-aware)
         last_login = user_orm.last_login
         if last_login.tzinfo is None:
-            last_login = last_login.replace(tzinfo=UTC)
+            last_login = last_login.replace(tzinfo=timezone.utc)
         assert last_login >= before
 
     @pytest.mark.asyncio
@@ -282,15 +298,17 @@ class TestAuthentication:
             )
             await db_session.commit()
 
-        user_orm = await auth_service.get_user_by_email(db_session, valid_user_create.email)
+        user_orm = await auth_service.get_user_by_email(
+            db_session, valid_user_create.email
+        )
 
         assert user_orm.login_attempts >= 5
         assert user_orm.locked_until is not None
         # Compare timezone-aware datetimes (PostgreSQL returns tz-aware)
         locked_until = user_orm.locked_until
         if locked_until.tzinfo is None:
-            locked_until = locked_until.replace(tzinfo=UTC)
-        assert locked_until > datetime.now(UTC)
+            locked_until = locked_until.replace(tzinfo=timezone.utc)
+        assert locked_until > datetime.now(timezone.utc)
 
     @pytest.mark.asyncio
     async def test_locked_account_cannot_login(
@@ -336,12 +354,15 @@ class TestJWTTokens:
         assert token_data.token_type == "access"
 
     def test_create_refresh_token(self, auth_service: AuthService):
-        """Refresh token should be created with hash and expiry."""
-        token, token_hash, expires_at = auth_service.create_refresh_token("user-123")
+        """Refresh token should be created with hash, jti and expiry."""
+        token, token_hash, jti, expires_at = auth_service.create_refresh_token(
+            "user-123"
+        )
 
         assert token is not None
         assert token_hash is not None
-        assert expires_at > datetime.now(UTC)
+        assert jti is not None
+        assert expires_at > datetime.now(timezone.utc)
 
         # Verify hash matches
         expected_hash = hashlib.sha256(token.encode()).hexdigest()
@@ -398,11 +419,13 @@ class TestJWTTokens:
             "email": "test@example.com",
             "role": "user",
             "type": "access",
-            "exp": datetime.now(UTC) + timedelta(hours=1),
-            "iat": datetime.now(UTC),
+            "exp": datetime.now(timezone.utc) + timedelta(hours=1),
+            "iat": datetime.now(timezone.utc),
         }
         invalid_token = pyjwt.encode(
-            payload, "this-is-a-wrong-secret-key-that-is-long-enough-for-hs256", algorithm="HS256"
+            payload,
+            "this-is-a-wrong-secret-key-that-is-long-enough-for-hs256",
+            algorithm="HS256",
         )
 
         token_data = auth_service.decode_token(invalid_token)
@@ -427,8 +450,8 @@ class TestJWTTokens:
 
         assert new_tokens is not None
         assert new_tokens.access_token is not None
-        # Refresh token should remain the same
-        assert new_tokens.refresh_token == tokens.refresh_token
+        # Refresh tokens rotate on each use — new token must differ
+        assert new_tokens.refresh_token != tokens.refresh_token
 
     @pytest.mark.asyncio
     async def test_revoke_refresh_token(
@@ -442,7 +465,9 @@ class TestJWTTokens:
         await db_session.commit()
 
         # Revoke the token
-        result = await auth_service.revoke_refresh_token(db_session, tokens.refresh_token)
+        result = await auth_service.revoke_refresh_token(
+            db_session, tokens.refresh_token
+        )
         await db_session.commit()
 
         assert result is True
@@ -511,7 +536,9 @@ class TestUserLookup:
     ):
         """Looking up non-existent user should return None."""
         by_id = await auth_service.get_user_by_id(db_session, "nonexistent-id")
-        by_email = await auth_service.get_user_by_email(db_session, "nonexistent@example.com")
+        by_email = await auth_service.get_user_by_email(
+            db_session, "nonexistent@example.com"
+        )
 
         assert by_id is None
         assert by_email is None

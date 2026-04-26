@@ -294,24 +294,24 @@ class TestTokenRefresh:
         )
         tokens = login_response.json()
 
-        # Refresh the token
+        # Refresh the token — must be sent in the request body (not query param)
         response = await client.post(
             "/api/v1/auth/refresh",
-            params={"refresh_token": tokens["refresh_token"]},
+            json={"refresh_token": tokens["refresh_token"]},
         )
 
         assert response.status_code == 200
         data = response.json()
         assert "access_token" in data
-        # The refresh token should remain the same
-        assert data["refresh_token"] == tokens["refresh_token"]
+        # Refresh tokens rotate on each use — new token must differ from original
+        assert data["refresh_token"] != tokens["refresh_token"]
 
     @pytest.mark.asyncio
     async def test_refresh_invalid_token(self, client: AsyncClient):
         """Invalid refresh token should fail."""
         response = await client.post(
             "/api/v1/auth/refresh",
-            params={"refresh_token": "invalid-token"},
+            json={"refresh_token": "invalid-token"},
         )
 
         assert response.status_code == 401
@@ -445,10 +445,10 @@ class TestLogout:
             headers={"Authorization": f"Bearer {tokens['access_token']}"},
         )
 
-        # Try to use the refresh token
+        # Try to use the refresh token — must be body-only
         response = await client.post(
             "/api/v1/auth/refresh",
-            params={"refresh_token": tokens["refresh_token"]},
+            json={"refresh_token": tokens["refresh_token"]},
         )
 
         assert response.status_code == 401

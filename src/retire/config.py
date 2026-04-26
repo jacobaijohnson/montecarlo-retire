@@ -3,6 +3,7 @@
 import secrets
 from enum import Enum
 from pathlib import Path
+from typing import Optional
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
@@ -49,7 +50,7 @@ class Settings(BaseSettings):
     # PgBouncer URL (optional) - set to route app connections through PgBouncer
     # Use direct database_url for migrations/admin; pgbouncer_url for app traffic.
     # Example: postgresql+asyncpg://user:pass@localhost:6432/retire
-    pgbouncer_url: str | None = None
+    pgbouncer_url: Optional[str] = None
 
     # Legacy SQLite path (for migration reference only)
     legacy_db_path: Path = Path.home() / ".retire" / "retire.db"
@@ -62,7 +63,7 @@ class Settings(BaseSettings):
     # In dev/testing, a stable random key is generated once at startup (tokens
     # still won't survive a restart, but at least they're consistent within a
     # single process lifetime). Never auto-generate in production.
-    auth_secret_key: str | None = None
+    auth_secret_key: Optional[str] = None
     access_token_expire_minutes: int = 60 * 24  # 24 hours
     refresh_token_expire_days: int = 30
 
@@ -73,20 +74,10 @@ class Settings(BaseSettings):
     # Enable JWKS-based token verification (Better Auth JWT bridge)
     # When True, FastAPI verifies tokens via JWKS in addition to local HS256 JWTs
     jwks_enabled: bool = True
-    # Allow insecure (http://) JWKS URLs — only for local dev/testing
-    allow_insecure_jwks: bool = False
-    # Allow private/link-local IPs in JWKS URLs — only for local dev/testing
-    allow_internal_jwks: bool = False
-    # Required issuer claim — tokens not matching this are rejected; must be set in production
-    jwks_issuer: Optional[str] = None
-    # Required audience claim — tokens not matching this are rejected; must be set in production
-    jwks_audience: Optional[str] = None
 
     # CORS - security critical
     # In production, set RETIRE_CORS_ORIGINS to your actual domains
-    cors_origins: str = (
-        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000"
-    )
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000"
 
     # Simulation settings
     default_random_seed: int = 42  # Default seed for reproducible simulations
@@ -97,6 +88,13 @@ class Settings(BaseSettings):
     rate_limit_login_attempts: int = 5  # Per minute
     rate_limit_register_attempts: int = 3  # Per minute
     rate_limit_api_requests: int = 100  # Per minute for general API
+    rate_limit_window_seconds: int = 60  # Sliding window size (used for TTLCache TTL)
+
+    # Trusted proxy allowlist for X-Forwarded-For resolution.
+    # Only IPs listed here may set X-Forwarded-For headers that are trusted.
+    # Leave empty (default) to always use request.client.host directly.
+    # Example: RETIRE_TRUSTED_PROXIES='["10.0.0.1","10.0.0.2"]'
+    trusted_proxies: list[str] = []
 
     model_config = {"env_prefix": "RETIRE_"}
 
@@ -144,7 +142,9 @@ class Settings(BaseSettings):
                     "http://127.0.0.1:3000",
                 ]
             )
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        return [
+            origin.strip() for origin in self.cors_origins.split(",") if origin.strip()
+        ]
 
     @property
     def is_production(self) -> bool:
@@ -174,13 +174,17 @@ class Settings(BaseSettings):
             if "localhost" in self.database_url:
                 warnings.append("DATABASE_URL points to localhost in production")
             if not self.cors_origins:
-                warnings.append("CORS_ORIGINS not set - API will reject all cross-origin requests")
+                warnings.append(
+                    "CORS_ORIGINS not set - API will reject all cross-origin requests"
+                )
             if self.database_url == "postgresql+asyncpg://localhost:5432/retire":
                 warnings.append(
                     "DATABASE_URL appears to be the placeholder default - set proper credentials"
                 )
             if self.database_url.startswith("sqlite") and self.is_production:
-                warnings.append("SQLite is not recommended for high-traffic production deployments")
+                warnings.append(
+                    "SQLite is not recommended for high-traffic production deployments"
+                )
 
         return warnings
 
