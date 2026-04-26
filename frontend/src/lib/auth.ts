@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { jwt, admin } from "better-auth/plugins";
 import { getPool, ensureSettingsTable } from "./db";
 import { sendEmail } from "./email";
+import { resetPasswordText, resetPasswordHtml } from "./email-templates";
 
 /**
  * Better Auth server-side configuration with Dynamic Access Control.
@@ -21,10 +22,34 @@ import { sendEmail } from "./email";
  *   - approval  : Account created but held pending until admin approves
  *
  * Admin always bypasses all gates.
+ *
+ * Refs: Frontend review §Critical 1, §Critical 4, §High 10
  */
 
-// --- Database (shared singleton pool) ---
-const pool = getPool();
+// ---------------------------------------------------------------------------
+// E) Fail-loud on missing / weak BETTER_AUTH_SECRET
+//
+// We skip the check during Next.js production builds (when the runtime env
+// vars are not injected) and during tests. In all other contexts — local dev
+// and production runtime — a missing or too-short secret is a fatal error.
+// ---------------------------------------------------------------------------
+const _isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
+const _isTest = process.env.NODE_ENV === "test";
+
+if (!_isBuildPhase && !_isTest) {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      "[Auth] BETTER_AUTH_SECRET must be set to a random string of at least " +
+        "32 characters. Generate one with: openssl rand -base64 32"
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// E) Lazy pool — imported lazily inside functions so module load never
+// creates a DB connection (avoids side effects at import time).
+// ---------------------------------------------------------------------------
 
 // --- Admin env vars (only thing in .env for auth) ---
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "";
@@ -43,6 +68,7 @@ const DEFAULTS: Record<string, string> = {
 };
 
 async function getSettings(): Promise<Record<string, string>> {
+  const pool = getPool();
   try {
     await ensureSettingsTable();
     const result = await pool.query("SELECT key, value FROM app_settings");
@@ -80,6 +106,7 @@ async function validateAndConsumeInvite(
   inviteCode: string,
   email: string
 ): Promise<boolean> {
+  const pool = getPool();
   try {
     const result = await pool.query(
       `SELECT id FROM invite_codes
@@ -103,12 +130,18 @@ async function validateAndConsumeInvite(
   }
 }
 
-// --- Admin Bootstrap ---
-let adminBootstrapped = false;
+// ---------------------------------------------------------------------------
+// E) Admin Bootstrap — deferred to first request
+//
+// Instead of running eagerly at module load (which fires a DB query before
+// the server is fully initialised), bootstrapAdmin() is memoised and only
+// executed on the first call that comes from a live request context.
+// ---------------------------------------------------------------------------
+let _bootstrapPromise: Promise<void> | null = null;
 
-async function bootstrapAdmin() {
-  if (adminBootstrapped || !ADMIN_EMAIL || !ADMIN_PASSWORD) return;
-  adminBootstrapped = true;
+async function _doBootstrap(): Promise<void> {
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return;
+  const pool = getPool();
 
   try {
     const result = await pool.query(
@@ -143,10 +176,22 @@ async function bootstrapAdmin() {
   }
 }
 
+/**
+ * Call once per server lifetime (memoised).
+ * Invoke from the first live request handler — e.g. the Better Auth
+ * catch-all route — rather than at module load time.
+ */
+export function ensureBootstrapped(): Promise<void> {
+  if (!_bootstrapPromise) {
+    _bootstrapPromise = _doBootstrap();
+  }
+  return _bootstrapPromise;
+}
+
 // --- Better Auth Instance ---
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
-  database: pool,
+  database: getPool(),
   secret: process.env.BETTER_AUTH_SECRET,
 
   emailAndPassword: {
@@ -154,11 +199,12 @@ export const auth = betterAuth({
     minPasswordLength: 8,
     autoSignIn: true,
     sendResetPassword: async ({ user, url }) => {
+      // D) Escape user.name before injecting into HTML; encode URL params
       void sendEmail({
         to: user.email,
         subject: "Reset your password — Monte Carlo Retire",
-        text: `Hello ${user.name || "there"},\n\nYou requested a password reset. Click the link below to set a new password:\n\n${url}\n\nThis link will expire in 1 hour. If you did not request this, you can safely ignore this email.\n\n— Monte Carlo Retire`,
-        html: `<p>Hello ${user.name || "there"},</p><p>You requested a password reset. Click the link below to set a new password:</p><p><a href="${url}" style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;">Reset Password</a></p><p>Or copy this URL: <code>${url}</code></p><p>This link will expire in 1 hour. If you did not request this, you can safely ignore this email.</p><p>— Monte Carlo Retire</p>`,
+        text: resetPasswordText({ name: user.name, url }),
+        html: resetPasswordHtml({ name: user.name, url }),
       });
     },
   },
@@ -205,7 +251,8 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (user) => {
-          await bootstrapAdmin();
+          // E) Bootstrap admin on first user creation (deferred, memoised)
+          await ensureBootstrapped();
 
           const email = (user.email || "").toLowerCase();
 
@@ -304,10 +351,8 @@ export const auth = betterAuth({
   ],
 });
 
-// --- Eager Admin Bootstrap ---
-// Run immediately on module load so the admin account exists
-// before any user interaction, matching Docker-first best practices.
-// (Runs in background; auth instance is already defined above.)
-void bootstrapAdmin();
+// E) bootstrapAdmin is now deferred — see ensureBootstrapped() above.
+// The auth catch-all route (src/app/api/auth/[...all]/route.ts) calls it
+// on the first live request.
 
 export type Auth = typeof auth;

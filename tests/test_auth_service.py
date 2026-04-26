@@ -39,6 +39,7 @@ from retire.auth.models import (
 
 # USER REGISTRATION TESTS
 
+
 class TestUserRegistration:
     """Tests for user registration."""
 
@@ -129,7 +130,9 @@ class TestUserRegistration:
         await auth_service.create_user(db_session, valid_user_create)
         await db_session.commit()
 
-        user_orm = await auth_service.get_user_by_email(db_session, valid_user_create.email)
+        user_orm = await auth_service.get_user_by_email(
+            db_session, valid_user_create.email
+        )
 
         assert user_orm.hashed_password is not None
         assert user_orm.hashed_password != valid_user_create.password
@@ -137,6 +140,7 @@ class TestUserRegistration:
 
 
 # PASSWORD VERIFICATION TESTS
+
 
 class TestPasswordVerification:
     """Tests for password hashing and verification."""
@@ -149,22 +153,25 @@ class TestPasswordVerification:
         assert hashed != password
         assert hashed.startswith("$2b$")
 
-    def test_verify_password_correct(self, auth_service: AuthService):
+    @pytest.mark.asyncio
+    async def test_verify_password_correct(self, auth_service: AuthService):
         """Correct password should verify successfully."""
         password = "TestPassword123"
         hashed = auth_service.hash_password(password)
 
-        assert auth_service.verify_password(password, hashed) is True
+        assert await auth_service.verify_password(password, hashed) is True
 
-    def test_verify_password_incorrect(self, auth_service: AuthService):
+    @pytest.mark.asyncio
+    async def test_verify_password_incorrect(self, auth_service: AuthService):
         """Incorrect password should fail verification."""
         password = "TestPassword123"
         hashed = auth_service.hash_password(password)
 
-        assert auth_service.verify_password("WrongPassword", hashed) is False
+        assert await auth_service.verify_password("WrongPassword", hashed) is False
 
 
 # AUTHENTICATION TESTS
+
 
 class TestAuthentication:
     """Tests for user authentication."""
@@ -240,7 +247,9 @@ class TestAuthentication:
         )
         await db_session.commit()
 
-        user_orm = await auth_service.get_user_by_email(db_session, valid_user_create.email)
+        user_orm = await auth_service.get_user_by_email(
+            db_session, valid_user_create.email
+        )
 
         assert user_orm.last_login is not None
         # Compare timezone-aware datetimes (PostgreSQL returns tz-aware)
@@ -289,7 +298,9 @@ class TestAuthentication:
             )
             await db_session.commit()
 
-        user_orm = await auth_service.get_user_by_email(db_session, valid_user_create.email)
+        user_orm = await auth_service.get_user_by_email(
+            db_session, valid_user_create.email
+        )
 
         assert user_orm.login_attempts >= 5
         assert user_orm.locked_until is not None
@@ -319,6 +330,7 @@ class TestAuthentication:
 
 # JWT TOKEN TESTS
 
+
 class TestJWTTokens:
     """Tests for JWT token creation and validation."""
 
@@ -342,11 +354,14 @@ class TestJWTTokens:
         assert token_data.token_type == "access"
 
     def test_create_refresh_token(self, auth_service: AuthService):
-        """Refresh token should be created with hash and expiry."""
-        token, token_hash, expires_at = auth_service.create_refresh_token("user-123")
+        """Refresh token should be created with hash, jti and expiry."""
+        token, token_hash, jti, expires_at = auth_service.create_refresh_token(
+            "user-123"
+        )
 
         assert token is not None
         assert token_hash is not None
+        assert jti is not None
         assert expires_at > datetime.now(timezone.utc)
 
         # Verify hash matches
@@ -398,6 +413,7 @@ class TestJWTTokens:
         """Token with invalid signature should return None."""
         # Create token with a different (but sufficiently long) secret key
         import jwt as pyjwt
+
         payload = {
             "sub": "user-123",
             "email": "test@example.com",
@@ -409,7 +425,7 @@ class TestJWTTokens:
         invalid_token = pyjwt.encode(
             payload,
             "this-is-a-wrong-secret-key-that-is-long-enough-for-hs256",
-            algorithm="HS256"
+            algorithm="HS256",
         )
 
         token_data = auth_service.decode_token(invalid_token)
@@ -434,8 +450,8 @@ class TestJWTTokens:
 
         assert new_tokens is not None
         assert new_tokens.access_token is not None
-        # Refresh token should remain the same
-        assert new_tokens.refresh_token == tokens.refresh_token
+        # Refresh tokens rotate on each use — new token must differ
+        assert new_tokens.refresh_token != tokens.refresh_token
 
     @pytest.mark.asyncio
     async def test_revoke_refresh_token(
@@ -449,7 +465,9 @@ class TestJWTTokens:
         await db_session.commit()
 
         # Revoke the token
-        result = await auth_service.revoke_refresh_token(db_session, tokens.refresh_token)
+        result = await auth_service.revoke_refresh_token(
+            db_session, tokens.refresh_token
+        )
         await db_session.commit()
 
         assert result is True
@@ -463,8 +481,8 @@ class TestJWTTokens:
         assert new_tokens is None
 
 
-
 # USER LOOKUP TESTS
+
 
 class TestUserLookup:
     """Tests for user lookup functions."""
@@ -518,7 +536,9 @@ class TestUserLookup:
     ):
         """Looking up non-existent user should return None."""
         by_id = await auth_service.get_user_by_id(db_session, "nonexistent-id")
-        by_email = await auth_service.get_user_by_email(db_session, "nonexistent@example.com")
+        by_email = await auth_service.get_user_by_email(
+            db_session, "nonexistent@example.com"
+        )
 
         assert by_id is None
         assert by_email is None

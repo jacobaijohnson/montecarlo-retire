@@ -2,7 +2,6 @@
 
 from datetime import date
 from enum import Enum
-from typing import Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, computed_field, field_validator, model_validator
@@ -48,35 +47,27 @@ class RealEstateAsset(BaseModel):
 
     # Mortgage fields
     mortgage_type: MortgageType = Field(default=MortgageType.PAID_OFF)
-    mortgage_balance: float = Field(
-        default=0, ge=0, description="Remaining mortgage balance"
-    )
+    mortgage_balance: float = Field(default=0, ge=0, description="Remaining mortgage balance")
     mortgage_rate: float = Field(
         default=0, ge=0, le=0.20, description="Annual mortgage interest rate"
     )
     mortgage_payment_monthly: float = Field(
         default=0, ge=0, description="Monthly mortgage payment (P&I)"
     )
-    mortgage_payoff_date: Optional[date] = Field(
+    mortgage_payoff_date: date | None = Field(
         default=None, description="Expected mortgage payoff date"
     )
 
     # Expense fields
-    property_tax_annual: float = Field(
-        default=0, ge=0, description="Annual property tax"
-    )
-    insurance_annual: float = Field(
-        default=0, ge=0, description="Annual homeowner's insurance"
-    )
+    property_tax_annual: float = Field(default=0, ge=0, description="Annual property tax")
+    insurance_annual: float = Field(default=0, ge=0, description="Annual homeowner's insurance")
     maintenance_annual: float = Field(
         default=0, ge=0, description="Annual maintenance/repair budget"
     )
     hoa_monthly: float = Field(default=0, ge=0, description="Monthly HOA fees")
 
     # Rental fields (primarily for RENTAL_PROPERTY)
-    rental_income_monthly: float = Field(
-        default=0, ge=0, description="Monthly rental income"
-    )
+    rental_income_monthly: float = Field(default=0, ge=0, description="Monthly rental income")
     vacancy_rate: float = Field(
         default=0.05,
         ge=0,
@@ -91,7 +82,7 @@ class RealEstateAsset(BaseModel):
     )
 
     # Sale planning
-    planned_sale_age: Optional[int] = Field(
+    planned_sale_age: int | None = Field(
         default=None,
         ge=0,
         le=120,
@@ -213,18 +204,12 @@ class RealEstateAsset(BaseModel):
         """Validate mortgage fields are consistent."""
         if self.mortgage_type == MortgageType.PAID_OFF:
             if self.mortgage_balance > 0:
-                raise ValueError(
-                    "Mortgage balance must be 0 when mortgage type is PAID_OFF"
-                )
+                raise ValueError("Mortgage balance must be 0 when mortgage type is PAID_OFF")
             if self.mortgage_payment_monthly > 0:
-                raise ValueError(
-                    "Mortgage payment must be 0 when mortgage type is PAID_OFF"
-                )
+                raise ValueError("Mortgage payment must be 0 when mortgage type is PAID_OFF")
         else:
             if self.mortgage_balance > 0 and self.mortgage_payment_monthly <= 0:
-                raise ValueError(
-                    "Mortgage payment required when there is an outstanding balance"
-                )
+                raise ValueError("Mortgage payment required when there is an outstanding balance")
         return self
 
     def project_value(self, years: int) -> float:
@@ -302,14 +287,14 @@ class RealEstatePortfolio(BaseModel):
             raise ValueError(f"Property with id '{prop.id}' already exists in portfolio")
         self.properties.append(prop)
 
-    def remove_property(self, property_id: str) -> Optional[RealEstateAsset]:
+    def remove_property(self, property_id: str) -> RealEstateAsset | None:
         """Remove a property from the portfolio by id."""
         for i, prop in enumerate(self.properties):
             if prop.id == property_id:
                 return self.properties.pop(i)
         return None
 
-    def get_property(self, property_id: str) -> Optional[RealEstateAsset]:
+    def get_property(self, property_id: str) -> RealEstateAsset | None:
         """Get a property by id."""
         for prop in self.properties:
             if prop.id == property_id:

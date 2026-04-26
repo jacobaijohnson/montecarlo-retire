@@ -11,23 +11,21 @@ This module helps optimize 401k contributions throughout the year by:
 from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
-from typing import Optional
-
 
 # 401k Contribution Limits by Year
 
 # IRS 401k limits - update annually
 CONTRIBUTION_LIMITS = {
     2024: {
-        "employee_deferral": 23000,      # Traditional + Roth 401k
-        "catch_up_50_plus": 7500,        # Additional for 50+
+        "employee_deferral": 23000,  # Traditional + Roth 401k
+        "catch_up_50_plus": 7500,  # Additional for 50+
         "total_annual_additions": 69000,  # 415 limit (employee + employer)
         "total_with_catch_up": 76500,
     },
     2025: {
-        "employee_deferral": 23500,      # Traditional + Roth 401k
-        "catch_up_50_plus": 7500,        # Additional for 50+
-        "catch_up_60_64": 11250,         # SECURE 2.0: Higher catch-up for 60-64
+        "employee_deferral": 23500,  # Traditional + Roth 401k
+        "catch_up_50_plus": 7500,  # Additional for 50+
+        "catch_up_60_64": 11250,  # SECURE 2.0: Higher catch-up for 60-64
         "total_annual_additions": 70000,  # 415 limit (employee + employer)
         "total_with_catch_up": 77500,
         "total_with_super_catch_up": 81250,  # For ages 60-64
@@ -95,69 +93,66 @@ def get_oasdi_wage_base(year: int) -> float:
     max_known_year = max(OASDI_WAGE_BASE.keys())
     max_known_base = OASDI_WAGE_BASE[max_known_year]
     years_ahead = year - max_known_year
-    return max_known_base * (1.04 ** years_ahead)
+    return max_known_base * (1.04**years_ahead)
 
 
 # State tax rates - comprehensive coverage
 STATE_TAX_RATES = {
     # No income tax states
-    "AK": (0.0, {}),              # Alaska
-    "FL": (0.0, {}),              # Florida
-    "NV": (0.0, {}),              # Nevada
-    "NH": (0.0, {}),              # New Hampshire (interest/dividends only)
-    "SD": (0.0, {}),              # South Dakota
-    "TN": (0.0, {}),              # Tennessee
-    "TX": (0.0, {}),              # Texas
+    "AK": (0.0, {}),  # Alaska
+    "FL": (0.0, {}),  # Florida
+    "NV": (0.0, {}),  # Nevada
+    "NH": (0.0, {}),  # New Hampshire (interest/dividends only)
+    "SD": (0.0, {}),  # South Dakota
+    "TN": (0.0, {}),  # Tennessee
+    "TX": (0.0, {}),  # Texas
     "WA": (0.0, {"WA PFL": 0.0058}),  # Washington - no income tax, but PFL
-    "WY": (0.0, {}),              # Wyoming
-
+    "WY": (0.0, {}),  # Wyoming
     # Low tax states (< 5%)
-    "AZ": (0.025, {}),            # Arizona - flat 2.5%
-    "ND": (0.0195, {}),           # North Dakota - max 1.95%
-    "PA": (0.0307, {}),           # Pennsylvania - flat 3.07%
-    "IN": (0.0305, {}),           # Indiana - flat 3.05%
-    "MI": (0.0425, {}),           # Michigan - flat 4.25%
-    "CO": (0.044, {}),            # Colorado - flat 4.4%
-    "IL": (0.0495, {}),           # Illinois - flat 4.95%
-    "UT": (0.0465, {}),           # Utah - flat 4.65%
-
+    "AZ": (0.025, {}),  # Arizona - flat 2.5%
+    "ND": (0.0195, {}),  # North Dakota - max 1.95%
+    "PA": (0.0307, {}),  # Pennsylvania - flat 3.07%
+    "IN": (0.0305, {}),  # Indiana - flat 3.05%
+    "MI": (0.0425, {}),  # Michigan - flat 4.25%
+    "CO": (0.044, {}),  # Colorado - flat 4.4%
+    "IL": (0.0495, {}),  # Illinois - flat 4.95%
+    "UT": (0.0465, {}),  # Utah - flat 4.65%
     # Medium tax states (5-7%)
-    "OH": (0.04, {}),             # Ohio - max 4%
-    "OK": (0.0475, {}),           # Oklahoma - max 4.75%
-    "GA": (0.0549, {}),           # Georgia - flat 5.49%
-    "VA": (0.0575, {}),           # Virginia - max 5.75%
-    "NC": (0.0525, {}),           # North Carolina - flat 5.25%
-    "MO": (0.048, {}),            # Missouri - max 4.8%
-    "KS": (0.057, {}),            # Kansas - max 5.7%
-    "LA": (0.0425, {}),           # Louisiana - max 4.25%
-    "AL": (0.05, {}),             # Alabama - max 5%
-    "MS": (0.05, {}),             # Mississippi - flat 5%
-    "AR": (0.047, {}),            # Arkansas - max 4.7%
-    "KY": (0.04, {}),             # Kentucky - flat 4%
-    "SC": (0.064, {}),            # South Carolina - max 6.4%
-    "WI": (0.0765, {}),           # Wisconsin - max 7.65%
-    "ID": (0.058, {}),            # Idaho - flat 5.8%
-    "MT": (0.059, {}),            # Montana - max 5.9%
-    "NM": (0.059, {}),            # New Mexico - max 5.9%
-    "RI": (0.0599, {}),           # Rhode Island - max 5.99%
-    "NE": (0.0584, {}),           # Nebraska - max 5.84%
-    "WV": (0.0512, {}),           # West Virginia - max 5.12%
-    "ME": (0.0715, {}),           # Maine - max 7.15%
-    "DE": (0.066, {}),            # Delaware - max 6.6%
+    "OH": (0.04, {}),  # Ohio - max 4%
+    "OK": (0.0475, {}),  # Oklahoma - max 4.75%
+    "GA": (0.0549, {}),  # Georgia - flat 5.49%
+    "VA": (0.0575, {}),  # Virginia - max 5.75%
+    "NC": (0.0525, {}),  # North Carolina - flat 5.25%
+    "MO": (0.048, {}),  # Missouri - max 4.8%
+    "KS": (0.057, {}),  # Kansas - max 5.7%
+    "LA": (0.0425, {}),  # Louisiana - max 4.25%
+    "AL": (0.05, {}),  # Alabama - max 5%
+    "MS": (0.05, {}),  # Mississippi - flat 5%
+    "AR": (0.047, {}),  # Arkansas - max 4.7%
+    "KY": (0.04, {}),  # Kentucky - flat 4%
+    "SC": (0.064, {}),  # South Carolina - max 6.4%
+    "WI": (0.0765, {}),  # Wisconsin - max 7.65%
+    "ID": (0.058, {}),  # Idaho - flat 5.8%
+    "MT": (0.059, {}),  # Montana - max 5.9%
+    "NM": (0.059, {}),  # New Mexico - max 5.9%
+    "RI": (0.0599, {}),  # Rhode Island - max 5.99%
+    "NE": (0.0584, {}),  # Nebraska - max 5.84%
+    "WV": (0.0512, {}),  # West Virginia - max 5.12%
+    "ME": (0.0715, {}),  # Maine - max 7.15%
+    "DE": (0.066, {}),  # Delaware - max 6.6%
     "MD": (0.0575, {"Local": 0.032}),  # Maryland - max 5.75% + local ~3.2%
-    "CT": (0.0699, {}),           # Connecticut - max 6.99%
-    "MA": (0.05, {}),             # Massachusetts - flat 5%
-    "VT": (0.0875, {}),           # Vermont - max 8.75%
-    "IA": (0.057, {}),            # Iowa - max 5.7%
-    "MN": (0.0985, {}),           # Minnesota - max 9.85%
-
+    "CT": (0.0699, {}),  # Connecticut - max 6.99%
+    "MA": (0.05, {}),  # Massachusetts - flat 5%
+    "VT": (0.0875, {}),  # Vermont - max 8.75%
+    "IA": (0.057, {}),  # Iowa - max 5.7%
+    "MN": (0.0985, {}),  # Minnesota - max 9.85%
     # High tax states (> 7%)
     "NY": (0.109, {"NYC": 0.03876}),  # New York - max 10.9% + NYC 3.876%
-    "CA": (0.133, {"SDI": 0.011}),    # California - max 13.3% + SDI 1.1%
-    "NJ": (0.1075, {}),           # New Jersey - max 10.75%
-    "OR": (0.099, {}),            # Oregon - max 9.9%
-    "HI": (0.11, {}),             # Hawaii - max 11%
-    "DC": (0.105, {}),            # DC - max 10.5%
+    "CA": (0.133, {"SDI": 0.011}),  # California - max 13.3% + SDI 1.1%
+    "NJ": (0.1075, {}),  # New Jersey - max 10.75%
+    "OR": (0.099, {}),  # Oregon - max 9.9%
+    "HI": (0.11, {}),  # Hawaii - max 11%
+    "DC": (0.105, {}),  # DC - max 10.5%
 }
 
 
@@ -165,8 +160,8 @@ def _validate_rate(value: float, name: str, min_val: float = 0.0, max_val: float
     """Validate a tax/contribution rate is within bounds."""
     if not min_val <= value <= max_val:
         raise ValueError(
-            f"{name} must be between {min_val*100:.0f}% and {max_val*100:.0f}%. "
-            f"Got: {value*100:.1f}%"
+            f"{name} must be between {min_val * 100:.0f}% and {max_val * 100:.0f}%. "
+            f"Got: {value * 100:.1f}%"
         )
     return value
 
@@ -176,19 +171,19 @@ class TaxWithholdings:
     """Tax withholding configuration for paycheck calculations."""
 
     # FICA taxes (fixed rates)
-    oasdi_rate: float = 0.062          # Social Security (6.2%)
-    oasdi_wage_base: float = None      # Will be set based on year
-    medicare_rate: float = 0.0145      # Medicare (1.45%)
+    oasdi_rate: float = 0.062  # Social Security (6.2%)
+    oasdi_wage_base: float = None  # Will be set based on year
+    medicare_rate: float = 0.0145  # Medicare (1.45%)
     medicare_additional_rate: float = 0.009  # Additional Medicare > $200k
     medicare_additional_threshold: float = 200000
 
     # Federal income tax (marginal estimate or flat)
-    federal_rate: float = 0.22         # Default to 22% bracket
+    federal_rate: float = 0.22  # Default to 22% bracket
     use_marginal_federal: bool = False  # If True, calculate from brackets
 
     # State taxes
-    state_rate: float = 0.0            # State income tax rate
-    state_name: str = ""               # For display
+    state_rate: float = 0.0  # State income tax rate
+    state_name: str = ""  # For display
 
     # Other withholdings
     other_withholdings: dict = field(default_factory=dict)
@@ -257,20 +252,23 @@ class TaxWithholdings:
 
 # Paycheck Model
 
+
 class PayFrequency(str, Enum):
     """Pay frequency options."""
-    WEEKLY = "weekly"           # 52 paychecks
-    BIWEEKLY = "biweekly"       # 26 paychecks
-    SEMIMONTHLY = "semimonthly" # 24 paychecks
-    MONTHLY = "monthly"         # 12 paychecks
+
+    WEEKLY = "weekly"  # 52 paychecks
+    BIWEEKLY = "biweekly"  # 26 paychecks
+    SEMIMONTHLY = "semimonthly"  # 24 paychecks
+    MONTHLY = "monthly"  # 12 paychecks
 
 
 @dataclass
 class PaycheckInput:
     """Input for a single paycheck calculation."""
+
     gross_pay: float
     is_bonus: bool = False
-    pay_period: int = 1          # Which pay period (1-26 for biweekly, etc.)
+    pay_period: int = 1  # Which pay period (1-26 for biweekly, etc.)
 
     # 401k contribution settings for this paycheck
     traditional_401k_percent: float = 0.0
@@ -278,37 +276,37 @@ class PaycheckInput:
     after_tax_percent: float = 0.0  # Mega backdoor Roth source
 
     # Or use flat dollar amounts
-    traditional_401k_amount: Optional[float] = None
-    roth_401k_amount: Optional[float] = None
-    after_tax_amount: Optional[float] = None
+    traditional_401k_amount: float | None = None
+    roth_401k_amount: float | None = None
+    after_tax_amount: float | None = None
 
     def __post_init__(self):
         """Validate contribution percentages."""
         # Validate individual percentages
         if self.traditional_401k_percent < 0 or self.traditional_401k_percent > 1.0:
             raise ValueError(
-                f"traditional_401k_percent must be 0-100%. Got: {self.traditional_401k_percent*100:.1f}%"
+                f"traditional_401k_percent must be 0-100%. Got: {self.traditional_401k_percent * 100:.1f}%"
             )
         if self.roth_401k_percent < 0 or self.roth_401k_percent > 1.0:
             raise ValueError(
-                f"roth_401k_percent must be 0-100%. Got: {self.roth_401k_percent*100:.1f}%"
+                f"roth_401k_percent must be 0-100%. Got: {self.roth_401k_percent * 100:.1f}%"
             )
         if self.after_tax_percent < 0 or self.after_tax_percent > 1.0:
             raise ValueError(
-                f"after_tax_percent must be 0-100%. Got: {self.after_tax_percent*100:.1f}%"
+                f"after_tax_percent must be 0-100%. Got: {self.after_tax_percent * 100:.1f}%"
             )
 
         # Validate total doesn't exceed 100%
-        total_percent = (self.traditional_401k_percent +
-                        self.roth_401k_percent +
-                        self.after_tax_percent)
+        total_percent = (
+            self.traditional_401k_percent + self.roth_401k_percent + self.after_tax_percent
+        )
         if total_percent > 1.0:
             raise ValueError(
                 f"Total contribution percent cannot exceed 100%. "
-                f"Got: {total_percent*100:.1f}% "
-                f"(Traditional: {self.traditional_401k_percent*100:.1f}%, "
-                f"Roth: {self.roth_401k_percent*100:.1f}%, "
-                f"After-Tax: {self.after_tax_percent*100:.1f}%)"
+                f"Got: {total_percent * 100:.1f}% "
+                f"(Traditional: {self.traditional_401k_percent * 100:.1f}%, "
+                f"Roth: {self.roth_401k_percent * 100:.1f}%, "
+                f"After-Tax: {self.after_tax_percent * 100:.1f}%)"
             )
 
         # Validate gross pay
@@ -323,6 +321,7 @@ class PaycheckInput:
 @dataclass
 class PaycheckResult:
     """Calculated paycheck breakdown."""
+
     # Input
     pay_period: int
     gross_pay: float
@@ -364,7 +363,7 @@ class EmployerMatchConfig:
     """Employer 401k match configuration."""
 
     # Common match formulas
-    match_percent: float = 0.50       # 50% match
+    match_percent: float = 0.50  # 50% match
     match_up_to_percent: float = 0.06  # Up to 6% of salary
 
     # Optional: match vesting
@@ -377,7 +376,7 @@ class EmployerMatchConfig:
     per_paycheck_match: bool = True  # Most common
 
     # Max match amount (if dollar-based instead of %)
-    max_annual_match: Optional[float] = None
+    max_annual_match: float | None = None
 
     def calculate_match(
         self,
@@ -414,6 +413,7 @@ class EmployerMatchConfig:
 
 
 # Paycheck Calculator
+
 
 class PaycheckCalculator:
     """Calculate net pay and 401k contributions for paychecks."""
@@ -534,8 +534,12 @@ class PaycheckCalculator:
 
         # Check total annual additions limit (415 limit)
         total_limit = self.limits["total_max"]
-        ytd_total = (self.ytd_traditional_401k + self.ytd_roth_401k +
-                     self.ytd_after_tax_401k + self.ytd_employer_match)
+        ytd_total = (
+            self.ytd_traditional_401k
+            + self.ytd_roth_401k
+            + self.ytd_after_tax_401k
+            + self.ytd_employer_match
+        )
         remaining_total = max(0, total_limit - ytd_total)
 
         # This paycheck's total
@@ -605,8 +609,12 @@ class PaycheckCalculator:
         self.ytd_federal_tax += federal_tax
         self.ytd_state_tax += state_tax
 
-        ytd_total_401k = (self.ytd_traditional_401k + self.ytd_roth_401k +
-                         self.ytd_after_tax_401k + self.ytd_employer_match)
+        ytd_total_401k = (
+            self.ytd_traditional_401k
+            + self.ytd_roth_401k
+            + self.ytd_after_tax_401k
+            + self.ytd_employer_match
+        )
 
         return PaycheckResult(
             pay_period=paycheck.pay_period,
@@ -636,6 +644,7 @@ class PaycheckCalculator:
 
 
 # 401k Optimization Strategy
+
 
 @dataclass
 class ContributionStrategy:
@@ -823,7 +832,9 @@ class ContributionOptimizer:
 
         if not maxed_total and total_after_tax == 0:
             remaining = total_max - total_401k
-            warnings.append(f"${remaining:,.0f} remaining in total 415 limit - consider mega backdoor Roth")
+            warnings.append(
+                f"${remaining:,.0f} remaining in total 415 limit - consider mega backdoor Roth"
+            )
 
         return OptimizationResult(
             strategy_name=strategy.name,
@@ -868,8 +879,10 @@ class ContributionOptimizer:
 
         # Estimate employer match (rough - assumes full match captured)
         estimated_match = min(
-            self.annual_salary * self.match_config.match_up_to_percent * self.match_config.match_percent,
-            self.match_config.max_annual_match or float('inf')
+            self.annual_salary
+            * self.match_config.match_up_to_percent
+            * self.match_config.match_percent,
+            self.match_config.max_annual_match or float("inf"),
         )
 
         # Calculate percentages needed
@@ -893,8 +906,8 @@ class ContributionOptimizer:
 
         return ContributionStrategy(
             name="Optimized Max",
-            description=f"Max {'Roth' if prefer_roth else 'Traditional'} 401k" +
-                       (" + Mega Backdoor Roth" if max_mega_backdoor else ""),
+            description=f"Max {'Roth' if prefer_roth else 'Traditional'} 401k"
+            + (" + Mega Backdoor Roth" if max_mega_backdoor else ""),
             regular_traditional_percent=trad_percent,
             regular_roth_percent=roth_percent,
             regular_after_tax_percent=after_tax_percent,
@@ -934,7 +947,7 @@ class ContributionOptimizer:
         return [
             ContributionStrategy(
                 name="Match Only",
-                description=f"Contribute just enough for full match ({match_percent*100:.0f}%)",
+                description=f"Contribute just enough for full match ({match_percent * 100:.0f}%)",
                 regular_traditional_percent=match_percent,
                 regular_roth_percent=0,
                 regular_after_tax_percent=0,

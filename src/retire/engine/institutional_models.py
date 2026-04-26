@@ -15,14 +15,14 @@ References:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Optional, Callable
+
 import numpy as np
 from numpy.typing import NDArray
 
-
 # HUMAN CAPITAL THEORY (BlackRock)
+
 
 @dataclass
 class HumanCapitalParams:
@@ -31,6 +31,7 @@ class HumanCapitalParams:
     Human capital represents the present value of future earnings,
     treated as a bond-like asset on the personal balance sheet.
     """
+
     current_age: int
     retirement_age: int
     annual_income: float
@@ -55,7 +56,7 @@ class HumanCapitalModel:
     def __init__(self, params: HumanCapitalParams):
         self.params = params
 
-    def calculate_human_capital(self, age: Optional[int] = None) -> float:
+    def calculate_human_capital(self, age: int | None = None) -> float:
         """Calculate present value of future earnings.
 
         Uses the formula:
@@ -82,7 +83,7 @@ class HumanCapitalModel:
             future_income = income * (1 + self.params.income_growth_rate) ** t
 
             # Discount for employment probability (compounding)
-            employment_factor = self.params.employment_probability ** t
+            employment_factor = self.params.employment_probability**t
 
             # Present value
             discount_factor = (1 + self.params.discount_rate) ** t
@@ -90,7 +91,7 @@ class HumanCapitalModel:
 
         return pv
 
-    def calculate_human_capital_volatility(self, age: Optional[int] = None) -> float:
+    def calculate_human_capital_volatility(self, age: int | None = None) -> float:
         """Estimate the volatility of human capital.
 
         Human capital has bond-like characteristics but with uncertainty
@@ -142,9 +143,12 @@ class HumanCapitalModel:
 
         # To maintain target risk, equity in financial capital compensates
         # Higher HC → can afford higher equity in FC
-        equity_allocation = min(0.95, max(0.20,
-            (target_total_risk - implied_bond_from_hc * 0.05) / (fc_weight * 0.16 + 0.01)
-        ))
+        equity_allocation = min(
+            0.95,
+            max(
+                0.20, (target_total_risk - implied_bond_from_hc * 0.05) / (fc_weight * 0.16 + 0.01)
+            ),
+        )
 
         return equity_allocation
 
@@ -166,6 +170,7 @@ class HumanCapitalModel:
 
 # UTILITY-BASED OPTIMIZATION (Vanguard VLCM)
 
+
 @dataclass
 class UtilityParams:
     """Parameters for utility-based optimization.
@@ -174,6 +179,7 @@ class UtilityParams:
     - Kahneman & Tversky (1979): Loss aversion ~2.25
     - Benartzi & Thaler (1995): Myopic loss aversion
     """
+
     risk_aversion: float = 3.0  # CRRA coefficient (1-10 typical)
     loss_aversion: float = 2.25  # Losses hurt 2.25x more than gains please
     income_shortfall_aversion: float = 2.5  # Aversion to not meeting spending needs
@@ -220,7 +226,7 @@ class UtilityOptimizer:
 
         if gain_loss >= 0:
             # Gains: diminishing sensitivity
-            return gain_loss ** 0.88
+            return gain_loss**0.88
         else:
             # Losses: loss aversion multiplier
             return -self.params.loss_aversion * ((-gain_loss) ** 0.88)
@@ -241,8 +247,7 @@ class UtilityOptimizer:
         if actual_spending < target_spending:
             shortfall = target_spending - actual_spending
             shortfall_penalty = (
-                self.params.income_shortfall_aversion
-                * (shortfall / target_spending) ** 2
+                self.params.income_shortfall_aversion * (shortfall / target_spending) ** 2
             )
             base_utility -= shortfall_penalty
 
@@ -252,7 +257,7 @@ class UtilityOptimizer:
         self,
         spending_outcomes: NDArray,
         target_spending: float,
-        survival_probabilities: Optional[NDArray] = None,
+        survival_probabilities: NDArray | None = None,
     ) -> float:
         """Calculate expected utility across simulation outcomes.
 
@@ -264,10 +269,9 @@ class UtilityOptimizer:
         Returns:
             Expected utility value
         """
-        utilities = np.array([
-            self.calculate_spending_utility(s, target_spending)
-            for s in spending_outcomes
-        ])
+        utilities = np.array(
+            [self.calculate_spending_utility(s, target_spending) for s in spending_outcomes]
+        )
 
         if survival_probabilities is not None:
             # Mortality-weighted expected utility
@@ -287,9 +291,7 @@ class UtilityOptimizer:
 
         This is the "Certainty Fee Equivalent" concept from Vanguard.
         """
-        expected_utility = self.calculate_expected_utility(
-            spending_outcomes, target_spending
-        )
+        expected_utility = self.calculate_expected_utility(spending_outcomes, target_spending)
 
         # Invert CRRA utility to find certainty equivalent
         gamma = self.params.risk_aversion
@@ -352,12 +354,10 @@ class UtilityOptimizer:
             outcomes = np.random.normal(
                 self.params.reference_spending * (1 + port_return),
                 self.params.reference_spending * volatilities[0] * equity_weight,
-                n_sims
+                n_sims,
             )
 
-            utility = self.calculate_expected_utility(
-                outcomes, self.params.reference_spending
-            )
+            utility = self.calculate_expected_utility(outcomes, self.params.reference_spending)
 
             if utility > best_utility:
                 best_utility = utility
@@ -368,9 +368,11 @@ class UtilityOptimizer:
 
 # CONSUMPTION SMOOTHING (BlackRock)
 
+
 @dataclass
 class ConsumptionSmoothingParams:
     """Parameters for consumption smoothing optimization."""
+
     target_annual_spending: float
     inflation_rate: float = 0.03
     time_horizon: int = 30
@@ -427,8 +429,7 @@ class ConsumptionSmoothingModel:
 
         # 1. Average spending volatility
         volatilities = [
-            self.calculate_consumption_volatility(spending_paths[i])
-            for i in range(n_sims)
+            self.calculate_consumption_volatility(spending_paths[i]) for i in range(n_sims)
         ]
         avg_volatility = np.mean(volatilities)
 
@@ -442,9 +443,7 @@ class ConsumptionSmoothingModel:
 
         # 4. Spending trend (declining real spending is undesirable)
         avg_path = np.mean(spending_paths, axis=0)
-        real_path = avg_path / np.cumprod(
-            np.ones(n_years) * (1 + self.params.inflation_rate)
-        )
+        real_path = avg_path / np.cumprod(np.ones(n_years) * (1 + self.params.inflation_rate))
         spending_trend = (real_path[-1] - real_path[0]) / real_path[0] if real_path[0] > 0 else 0
 
         # 5. Composite consumption smoothing score (0-100)
@@ -498,8 +497,10 @@ class ConsumptionSmoothingModel:
 
 # FACTOR-BASED DECOMPOSITION (BlackRock Aladdin-inspired)
 
+
 class RiskFactor(Enum):
     """Risk factors for decomposition."""
+
     # Macro factors
     ECONOMIC_GROWTH = "economic_growth"
     REAL_RATES = "real_rates"
@@ -520,6 +521,7 @@ class RiskFactor(Enum):
 @dataclass
 class FactorExposure:
     """Exposure of a portfolio to risk factors."""
+
     factor: RiskFactor
     beta: float  # Sensitivity to factor
     contribution: float  # Contribution to portfolio variance
@@ -616,7 +618,7 @@ class FactorModel:
 
         for factor, beta in factor_betas.items():
             factor_var = self.FACTOR_PARAMS[factor]["std"] ** 2
-            contribution = beta ** 2 * factor_var
+            contribution = beta**2 * factor_var
             contributions[factor] = contribution
             total_variance += contribution
 
@@ -624,11 +626,13 @@ class FactorModel:
         exposures = []
         for factor, beta in factor_betas.items():
             pct_contribution = contributions[factor] / total_variance if total_variance > 0 else 0
-            exposures.append(FactorExposure(
-                factor=factor,
-                beta=beta,
-                contribution=pct_contribution,
-            ))
+            exposures.append(
+                FactorExposure(
+                    factor=factor,
+                    beta=beta,
+                    contribution=pct_contribution,
+                )
+            )
 
         # Sort by contribution
         exposures.sort(key=lambda x: x.contribution, reverse=True)
@@ -644,7 +648,7 @@ class FactorModel:
         Returns a score from 0 (perfect diversification) to 1 (single factor).
         """
         contributions = [e.contribution for e in exposures]
-        return sum(c ** 2 for c in contributions)
+        return sum(c**2 for c in contributions)
 
     def suggest_diversification(
         self,
@@ -665,8 +669,7 @@ class FactorModel:
         # Check for missing factors
         covered_factors = {e.factor for e in exposures if e.contribution > 0.05}
         missing = [
-            f for f in [RiskFactor.INFLATION, RiskFactor.REAL_RATES]
-            if f not in covered_factors
+            f for f in [RiskFactor.INFLATION, RiskFactor.REAL_RATES] if f not in covered_factors
         ]
         if missing:
             suggestions.append(
@@ -678,9 +681,11 @@ class FactorModel:
 
 # TAX ALPHA TRACKING (Vanguard Advisor's Alpha)
 
+
 @dataclass
 class TaxAlphaResult:
     """Results from tax-efficient strategies."""
+
     strategy: str
     estimated_annual_value_bps: float  # Basis points
     cumulative_value: float  # Dollar value to date
@@ -718,7 +723,7 @@ class TaxAlphaTracker:
             strategy="Asset Location",
             estimated_annual_value_bps=bps,
             cumulative_value=annual_savings,
-            description=f"Saved ${annual_savings:,.0f} by placing bonds in tax-advantaged accounts"
+            description=f"Saved ${annual_savings:,.0f} by placing bonds in tax-advantaged accounts",
         )
         self.history.append(result)
         return result
@@ -735,7 +740,7 @@ class TaxAlphaTracker:
             strategy="Tax-Loss Harvesting",
             estimated_annual_value_bps=0,  # One-time benefit
             cumulative_value=tax_savings,
-            description=f"Harvested ${losses_harvested:,.0f} losses, saving ${tax_savings:,.0f}"
+            description=f"Harvested ${losses_harvested:,.0f} losses, saving ${tax_savings:,.0f}",
         )
         self.history.append(result)
         return result
@@ -749,7 +754,7 @@ class TaxAlphaTracker:
     ) -> TaxAlphaResult:
         """Calculate value from Roth conversion when rates are favorable."""
         # Value = future tax savings - current tax cost
-        growth_factor = 1.07 ** years_to_withdrawal  # Assume 7% growth
+        growth_factor = 1.07**years_to_withdrawal  # Assume 7% growth
         future_value = converted_amount * growth_factor
 
         current_tax = converted_amount * current_rate
@@ -761,7 +766,7 @@ class TaxAlphaTracker:
             estimated_annual_value_bps=0,
             cumulative_value=net_value,
             description=f"Converted ${converted_amount:,.0f} at {current_rate:.1%}, "
-                       f"avoiding {future_rate:.1%} on ${future_value:,.0f}"
+            f"avoiding {future_rate:.1%} on ${future_value:,.0f}",
         )
         self.history.append(result)
         return result
@@ -775,7 +780,7 @@ class TaxAlphaTracker:
             strategy="Withdrawal Sequencing",
             estimated_annual_value_bps=0,
             cumulative_value=tax_saved,
-            description=f"Saved ${tax_saved:,.0f} via optimal account sequencing"
+            description=f"Saved ${tax_saved:,.0f} via optimal account sequencing",
         )
         self.history.append(result)
         return result
@@ -799,6 +804,7 @@ class TaxAlphaTracker:
 
 # INTEGRATED INSTITUTIONAL MODEL
 
+
 class InstitutionalModel:
     """Unified interface to all institutional modeling frameworks.
 
@@ -816,20 +822,26 @@ class InstitutionalModel:
         target_spending: float,
         risk_aversion: float = 3.0,
     ):
-        self.human_capital = HumanCapitalModel(HumanCapitalParams(
-            current_age=current_age,
-            retirement_age=retirement_age,
-            annual_income=annual_income,
-        ))
+        self.human_capital = HumanCapitalModel(
+            HumanCapitalParams(
+                current_age=current_age,
+                retirement_age=retirement_age,
+                annual_income=annual_income,
+            )
+        )
 
-        self.utility_optimizer = UtilityOptimizer(UtilityParams(
-            risk_aversion=risk_aversion,
-            reference_spending=target_spending,
-        ))
+        self.utility_optimizer = UtilityOptimizer(
+            UtilityParams(
+                risk_aversion=risk_aversion,
+                reference_spending=target_spending,
+            )
+        )
 
-        self.consumption_smoother = ConsumptionSmoothingModel(ConsumptionSmoothingParams(
-            target_annual_spending=target_spending,
-        ))
+        self.consumption_smoother = ConsumptionSmoothingModel(
+            ConsumptionSmoothingParams(
+                target_annual_spending=target_spending,
+            )
+        )
 
         self.factor_model = FactorModel()
         self.tax_tracker = TaxAlphaTracker()
@@ -843,7 +855,7 @@ class InstitutionalModel:
         self,
         financial_capital: float,
         allocation: dict[str, float],
-        spending_outcomes: Optional[NDArray] = None,
+        spending_outcomes: NDArray | None = None,
     ) -> dict:
         """Run all institutional analyses and return comprehensive results."""
 

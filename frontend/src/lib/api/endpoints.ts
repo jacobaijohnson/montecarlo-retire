@@ -1,4 +1,5 @@
 import apiClient from "./client";
+import { authClient } from "@/lib/auth-client";
 import type {
   ScenarioSummary,
   ScenarioDetail,
@@ -58,6 +59,88 @@ export const scenarios = {
 // ============================================================================
 // Simulations
 // ============================================================================
+
+/**
+ * SSE stream handle returned by simulations.runStream().
+ * Callers subscribe via onmessage / onerror and call close() to abort.
+ *
+ * H) Implemented with fetch + ReadableStream instead of native EventSource
+ *    so that the Authorization: Bearer header can be attached.
+ *    Native EventSource does not support custom request headers.
+ *
+ * Refs: Frontend review §High 9
+ */
+export interface SSEHandle {
+  onmessage: ((event: { data: string }) => void) | null;
+  onerror: ((event: { error: unknown }) => void) | null;
+  close: () => void;
+}
+
+/**
+ * Create an authenticated SSE stream for simulation progress.
+ *
+ * The handle exposes the same onmessage / onerror / close surface as
+ * EventSource so callers do not need to change.
+ */
+async function createAuthenticatedSSE(url: string): Promise<SSEHandle> {
+  const controller = new AbortController();
+
+  const handle: SSEHandle = {
+    onmessage: null,
+    onerror: null,
+    close() {
+      controller.abort();
+    },
+  };
+
+  // Start the fetch in the background; callers attach handlers synchronously.
+  (async () => {
+    try {
+      const { data: tokenData } = await authClient.token();
+      const token = tokenData?.token || "";
+
+      const response = await fetch(url, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+          Accept: "text/event-stream",
+          "Cache-Control": "no-cache",
+        },
+        signal: controller.signal,
+      });
+
+      if (!response.ok || !response.body) {
+        handle.onerror?.({ error: new Error(`SSE fetch failed: ${response.status}`) });
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? ""; // keep incomplete last line
+
+        for (const line of lines) {
+          if (line.startsWith("data:")) {
+            handle.onmessage?.({ data: line.slice(5).trim() });
+          }
+        }
+      }
+    } catch (err) {
+      if ((err as { name?: string }).name !== "AbortError") {
+        handle.onerror?.({ error: err });
+      }
+    }
+  })();
+
+  return handle;
+}
+
 export const simulations = {
   run: (scenarioId: string, data?: SimulationRequest) =>
     apiClient.post<SimulationResult>(
@@ -68,14 +151,17 @@ export const simulations = {
   latest: (scenarioId: string) =>
     apiClient.get<SimulationResult>(`/simulations/${scenarioId}/latest`),
 
-  /** Server-Sent Events stream for real-time progress */
-  runStream: (scenarioId: string): EventSource => {
-    const baseUrl =
-      process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    return new EventSource(
-      `${baseUrl}/api/v1/simulations/${scenarioId}/run-stream`
-    );
-  },
+  /**
+   * Server-Sent Events stream for real-time progress.
+   *
+   * H) Uses fetch + ReadableStream with Authorization header instead of
+   *    native EventSource (which cannot send auth headers).
+   *
+   * Returns a Promise<SSEHandle> — callers that previously used the
+   * synchronous EventSource return value must await this instead.
+   */
+  runStream: (scenarioId: string): Promise<SSEHandle> =>
+    createAuthenticatedSSE(`/api/v1/simulations/${scenarioId}/run-stream`),
 
   taxOptimization: (scenarioId: string) =>
     apiClient.get(`/simulations/${scenarioId}/tax-optimization`),

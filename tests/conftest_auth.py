@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import asyncio
 import os
-from datetime import datetime, timedelta, timezone
-from typing import AsyncGenerator, Generator
-from unittest.mock import MagicMock, AsyncMock
+from collections.abc import AsyncGenerator, Generator
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
@@ -31,19 +31,18 @@ os.environ["RETIRE_AUTH_SECRET_KEY"] = "test-secret-key-for-testing-only-32chars
 # Use PostgreSQL for tests - requires docker-compose up -d postgres
 # Use env var for credentials, not hardcoded password
 os.environ.setdefault(
-    "RETIRE_DATABASE_URL",
-    "postgresql+asyncpg://retire:test_password@localhost:5432/retire_test"
+    "RETIRE_DATABASE_URL", "postgresql+asyncpg://retire:test_password@localhost:5432/retire_test"
 )
 
-from retire.db.models import Base, UserORM
-from retire.auth.service import AuthService
 from retire.auth.models import (
-    UserCreate,
     Token,
+    UserCreate,
 )
-
+from retire.auth.service import AuthService
+from retire.db.models import Base, UserORM
 
 # DATABASE CONNECTION HELPERS
+
 
 async def check_postgres_available() -> bool:
     """Check if PostgreSQL is available."""
@@ -54,6 +53,7 @@ async def check_postgres_available() -> bool:
         )
         async with engine.connect() as conn:
             from sqlalchemy import text
+
             await conn.execute(text("SELECT 1"))
         await engine.dispose()
         return True
@@ -63,8 +63,9 @@ async def check_postgres_available() -> bool:
 
 # DATABASE FIXTURES
 
+
 @pytest.fixture(scope="session")
-def event_loop() -> Generator[asyncio.AbstractEventLoop, None, None]:
+def event_loop() -> Generator[asyncio.AbstractEventLoop]:
     """Create event loop for async tests."""
     loop = asyncio.new_event_loop()
     yield loop
@@ -100,7 +101,7 @@ async def async_engine():
 
 
 @pytest_asyncio.fixture(scope="function")
-async def db_session(async_engine) -> AsyncGenerator[AsyncSession, None]:
+async def db_session(async_engine) -> AsyncGenerator[AsyncSession]:
     """Create a new database session for each test."""
     async_session_factory = async_sessionmaker(
         async_engine,
@@ -114,6 +115,7 @@ async def db_session(async_engine) -> AsyncGenerator[AsyncSession, None]:
 
 
 # MOCK SESSION FIXTURES (for unit tests without database)
+
 
 @pytest.fixture
 def mock_db_session() -> MagicMock:
@@ -136,6 +138,7 @@ def mock_db_session() -> MagicMock:
 
 # AUTH SERVICE FIXTURES
 
+
 @pytest.fixture
 def auth_service() -> AuthService:
     """Create an AuthService instance for testing."""
@@ -148,6 +151,7 @@ def auth_service() -> AuthService:
 
 
 # USER FIXTURES
+
 
 @pytest.fixture
 def valid_user_create() -> UserCreate:
@@ -170,7 +174,9 @@ def admin_user_create() -> UserCreate:
 
 
 @pytest_asyncio.fixture
-async def test_user(db_session: AsyncSession, auth_service: AuthService, valid_user_create: UserCreate) -> UserORM:
+async def test_user(
+    db_session: AsyncSession, auth_service: AuthService, valid_user_create: UserCreate
+) -> UserORM:
     """Create a test user in the database."""
     await auth_service.create_user(db_session, valid_user_create)
     await db_session.commit()
@@ -196,7 +202,9 @@ async def owner_user(db_session: AsyncSession, auth_service: AuthService) -> Use
 
 
 @pytest_asyncio.fixture
-async def second_user(db_session: AsyncSession, auth_service: AuthService, owner_user: UserORM) -> UserORM:  # noqa: ARG001
+async def second_user(
+    db_session: AsyncSession, auth_service: AuthService, owner_user: UserORM
+) -> UserORM:
     """Create a second (non-owner) user."""
     user_create = UserCreate(
         email="user2@example.com",
@@ -212,8 +220,11 @@ async def second_user(db_session: AsyncSession, auth_service: AuthService, owner
 
 # TOKEN FIXTURES
 
+
 @pytest_asyncio.fixture
-async def user_tokens(db_session: AsyncSession, auth_service: AuthService, test_user: UserORM) -> Token:
+async def user_tokens(
+    db_session: AsyncSession, auth_service: AuthService, test_user: UserORM
+) -> Token:
     """Create tokens for the test user."""
     tokens = await auth_service.create_tokens(db_session, test_user)
     await db_session.commit()
@@ -221,15 +232,17 @@ async def user_tokens(db_session: AsyncSession, auth_service: AuthService, test_
 
 
 @pytest_asyncio.fixture
-async def owner_tokens(db_session: AsyncSession, auth_service: AuthService, owner_user: UserORM) -> Token:
+async def owner_tokens(
+    db_session: AsyncSession, auth_service: AuthService, owner_user: UserORM
+) -> Token:
     """Create tokens for the owner user."""
     tokens = await auth_service.create_tokens(db_session, owner_user)
     await db_session.commit()
     return tokens
 
 
-
 # HELPER FUNCTIONS
+
 
 def create_expired_token(auth_service: AuthService, user_id: str) -> str:
     """Create an expired JWT token for testing."""
@@ -240,8 +253,8 @@ def create_expired_token(auth_service: AuthService, user_id: str) -> str:
         "email": "test@example.com",
         "role": "user",
         "type": "access",
-        "exp": datetime.now(timezone.utc) - timedelta(hours=1),
-        "iat": datetime.now(timezone.utc) - timedelta(hours=2),
+        "exp": datetime.now(UTC) - timedelta(hours=1),
+        "iat": datetime.now(UTC) - timedelta(hours=2),
     }
     return jwt.encode(payload, auth_service.secret_key, algorithm="HS256")
 
@@ -255,8 +268,8 @@ def create_invalid_signature_token(user_id: str) -> str:
         "email": "test@example.com",
         "role": "user",
         "type": "access",
-        "exp": datetime.now(timezone.utc) + timedelta(hours=1),
-        "iat": datetime.now(timezone.utc),
+        "exp": datetime.now(UTC) + timedelta(hours=1),
+        "iat": datetime.now(UTC),
     }
     # Use a longer key to avoid InsecureKeyLengthWarning
     return jwt.encode(payload, "wrong-secret-key-that-is-long-enough!!", algorithm="HS256")
@@ -277,7 +290,7 @@ async def create_locked_user(
 
     user_orm = await auth_service.get_user_by_email(db_session, user_create.email)
     user_orm.login_attempts = 5
-    user_orm.locked_until = datetime.now(timezone.utc) + timedelta(minutes=15)
+    user_orm.locked_until = datetime.now(UTC) + timedelta(minutes=15)
     await db_session.commit()
 
     return user_orm
@@ -287,6 +300,6 @@ async def create_locked_user(
 
 # This can be used to skip tests when PostgreSQL is not available
 requires_postgres = pytest.mark.skipif(
-    not os.environ.get("RUN_DB_TESTS", "").lower() in ("true", "1", "yes"),
-    reason="PostgreSQL not available. Set RUN_DB_TESTS=true and run docker-compose up -d postgres"
+    os.environ.get("RUN_DB_TESTS", "").lower() not in ("true", "1", "yes"),
+    reason="PostgreSQL not available. Set RUN_DB_TESTS=true and run docker-compose up -d postgres",
 )

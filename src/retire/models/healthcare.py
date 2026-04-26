@@ -1,7 +1,7 @@
 """Healthcare cost models for retirement planning."""
 
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -179,18 +179,14 @@ class HealthcareConfig(BaseModel):
         """Validate out-of-pocket max is greater than deductible."""
         deductible = info.data.get("pre_medicare_annual_deductible", 0)
         if deductible and v < deductible:
-            raise ValueError(
-                f"Out-of-pocket maximum ({v}) must be >= deductible ({deductible})"
-            )
+            raise ValueError(f"Out-of-pocket maximum ({v}) must be >= deductible ({deductible})")
         return v
 
     @model_validator(mode="after")
     def validate_ltc_configuration(self) -> "HealthcareConfig":
         """Validate long-term care configuration consistency."""
         if self.has_ltc_insurance and self.ltc_insurance_monthly_premium <= 0:
-            raise ValueError(
-                "LTC insurance premium must be > 0 when has_ltc_insurance is True"
-            )
+            raise ValueError("LTC insurance premium must be > 0 when has_ltc_insurance is True")
         return self
 
 
@@ -220,41 +216,93 @@ class IRMAACalculator:
     # 2024 IRMAA brackets for Single filers
     SINGLE_BRACKETS_2024: list[IRMAABracket] = [
         IRMAABracket(min_magi=0, max_magi=103000, part_b_adjustment=0.0, part_d_adjustment=0.0),
-        IRMAABracket(min_magi=103000, max_magi=129000, part_b_adjustment=69.90, part_d_adjustment=12.90),
-        IRMAABracket(min_magi=129000, max_magi=161000, part_b_adjustment=174.70, part_d_adjustment=33.30),
-        IRMAABracket(min_magi=161000, max_magi=193000, part_b_adjustment=279.50, part_d_adjustment=53.80),
-        IRMAABracket(min_magi=193000, max_magi=500000, part_b_adjustment=384.30, part_d_adjustment=74.20),
-        IRMAABracket(min_magi=500000, max_magi=float("inf"), part_b_adjustment=419.30, part_d_adjustment=81.00),
+        IRMAABracket(
+            min_magi=103000, max_magi=129000, part_b_adjustment=69.90, part_d_adjustment=12.90
+        ),
+        IRMAABracket(
+            min_magi=129000, max_magi=161000, part_b_adjustment=174.70, part_d_adjustment=33.30
+        ),
+        IRMAABracket(
+            min_magi=161000, max_magi=193000, part_b_adjustment=279.50, part_d_adjustment=53.80
+        ),
+        IRMAABracket(
+            min_magi=193000, max_magi=500000, part_b_adjustment=384.30, part_d_adjustment=74.20
+        ),
+        IRMAABracket(
+            min_magi=500000,
+            max_magi=float("inf"),
+            part_b_adjustment=419.30,
+            part_d_adjustment=81.00,
+        ),
     ]
 
     # 2024 IRMAA brackets for Married Filing Jointly
     MFJ_BRACKETS_2024: list[IRMAABracket] = [
         IRMAABracket(min_magi=0, max_magi=206000, part_b_adjustment=0.0, part_d_adjustment=0.0),
-        IRMAABracket(min_magi=206000, max_magi=258000, part_b_adjustment=69.90, part_d_adjustment=12.90),
-        IRMAABracket(min_magi=258000, max_magi=322000, part_b_adjustment=174.70, part_d_adjustment=33.30),
-        IRMAABracket(min_magi=322000, max_magi=386000, part_b_adjustment=279.50, part_d_adjustment=53.80),
-        IRMAABracket(min_magi=386000, max_magi=750000, part_b_adjustment=384.30, part_d_adjustment=74.20),
-        IRMAABracket(min_magi=750000, max_magi=float("inf"), part_b_adjustment=419.30, part_d_adjustment=81.00),
+        IRMAABracket(
+            min_magi=206000, max_magi=258000, part_b_adjustment=69.90, part_d_adjustment=12.90
+        ),
+        IRMAABracket(
+            min_magi=258000, max_magi=322000, part_b_adjustment=174.70, part_d_adjustment=33.30
+        ),
+        IRMAABracket(
+            min_magi=322000, max_magi=386000, part_b_adjustment=279.50, part_d_adjustment=53.80
+        ),
+        IRMAABracket(
+            min_magi=386000, max_magi=750000, part_b_adjustment=384.30, part_d_adjustment=74.20
+        ),
+        IRMAABracket(
+            min_magi=750000,
+            max_magi=float("inf"),
+            part_b_adjustment=419.30,
+            part_d_adjustment=81.00,
+        ),
     ]
 
     # 2025 IRMAA brackets for Single filers (CMS announced Nov 2024)
     SINGLE_BRACKETS_2025: list[IRMAABracket] = [
         IRMAABracket(min_magi=0, max_magi=106000, part_b_adjustment=0.0, part_d_adjustment=0.0),
-        IRMAABracket(min_magi=106000, max_magi=133500, part_b_adjustment=69.90, part_d_adjustment=12.90),
-        IRMAABracket(min_magi=133500, max_magi=167000, part_b_adjustment=174.70, part_d_adjustment=33.30),
-        IRMAABracket(min_magi=167000, max_magi=200000, part_b_adjustment=279.50, part_d_adjustment=53.80),
-        IRMAABracket(min_magi=200000, max_magi=500000, part_b_adjustment=384.30, part_d_adjustment=74.20),
-        IRMAABracket(min_magi=500000, max_magi=float("inf"), part_b_adjustment=419.30, part_d_adjustment=81.00),
+        IRMAABracket(
+            min_magi=106000, max_magi=133500, part_b_adjustment=69.90, part_d_adjustment=12.90
+        ),
+        IRMAABracket(
+            min_magi=133500, max_magi=167000, part_b_adjustment=174.70, part_d_adjustment=33.30
+        ),
+        IRMAABracket(
+            min_magi=167000, max_magi=200000, part_b_adjustment=279.50, part_d_adjustment=53.80
+        ),
+        IRMAABracket(
+            min_magi=200000, max_magi=500000, part_b_adjustment=384.30, part_d_adjustment=74.20
+        ),
+        IRMAABracket(
+            min_magi=500000,
+            max_magi=float("inf"),
+            part_b_adjustment=419.30,
+            part_d_adjustment=81.00,
+        ),
     ]
 
     # 2025 IRMAA brackets for Married Filing Jointly (CMS announced Nov 2024)
     MFJ_BRACKETS_2025: list[IRMAABracket] = [
         IRMAABracket(min_magi=0, max_magi=212000, part_b_adjustment=0.0, part_d_adjustment=0.0),
-        IRMAABracket(min_magi=212000, max_magi=267000, part_b_adjustment=69.90, part_d_adjustment=12.90),
-        IRMAABracket(min_magi=267000, max_magi=334000, part_b_adjustment=174.70, part_d_adjustment=33.30),
-        IRMAABracket(min_magi=334000, max_magi=400000, part_b_adjustment=279.50, part_d_adjustment=53.80),
-        IRMAABracket(min_magi=400000, max_magi=750000, part_b_adjustment=384.30, part_d_adjustment=74.20),
-        IRMAABracket(min_magi=750000, max_magi=float("inf"), part_b_adjustment=419.30, part_d_adjustment=81.00),
+        IRMAABracket(
+            min_magi=212000, max_magi=267000, part_b_adjustment=69.90, part_d_adjustment=12.90
+        ),
+        IRMAABracket(
+            min_magi=267000, max_magi=334000, part_b_adjustment=174.70, part_d_adjustment=33.30
+        ),
+        IRMAABracket(
+            min_magi=334000, max_magi=400000, part_b_adjustment=279.50, part_d_adjustment=53.80
+        ),
+        IRMAABracket(
+            min_magi=400000, max_magi=750000, part_b_adjustment=384.30, part_d_adjustment=74.20
+        ),
+        IRMAABracket(
+            min_magi=750000,
+            max_magi=float("inf"),
+            part_b_adjustment=419.30,
+            part_d_adjustment=81.00,
+        ),
     ]
 
     BRACKETS_BY_YEAR = {
@@ -293,7 +341,7 @@ class IRMAACalculator:
         self,
         magi: float,
         filing_status: FilingStatus,
-        projection_year: Optional[int] = None,
+        projection_year: int | None = None,
         inflation_rate: float = 0.025,
     ) -> tuple[float, float]:
         """
@@ -343,7 +391,7 @@ class IRMAACalculator:
         self,
         magi: float,
         filing_status: FilingStatus,
-        projection_year: Optional[int] = None,
+        projection_year: int | None = None,
     ) -> float:
         """
         Calculate total annual IRMAA cost (Part B + Part D adjustments).
@@ -356,9 +404,7 @@ class IRMAACalculator:
         Returns:
             Total annual IRMAA surcharge
         """
-        part_b_adj, part_d_adj = self.calculate_irmaa(
-            magi, filing_status, projection_year
-        )
+        part_b_adj, part_d_adj = self.calculate_irmaa(magi, filing_status, projection_year)
         return (part_b_adj + part_d_adj) * 12
 
 
@@ -419,8 +465,7 @@ class HealthcareCostEngine:
 
         # Expected out-of-pocket based on utilization
         max_oop_beyond_premium = (
-            self.config.pre_medicare_out_of_pocket_max
-            - self.config.pre_medicare_annual_deductible
+            self.config.pre_medicare_out_of_pocket_max - self.config.pre_medicare_annual_deductible
         )
         expected_oop = (
             self.config.pre_medicare_annual_deductible
@@ -434,7 +479,7 @@ class HealthcareCostEngine:
         magi: float,
         filing_status: FilingStatus,
         years_from_base: int = 0,
-        projection_year: Optional[int] = None,
+        projection_year: int | None = None,
     ) -> float:
         """
         Calculate annual Medicare healthcare costs including IRMAA.
@@ -511,9 +556,7 @@ class HealthcareCostEngine:
 
         # Expected self-pay LTC costs (probability-weighted)
         expected_annual_need = self.config.ltc_annual_cost - insurance_coverage
-        probability_weighted_cost = (
-            expected_annual_need * self.config.ltc_expected_need_probability
-        )
+        probability_weighted_cost = expected_annual_need * self.config.ltc_expected_need_probability
 
         total = insurance_premium + max(0, probability_weighted_cost)
         return total * inflation_factor
@@ -591,9 +634,7 @@ class HealthcareCostEngine:
                 + self.config.estimated_annual_drug_costs
             )
             if self.config.medicare_plan_type == MedicarePlan.MEDICARE_ADVANTAGE:
-                result["out_of_pocket"] += (
-                    self.config.medicare_advantage_out_of_pocket_max * 0.3
-                )
+                result["out_of_pocket"] += self.config.medicare_advantage_out_of_pocket_max * 0.3
             elif self.config.medicare_plan_type == MedicarePlan.MEDIGAP_G:
                 result["out_of_pocket"] += self.config.medicare_part_b_deductible
 
@@ -615,15 +656,16 @@ class HealthcareCostEngine:
             ltc_self_pay = max(
                 0,
                 self.config.ltc_annual_cost
-                - (self.config.ltc_insurance_daily_benefit * 365 if self.config.has_ltc_insurance else 0),
+                - (
+                    self.config.ltc_insurance_daily_benefit * 365
+                    if self.config.has_ltc_insurance
+                    else 0
+                ),
             )
             result["ltc_component"] += ltc_self_pay * self.config.ltc_expected_need_probability
 
         result["total"] = (
-            result["premiums"]
-            + result["out_of_pocket"]
-            + result["irmaa"]
-            + result["ltc_component"]
+            result["premiums"] + result["out_of_pocket"] + result["irmaa"] + result["ltc_component"]
         )
 
         return result
@@ -695,16 +737,12 @@ class HealthcareCostEngine:
                     years_from_base if not real_dollars else 0,
                     projection_year,
                 )
-                annual_cost += self._calculate_ltc_cost(
-                    years_from_base if not real_dollars else 0
-                )
+                annual_cost += self._calculate_ltc_cost(years_from_base if not real_dollars else 0)
 
             # Apply healthcare inflation for real dollar calculations
             if real_dollars:
                 # Costs are already in base year dollars, just apply healthcare inflation
-                inflation_factor = (
-                    1 + self.config.healthcare_inflation_rate
-                ) ** years_from_base
+                inflation_factor = (1 + self.config.healthcare_inflation_rate) ** years_from_base
                 annual_cost *= inflation_factor
 
             yearly_costs.append(

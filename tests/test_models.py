@@ -1,12 +1,13 @@
 """Tests for Pydantic model validation and computed properties."""
 
-import pytest
 from datetime import date, datetime
+
+import pytest
 from pydantic import ValidationError
 
-from retire.models.person import Person, EarningsRecord
 from retire.models.account import Account, AccountType
-from retire.models.scenario import Scenario, WithdrawalStrategy, ReturnModel
+from retire.models.person import EarningsRecord, Person
+from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy
 from tests.conftest import create_person_with_age
 
 
@@ -163,10 +164,7 @@ class TestPersonModel:
 
     def test_person_with_earnings_history(self):
         """Test person with earnings history."""
-        earnings = [
-            EarningsRecord(year=2015 + i, earnings=60000 + i * 2000)
-            for i in range(10)
-        ]
+        earnings = [EarningsRecord(year=2015 + i, earnings=60000 + i * 2000) for i in range(10)]
 
         person = Person(
             name="Test",
@@ -352,18 +350,14 @@ class TestScenarioModel:
         """Test pretax_balance computed property."""
         pretax = sample_scenario.pretax_balance
 
-        expected = sum(
-            a.balance for a in sample_scenario.accounts if a.is_pretax
-        )
+        expected = sum(a.balance for a in sample_scenario.accounts if a.is_pretax)
         assert pretax == expected
 
     def test_roth_balance_computed(self, sample_scenario):
         """Test roth_balance computed property."""
         roth = sample_scenario.roth_balance
 
-        expected = sum(
-            a.balance for a in sample_scenario.accounts if a.is_roth
-        )
+        expected = sum(a.balance for a in sample_scenario.accounts if a.is_roth)
         assert roth == expected
 
     def test_taxable_balance_computed(self, sample_scenario):
