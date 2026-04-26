@@ -6,58 +6,52 @@ into the retirement simulator and UI tools.
 """
 
 from datetime import date
-import pytest
-import numpy as np
 
-from retire.models.person import Person
-from retire.models.account import Account, AccountType
-from retire.models.scenario import (
-    Scenario,
-    WithdrawalStrategy,
-    ReturnModel,
-    GlidePathPhilosophy,
-    RiskToleranceLevel,
-    AnnuityStrategy,
-)
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.glide_paths import (
-    GlidePathCalculator,
-    GlidePathParams,
-    GlidePathPhilosophy as GlidePathPhilosophyEngine,
-    BLACKROCK_TO_PARAMS,
-    VANGUARD_THROUGH_PARAMS,
-    FIDELITY_EXTENDED_THROUGH_PARAMS,
-    RISING_EQUITY_PARAMS,
-    select_glide_path,
-)
-from retire.engine.risk_metrics import (
-    calculate_var,
-    calculate_cape_adjusted_withdrawal_rate,
-    calculate_downside_metrics,
-    run_all_stress_tests,
-    CAPE_HISTORICAL_DATA,
-)
-from retire.engine.benchmarks import (
-    calculate_salary_multiplier,
-    calculate_readiness_score,
-    get_benchmark_comparison,
-)
+import numpy as np
+import pytest
+
 from retire.engine.annuity_integration import (
     LifetimeIncomeCalculator,
     analyze_income_floor,
     analyze_lifepath_paycheck_impact,
     should_consider_annuity,
 )
+from retire.engine.benchmarks import (
+    calculate_readiness_score,
+    calculate_salary_multiplier,
+    get_benchmark_comparison,
+)
+from retire.engine.glide_paths import (
+    BLACKROCK_TO_PARAMS,
+    FIDELITY_EXTENDED_THROUGH_PARAMS,
+    RISING_EQUITY_PARAMS,
+    VANGUARD_THROUGH_PARAMS,
+    GlidePathCalculator,
+    select_glide_path,
+)
 from retire.engine.institutional_models import (
+    ConsumptionSmoothingModel,
     HumanCapitalModel,
     UtilityOptimizer,
-    ConsumptionSmoothingModel,
-    FactorModel,
-    InstitutionalModel,
+)
+from retire.engine.risk_metrics import (
+    calculate_cape_adjusted_withdrawal_rate,
+    calculate_downside_metrics,
+    calculate_var,
+    run_all_stress_tests,
+)
+from retire.engine.simulator import SimulationConfig, Simulator
+from retire.models.account import Account, AccountType
+from retire.models.person import Person
+from retire.models.scenario import (
+    AnnuityStrategy,
+    GlidePathPhilosophy,
+    RiskToleranceLevel,
+    Scenario,
 )
 
-
 # FIXTURES
+
 
 @pytest.fixture
 def institutional_scenario():
@@ -139,6 +133,7 @@ def basic_scenario():
 
 # GLIDE PATH TESTS
 
+
 class TestGlidePaths:
     """Test glide path calculations and integration."""
 
@@ -212,6 +207,7 @@ class TestGlidePaths:
 
 # RISK METRICS TESTS
 
+
 class TestRiskMetrics:
     """Test risk metric calculations."""
 
@@ -236,7 +232,10 @@ class TestRiskMetrics:
         )
 
         assert result.adjusted_withdrawal_rate < 0.04
-        assert "elevated" in result.adjustment_reason.lower() or "expensive" in result.adjustment_reason.lower()
+        assert (
+            "elevated" in result.adjustment_reason.lower()
+            or "expensive" in result.adjustment_reason.lower()
+        )
 
     def test_cape_adjustment_cheap(self):
         """Test CAPE adjustment when market is cheap."""
@@ -246,7 +245,10 @@ class TestRiskMetrics:
         )
 
         assert result.adjusted_withdrawal_rate > 0.04
-        assert "attractive" in result.adjustment_reason.lower() or "cheap" in result.adjustment_reason.lower()
+        assert (
+            "attractive" in result.adjustment_reason.lower()
+            or "cheap" in result.adjustment_reason.lower()
+        )
 
     def test_downside_metrics(self):
         """Test downside risk metrics calculation."""
@@ -280,6 +282,7 @@ class TestRiskMetrics:
 
 
 # BENCHMARKS TESTS
+
 
 class TestBenchmarks:
     """Test retirement benchmark calculations."""
@@ -350,6 +353,7 @@ class TestBenchmarks:
 
 
 # ANNUITY INTEGRATION TESTS
+
 
 class TestAnnuityIntegration:
     """Test annuity and income floor calculations."""
@@ -439,6 +443,7 @@ class TestAnnuityIntegration:
 
 # INSTITUTIONAL MODELS TESTS
 
+
 class TestInstitutionalModels:
     """Test institutional financial models."""
 
@@ -508,6 +513,7 @@ class TestInstitutionalModels:
 
 # SIMULATOR INTEGRATION TESTS
 
+
 class TestSimulatorIntegration:
     """Test institutional model integration with simulator."""
 
@@ -523,7 +529,13 @@ class TestSimulatorIntegration:
 
         # Should complete and have glide path info
         assert result.success_rate >= 0
-        assert result.glide_path_philosophy in ["through", "to", "extended_through", "rising_equity", ""]
+        assert result.glide_path_philosophy in [
+            "through",
+            "to",
+            "extended_through",
+            "rising_equity",
+            "",
+        ]
 
     def test_simulator_with_risk_metrics(self, institutional_scenario):
         """Test simulator calculates institutional risk metrics."""
@@ -575,6 +587,7 @@ class TestSimulatorIntegration:
 
 
 # SCENARIO MODEL TESTS
+
 
 class TestScenarioModel:
     """Test scenario model with institutional fields."""

@@ -8,7 +8,6 @@ had no rebalancing logic.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
 
 import numpy as np
 from numpy.typing import NDArray
@@ -16,6 +15,7 @@ from numpy.typing import NDArray
 
 class RebalanceFrequency(str, Enum):
     """How often to rebalance."""
+
     NEVER = "never"
     ANNUAL = "annual"
     SEMI_ANNUAL = "semi_annual"
@@ -149,10 +149,10 @@ def rebalance_vectorized(
     roth: NDArray,
     taxable: NDArray,
     hsa: NDArray,
-    initial_pretax_pct: Optional[NDArray] = None,
-    initial_roth_pct: Optional[NDArray] = None,
-    initial_taxable_pct: Optional[NDArray] = None,
-    initial_hsa_pct: Optional[NDArray] = None,
+    initial_pretax_pct: NDArray | None = None,
+    initial_roth_pct: NDArray | None = None,
+    initial_taxable_pct: NDArray | None = None,
+    initial_hsa_pct: NDArray | None = None,
     drift_threshold: float = 0.05,
     transaction_cost_bps: float = 0.0,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
@@ -193,10 +193,8 @@ def rebalance_vectorized(
 
     # Compute max drift per simulation
     drift = np.maximum(
-        np.maximum(np.abs(current_pretax_pct - t_pretax),
-                   np.abs(current_roth_pct - t_roth)),
-        np.maximum(np.abs(current_taxable_pct - t_taxable),
-                   np.abs(current_hsa_pct - t_hsa)),
+        np.maximum(np.abs(current_pretax_pct - t_pretax), np.abs(current_roth_pct - t_roth)),
+        np.maximum(np.abs(current_taxable_pct - t_taxable), np.abs(current_hsa_pct - t_hsa)),
     )
 
     # Only rebalance simulations that exceed drift threshold
@@ -205,7 +203,7 @@ def rebalance_vectorized(
 
     # Apply transaction cost: reduce effective transfer by cost fraction
     if transaction_cost_bps > 0:
-        rebal_rate *= (1 - transaction_cost_bps / 10_000)
+        rebal_rate *= 1 - transaction_cost_bps / 10_000
 
     new_pretax = np.where(
         needs_rebal,

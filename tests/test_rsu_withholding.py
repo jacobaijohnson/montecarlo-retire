@@ -14,23 +14,23 @@ Tests cover:
 import pytest
 
 from retire.engine.rsu_withholding import (
-    RSUWithholdingEngine,
-    RSUWithholdingResult,
-    RSUTaxEstimate,
-    FilingStatus,
+    ADDITIONAL_MEDICARE_RATE,
     FEDERAL_SUPPLEMENTAL_RATE,
     FEDERAL_SUPPLEMENTAL_RATE_OVER_1M,
+    MEDICARE_RATE,
     OASDI_RATE,
     OASDI_WAGE_BASE_2024,
-    MEDICARE_RATE,
-    ADDITIONAL_MEDICARE_RATE,
     STATE_SUPPLEMENTAL_RATES,
+    FilingStatus,
+    RSUTaxEstimate,
+    RSUWithholdingEngine,
+    RSUWithholdingResult,
 )
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def ca_single_engine() -> RSUWithholdingEngine:
@@ -79,6 +79,7 @@ def high_earner_engine() -> RSUWithholdingEngine:
 # ---------------------------------------------------------------------------
 # Basic withholding tests
 # ---------------------------------------------------------------------------
+
 
 class TestBasicWithholding:
     """Test standard RSU withholding calculations."""
@@ -131,9 +132,7 @@ class TestBasicWithholding:
 
     def test_total_withholding_components(self, ca_single_engine):
         result = ca_single_engine.calculate_withholding(shares=100, price_per_share=150.0)
-        components = (
-            result.federal_withholding + result.total_fica + result.state_withholding
-        )
+        components = result.federal_withholding + result.total_fica + result.state_withholding
         assert result.total_withholding == pytest.approx(components, abs=0.01)
 
     def test_total_fica_components(self, ca_single_engine):
@@ -146,12 +145,14 @@ class TestBasicWithholding:
 # $1M threshold tests
 # ---------------------------------------------------------------------------
 
+
 class TestMillionDollarThreshold:
     """Test the federal supplemental wage $1M threshold."""
 
     def test_under_1m_uses_22_percent(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_supplemental_wages=900_000,
         )
         result = engine.calculate_withholding(shares=100, price_per_share=500)
@@ -160,7 +161,8 @@ class TestMillionDollarThreshold:
 
     def test_crossing_1m_blended_rate(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_supplemental_wages=900_000,
         )
         # 200k vest → $100k at 22%, $100k at 37%
@@ -172,28 +174,29 @@ class TestMillionDollarThreshold:
 
     def test_fully_over_1m_uses_37_percent(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_supplemental_wages=1_500_000,
         )
         result = engine.calculate_withholding(shares=500, price_per_share=1000)
         # All $500k is over the $1M threshold
         expected_federal = 500_000 * FEDERAL_SUPPLEMENTAL_RATE_OVER_1M
         assert result.federal_withholding == pytest.approx(expected_federal, abs=0.01)
-        assert result.federal_rate == pytest.approx(
-            FEDERAL_SUPPLEMENTAL_RATE_OVER_1M, abs=0.0001
-        )
+        assert result.federal_rate == pytest.approx(FEDERAL_SUPPLEMENTAL_RATE_OVER_1M, abs=0.0001)
 
 
 # ---------------------------------------------------------------------------
 # OASDI wage base cap tests
 # ---------------------------------------------------------------------------
 
+
 class TestOASDIWageBaseCap:
     """Test Social Security wage base cap behaviour."""
 
     def test_oasdi_capped_at_wage_base(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_gross_wages=160_000,
             tax_year=2024,  # Use 2024 wage base (168,600)
         )
@@ -205,7 +208,8 @@ class TestOASDIWageBaseCap:
 
     def test_oasdi_zero_when_cap_reached(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_gross_wages=OASDI_WAGE_BASE_2024 + 10_000,
             tax_year=2024,
         )
@@ -214,7 +218,8 @@ class TestOASDIWageBaseCap:
 
     def test_oasdi_full_when_under_cap(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_gross_wages=50_000,
             tax_year=2024,
         )
@@ -227,12 +232,14 @@ class TestOASDIWageBaseCap:
 # Additional Medicare threshold tests
 # ---------------------------------------------------------------------------
 
+
 class TestAdditionalMedicareThreshold:
     """Test Additional Medicare Tax on high earners."""
 
     def test_no_additional_medicare_below_200k_single(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_gross_wages=100_000,
         )
         result = engine.calculate_withholding(shares=100, price_per_share=500)
@@ -241,7 +248,8 @@ class TestAdditionalMedicareThreshold:
 
     def test_additional_medicare_over_200k_single(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_gross_wages=180_000,
         )
         result = engine.calculate_withholding(shares=100, price_per_share=500)
@@ -251,7 +259,8 @@ class TestAdditionalMedicareThreshold:
 
     def test_additional_medicare_mfj_higher_threshold(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.MARRIED_FILING_JOINTLY,
+            state="WA",
+            filing_status=FilingStatus.MARRIED_FILING_JOINTLY,
             ytd_gross_wages=200_000,
         )
         result = engine.calculate_withholding(shares=100, price_per_share=500)
@@ -260,7 +269,8 @@ class TestAdditionalMedicareThreshold:
 
     def test_additional_medicare_mfj_over_threshold(self):
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.MARRIED_FILING_JOINTLY,
+            state="WA",
+            filing_status=FilingStatus.MARRIED_FILING_JOINTLY,
             ytd_gross_wages=230_000,
         )
         result = engine.calculate_withholding(shares=100, price_per_share=500)
@@ -272,6 +282,7 @@ class TestAdditionalMedicareThreshold:
 # ---------------------------------------------------------------------------
 # Multi-vest YTD accumulation tests
 # ---------------------------------------------------------------------------
+
 
 class TestMultiVestAccumulation:
     """Test calculate_annual_vest_withholding with YTD accumulation."""
@@ -293,7 +304,8 @@ class TestMultiVestAccumulation:
     def test_oasdi_caps_across_vests(self):
         """OASDI should cap at wage base across multiple vests."""
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_gross_wages=160_000,
             tax_year=2024,  # Use 2024 wage base (168,600)
         )
@@ -313,7 +325,8 @@ class TestMultiVestAccumulation:
     def test_1m_threshold_across_vests(self):
         """The $1M supplemental threshold should track across vests."""
         engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_supplemental_wages=900_000,
         )
         events = [
@@ -333,6 +346,7 @@ class TestMultiVestAccumulation:
 # ---------------------------------------------------------------------------
 # No-income-tax state tests
 # ---------------------------------------------------------------------------
+
 
 class TestNoIncomeTaxStates:
     """Test that no-income-tax states have 0% state withholding."""
@@ -361,6 +375,7 @@ class TestNoIncomeTaxStates:
 # Tax estimate tests
 # ---------------------------------------------------------------------------
 
+
 class TestTaxEstimate:
     """Test the estimate_actual_tax method."""
 
@@ -387,9 +402,7 @@ class TestTaxEstimate:
 
     def test_low_income_may_have_negative_shortfall(self):
         engine = RSUWithholdingEngine(state="WA", filing_status=FilingStatus.SINGLE)
-        estimate = engine.estimate_actual_tax(
-            gross_vest_value=20_000, other_w2_income=30_000
-        )
+        estimate = engine.estimate_actual_tax(gross_vest_value=20_000, other_w2_income=30_000)
         # Total income = $50k, likely in 12-22% bracket → withholding at 22% may overshoot
         # (depends on deductions, but shortfall could be negative)
         assert isinstance(estimate.withholding_shortfall, float)
@@ -408,12 +421,8 @@ class TestTaxEstimate:
         assert estimate.estimated_state_tax == pytest.approx(expected_state, abs=0.01)
 
     def test_mfj_standard_deduction_applied(self):
-        engine = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.MARRIED_FILING_JOINTLY
-        )
-        estimate = engine.estimate_actual_tax(
-            gross_vest_value=100_000, other_w2_income=100_000
-        )
+        engine = RSUWithholdingEngine(state="WA", filing_status=FilingStatus.MARRIED_FILING_JOINTLY)
+        estimate = engine.estimate_actual_tax(gross_vest_value=100_000, other_w2_income=100_000)
         # MFJ standard deduction is $29,200 for 2024
         # With taxable income of ~$170,800, marginal rate should be 22%
         assert estimate.marginal_federal_rate == 0.22
@@ -428,6 +437,7 @@ class TestTaxEstimate:
 # ---------------------------------------------------------------------------
 # Edge cases
 # ---------------------------------------------------------------------------
+
 
 class TestEdgeCases:
     """Test edge cases and boundary conditions."""
@@ -473,6 +483,7 @@ class TestEdgeCases:
 # Comprehensive scenario: realistic tech worker
 # ---------------------------------------------------------------------------
 
+
 class TestRealisticScenario:
     """End-to-end test modelling a typical tech worker's RSU vest year."""
 
@@ -511,11 +522,13 @@ class TestRealisticScenario:
     def test_typical_tech_worker_wa(self):
         """Same scenario but WA (no state tax) — should have lower withholding."""
         engine_ca = RSUWithholdingEngine(
-            state="CA", filing_status=FilingStatus.SINGLE,
+            state="CA",
+            filing_status=FilingStatus.SINGLE,
             ytd_gross_wages=180_000,
         )
         engine_wa = RSUWithholdingEngine(
-            state="WA", filing_status=FilingStatus.SINGLE,
+            state="WA",
+            filing_status=FilingStatus.SINGLE,
             ytd_gross_wages=180_000,
         )
         result_ca = engine_ca.calculate_withholding(shares=100, price_per_share=300)

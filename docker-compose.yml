@@ -1,8 +1,6 @@
 # Monte Carlo Retire - Docker Compose
 # Run with: docker-compose up
 
-version: '3.8'
-
 services:
   # PostgreSQL Database
   postgres:
@@ -10,38 +8,51 @@ services:
     container_name: montecarlo-retire-db
     environment:
         POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER environment variable is required}
-        POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD environment variable is required}
+        POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
         POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB environment variable is required}
+    secrets:
+      - postgres_password
     command:
       - "postgres"
       - "-c"
       - "max_connections=100"
+    # Bind to 127.0.0.1 only; use a reverse proxy (Caddy, Traefik) to expose externally.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
       - retire-net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
 
   # PgBouncer - Connection pooler for PostgreSQL
   pgbouncer:
     image: edoburu/pgbouncer:1.21.0
     container_name: montecarlo-retire-pgbouncer
     environment:
-      DATABASE_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      DATABASE_URL: "postgres://${POSTGRES_USER}@postgres:5432/${POSTGRES_DB}"
       POOL_MODE: transaction
       MAX_CLIENT_CONN: 200
       DEFAULT_POOL_SIZE: 50
       MIN_POOL_SIZE: 10
       RESERVE_POOL_SIZE: 10
+    secrets:
+      - postgres_password
+    # Bind to 127.0.0.1 only; use a reverse proxy (Caddy, Traefik) to expose externally.
     ports:
-      - "6432:6432"
+      - "127.0.0.1:6432:6432"
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,6 +64,17 @@ services:
       retries: 5
     networks:
       - retire-net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
 
   # FastAPI Backend
   retire-api:
@@ -66,8 +88,8 @@ services:
       - ./src:/app/src:ro
     environment:
       # Database
-      - RETIRE_DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      - RETIRE_PGBOUNCER_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:6432/${POSTGRES_DB}
+      - RETIRE_DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}@postgres:5432/${POSTGRES_DB}
+      - RETIRE_PGBOUNCER_URL=postgresql+asyncpg://${POSTGRES_USER}@pgbouncer:6432/${POSTGRES_DB}
       # App
       - RETIRE_ENV=${ENV:-development}
       - RETIRE_AUTH_MODE=${AUTH_MODE:-optional}
@@ -80,6 +102,9 @@ services:
       # OAuth (optional)
       - RETIRE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - RETIRE_GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+    secrets:
+      - better_auth_secret
+      - postgres_password
     depends_on:
         postgres:
           condition: service_healthy
@@ -98,6 +123,17 @@ services:
           memory: 2G
     networks:
       - retire-net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
 
   # Next.js Frontend with Better Auth
   retire-frontend:
@@ -105,17 +141,20 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: montecarlo-retire-frontend
+    # Bind to 127.0.0.1 only; use a reverse proxy (Caddy, Traefik) to expose externally.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       # API connection
       - NEXT_PUBLIC_API_URL=http://retire-api:8000
       - NEXT_PUBLIC_APP_NAME=Monte Carlo Retire
       # Better Auth configuration
-      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET environment variable is required}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:3000}
       # Better Auth uses the same PostgreSQL database
-      - BETTER_AUTH_DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - BETTER_AUTH_DATABASE_URL=postgresql://${POSTGRES_USER}@postgres:5432/${POSTGRES_DB}
+    secrets:
+      - better_auth_secret
+      - postgres_password
     depends_on:
         postgres:
           condition: service_healthy
@@ -134,13 +173,25 @@ services:
           memory: 512M
     networks:
       - retire-net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
 
   # Ollama AI Service (optional - comment out if running Ollama separately)
   ollama:
     image: ollama/ollama:latest
     container_name: montecarlo-retire-ollama
+    # Bind to 127.0.0.1 only; use a reverse proxy (Caddy, Traefik) to expose externally.
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
     restart: unless-stopped
@@ -165,6 +216,17 @@ services:
           memory: 8G
     networks:
       - retire-net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
 
 volumes:
   postgres_data:
@@ -176,20 +238,33 @@ networks:
   retire-net:
     driver: bridge
 
+secrets:
+  better_auth_secret:
+    file: ./secrets/better_auth_secret.txt
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+
 # Usage:
 # 1. Copy .env.example to .env and configure
-# 2. Start everything:     docker-compose up -d
-# 3. Pull AI model:        docker exec -it retirement-ollama ollama pull llama3.2:3b
-# 4. Open browser:         http://localhost:3000
-# 5. API docs:             http://localhost:8000/docs
-# 6. Stop everything:      docker-compose down
+# 2. Create secrets directory (gitignored):
+#      mkdir -p secrets
+#      openssl rand -base64 32 > secrets/better_auth_secret.txt
+#      echo "your-db-password" > secrets/postgres_password.txt
+#      chmod 600 secrets/*.txt
+# 3. Start everything:     docker-compose up -d
+# 4. Pull AI model:        docker exec -it retirement-ollama ollama pull llama3.2:3b
+# 5. Open browser:         http://localhost:3000
+# 6. API docs:             http://localhost:8000/docs
+# 7. Stop everything:      docker-compose down
 #
 # Environment Variables (Required):
 #   POSTGRES_USER          - PostgreSQL username
-#   POSTGRES_PASSWORD      - PostgreSQL password
 #   POSTGRES_DB            - Database name
 #   AUTH_SECRET_KEY         - FastAPI JWT signing key (generate: python -c "import secrets; print(secrets.token_urlsafe(32))")
-#   BETTER_AUTH_SECRET     - Better Auth signing key (generate: openssl rand -base64 32)
+#
+# Secrets (files in ./secrets/, gitignored):
+#   secrets/better_auth_secret.txt  - Better Auth signing key (generate: openssl rand -base64 32)
+#   secrets/postgres_password.txt   - PostgreSQL password
 #
 # Environment Variables (Optional):
 #   ENV                    - Environment: development, production (default: development)

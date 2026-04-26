@@ -1,10 +1,14 @@
 """Shared pytest fixtures for retirement planning tests."""
 
+import os
+from collections.abc import AsyncGenerator
 from datetime import date
 from typing import Optional
 
 import pytest
+import pytest_asyncio
 import numpy as np
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from retire.models.person import Person, EarningsRecord
 from retire.models.account import Account, AccountType
@@ -20,6 +24,51 @@ from retire.engine.tax_engine import TaxEngine
 from retire.engine.simulator import Simulator, SimulationConfig
 from retire.engine.rmd import RMDCalculator
 from retire.engine.social_security import SocialSecurityCalculator
+
+
+def get_test_database_url() -> str:
+    """Get database URL for testing.
+
+    Uses RETIRE_DATABASE_URL if set (for PostgreSQL integration tests),
+    otherwise falls back to SQLite.
+    """
+    db_url = os.environ.get("RETIRE_DATABASE_URL")
+    if db_url:
+        return db_url
+    return "sqlite+aiosqlite:///:memory:"
+
+
+@pytest_asyncio.fixture
+async def async_engine():
+    """Create an async database engine for testing.
+
+    Uses PostgreSQL if RETIRE_DATABASE_URL is set, otherwise SQLite.
+    """
+    from retire.db.models import Base
+
+    db_url = get_test_database_url()
+    is_postgres = "postgresql" in db_url
+
+    engine = create_async_engine(
+        db_url,
+        echo=False,
+    )
+
+    if is_postgres:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    else:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+    yield engine
+
+    if is_postgres:
+        async with engine.begin() as conn:
+            for table in reversed(Base.metadata.sorted_tables):
+                await conn.execute(table.delete())
+
+    await engine.dispose()
 
 
 @pytest.fixture
@@ -167,10 +216,7 @@ def ss_calculator() -> SocialSecurityCalculator:
 def sample_earnings_history() -> list[EarningsRecord]:
     """Create a sample earnings history for SS calculations."""
     # 35 years of earnings from age 25 to 60
-    return [
-        EarningsRecord(year=1990 + i, earnings=50000 + i * 2000)
-        for i in range(35)
-    ]
+    return [EarningsRecord(year=1990 + i, earnings=50000 + i * 2000) for i in range(35)]
 
 
 @pytest.fixture
@@ -190,13 +236,31 @@ def fixed_returns() -> np.ndarray:
     return np.full((100, 30), 0.07)
 
 
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """
+    Reset the in-memory rate limiter singleton between tests.
+
+    The rate limiter is a global singleton whose state accumulates across
+    test functions (all sharing the same "unknown" client IP). Without a
+    reset, tests that hit rate-limited endpoints fail with 429 after just
+    a few requests within the 60-second window.
+    """
+    import retire.api.rate_limit as rl
+
+    rl._rate_limiter = None
+    yield
+    rl._rate_limiter = None
+
+
 # Helper functions for tests
+
 
 def assert_approx_equal(
     actual: float,
     expected: float,
     rel_tolerance: float = 0.01,
-    abs_tolerance: float = 0.01
+    abs_tolerance: float = 0.01,
 ):
     """
     Assert that two values are approximately equal.
@@ -214,8 +278,9 @@ def assert_approx_equal(
     diff = abs(actual - expected)
     # Use the larger of relative and absolute tolerance
     threshold = max(abs(expected * rel_tolerance), abs_tolerance)
-    assert diff < threshold, \
+    assert diff < threshold, (
         f"Expected {expected}, got {actual} (diff: {diff}, threshold: {threshold})"
+    )
 
 
 def create_person_with_age(current_age: int, **kwargs) -> Person:

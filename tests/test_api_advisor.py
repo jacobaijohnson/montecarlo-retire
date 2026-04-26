@@ -4,12 +4,12 @@ Tests the /api/advisor endpoints including model listing,
 status checking, and capability filtering.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from fastapi.testclient import TestClient
 
 from retire.main import app
-
 
 client = TestClient(app)
 

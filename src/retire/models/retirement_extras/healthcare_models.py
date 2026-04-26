@@ -1,12 +1,12 @@
 """Healthcare costs, spending phases, and long-term care models."""
 
 from dataclasses import dataclass
-from typing import Optional
 from enum import Enum
 
 
 class HealthcareCoverageType(str, Enum):
     """Type of healthcare coverage."""
+
     EMPLOYER = "employer"
     ACA_MARKETPLACE = "aca_marketplace"
     COBRA = "cobra"
@@ -19,6 +19,7 @@ class HealthcareCoverageType(str, Enum):
 @dataclass
 class HealthcareCosts:
     """Healthcare cost configuration."""
+
     pre_65_monthly_premium: float = 800.0
     pre_65_annual_deductible: float = 3000.0
     pre_65_annual_out_of_pocket_max: float = 8000.0
@@ -31,7 +32,9 @@ class HealthcareCosts:
     expects_aca_subsidy: bool = True
     include_irmaa: bool = True
 
-    def calculate_annual_cost(self, age: int, household_size: int = 1, estimated_magi: float = 0, is_married: bool = False) -> dict:
+    def calculate_annual_cost(
+        self, age: int, household_size: int = 1, estimated_magi: float = 0, is_married: bool = False
+    ) -> dict:
         """Calculate annual healthcare costs for a given age."""
         if age >= 65:
             part_b = self.medicare_part_b_monthly * 12
@@ -63,7 +66,15 @@ class HealthcareCosts:
                     elif estimated_magi > 103_000:
                         irmaa_surcharge = 12.90 * 12
             total = part_b + part_d + medigap + oop + irmaa_surcharge
-            return {"coverage_type": "medicare", "part_b": part_b, "part_d": part_d, "medigap": medigap, "out_of_pocket": oop, "irmaa_surcharge": irmaa_surcharge, "total": total * household_size}
+            return {
+                "coverage_type": "medicare",
+                "part_b": part_b,
+                "part_d": part_d,
+                "medigap": medigap,
+                "out_of_pocket": oop,
+                "irmaa_surcharge": irmaa_surcharge,
+                "total": total * household_size,
+            }
         else:
             premium = self.pre_65_monthly_premium * 12
             deductible = self.pre_65_annual_deductible
@@ -81,12 +92,21 @@ class HealthcareCosts:
                     subsidy = premium * 0.25
             net_premium = premium - subsidy
             total = net_premium + deductible
-            return {"coverage_type": self.pre_65_coverage_type.value, "gross_premium": premium, "aca_subsidy": subsidy, "net_premium": net_premium, "deductible": deductible, "total": total * household_size, "subsidy_warning": income_pct_fpl > 4.0 if 'income_pct_fpl' in dir() else False}
+            return {
+                "coverage_type": self.pre_65_coverage_type.value,
+                "gross_premium": premium,
+                "aca_subsidy": subsidy,
+                "net_premium": net_premium,
+                "deductible": deductible,
+                "total": total * household_size,
+                "subsidy_warning": income_pct_fpl > 4.0 if "income_pct_fpl" in dir() else False,
+            }
 
 
 @dataclass
 class SpendingPhases:
     """Retirement spending phases (Go-Go, Slow-Go, No-Go)."""
+
     go_go_end_age: int = 75
     slow_go_end_age: int = 85
     go_go_multiplier: float = 1.0
@@ -112,6 +132,7 @@ class SpendingPhases:
 
 class LTCType(str, Enum):
     """Type of long-term care."""
+
     HOME_CARE = "home_care"
     ASSISTED_LIVING = "assisted_living"
     NURSING_HOME = "nursing_home"
@@ -121,6 +142,7 @@ class LTCType(str, Enum):
 @dataclass
 class LongTermCareCosts:
     """Long-term care cost configuration."""
+
     probability_of_needing_ltc: float = 0.70
     expected_duration_years: float = 2.5
     home_care_monthly: float = 5_500
@@ -131,12 +153,17 @@ class LongTermCareCosts:
     has_ltc_insurance: bool = False
     ltc_insurance_daily_benefit: float = 200
     ltc_insurance_benefit_period_years: float = 3
-    assume_ltc_at_age: Optional[int] = None
+    assume_ltc_at_age: int | None = None
     ltc_type: LTCType = LTCType.NURSING_HOME
 
     def calculate_expected_ltc_cost(self, current_age: int, assume_need_at_age: int = 85) -> dict:
         years_until_need = assume_need_at_age - current_age
-        monthly_costs = {LTCType.HOME_CARE: self.home_care_monthly, LTCType.ASSISTED_LIVING: self.assisted_living_monthly, LTCType.NURSING_HOME: self.nursing_home_monthly, LTCType.MEMORY_CARE: self.memory_care_monthly}
+        monthly_costs = {
+            LTCType.HOME_CARE: self.home_care_monthly,
+            LTCType.ASSISTED_LIVING: self.assisted_living_monthly,
+            LTCType.NURSING_HOME: self.nursing_home_monthly,
+            LTCType.MEMORY_CARE: self.memory_care_monthly,
+        }
         monthly_cost = monthly_costs.get(self.ltc_type, self.nursing_home_monthly)
         future_monthly = monthly_cost * (1 + self.ltc_inflation_rate) ** years_until_need
         future_total = future_monthly * 12 * self.expected_duration_years
@@ -147,4 +174,11 @@ class LongTermCareCosts:
             days_covered = self.ltc_insurance_benefit_period_years * 365
             insurance_coverage = min(daily_benefit * days_covered, future_total)
         net_expected = expected_cost - (insurance_coverage * self.probability_of_needing_ltc)
-        return {"future_monthly_cost": future_monthly, "future_total_cost": future_total, "expected_cost": expected_cost, "insurance_coverage": insurance_coverage, "net_expected_cost": net_expected, "years_until_need": years_until_need}
+        return {
+            "future_monthly_cost": future_monthly,
+            "future_total_cost": future_total,
+            "expected_cost": expected_cost,
+            "insurance_coverage": insurance_coverage,
+            "net_expected_cost": net_expected,
+            "years_until_need": years_until_need,
+        }

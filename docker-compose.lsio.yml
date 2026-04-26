@@ -44,6 +44,17 @@ services:
       start_period: 45s
       retries: 3
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
 
   # Optional: Ollama AI Service (comment out if running separately)
   ollama:
@@ -51,9 +62,21 @@ services:
     container_name: montecarlo-retire-ollama
     volumes:
       - ollama_data:/root/.ollama
+    # Bind to 127.0.0.1 only; use a reverse proxy (Caddy, Traefik) to expose externally.
     ports:
-      - 11434:11434
+      - 127.0.0.1:11434:11434
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
     # Uncomment for GPU support:
     # deploy:
     #   resources:
@@ -79,6 +102,7 @@ volumes:
 #   1. Create a tunnel at https://one.dash.cloudflare.com → Networks → Tunnels
 #   2. Add TUNNEL_TOKEN=<token> to your .env
 #   3. Update BETTER_AUTH_URL and RETIRE_CORS_ORIGINS to your public domain
+#      e.g. https://retire.example.com
 #   4. docker compose -f docker-compose.lsio.yml up -d
 #   5. Access via your Cloudflare domain — no port forwarding needed!
 #

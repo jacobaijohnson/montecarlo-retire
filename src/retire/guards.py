@@ -6,7 +6,6 @@ Production: Raises RuntimeError on violations. Development: Logs warnings.
 import inspect
 import logging
 import os
-from typing import Set
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
@@ -14,7 +13,7 @@ from fastapi.routing import APIRoute
 logger = logging.getLogger(__name__)
 
 
-AUTH_EXEMPT_PATHS: Set[str] = {
+AUTH_EXEMPT_PATHS: set[str] = {
     "/",
     "/health",
     "/docs",
@@ -32,9 +31,9 @@ AUTH_EXEMPT_PATHS: Set[str] = {
     "/api/v1/auth/logout",
 }
 
-MUTATING_METHODS: Set[str] = {"POST", "PUT", "DELETE", "PATCH"}
+MUTATING_METHODS: set[str] = {"POST", "PUT", "DELETE", "PATCH"}
 
-RATE_LIMITED_PATHS: Set[str] = {
+RATE_LIMITED_PATHS: set[str] = {
     "/api/v1/auth/login",
     "/api/v1/auth/login/json",
     "/api/v1/auth/register",
@@ -50,8 +49,15 @@ def _has_auth_dependency(route: APIRoute) -> bool:
     """Check if a route requires authentication via any supported pattern."""
     for dep in route.dependencies:
         dep_repr = repr(dep.dependency)
-        if any(name in dep_repr for name in ("require_auth", "get_current_user",
-                                              "get_current_active_user", "require_role")):
+        if any(
+            name in dep_repr
+            for name in (
+                "require_auth",
+                "get_current_user",
+                "get_current_active_user",
+                "require_role",
+            )
+        ):
             return True
 
     if hasattr(route, "dependant") and hasattr(route.dependant, "dependencies"):
@@ -61,14 +67,25 @@ def _has_auth_dependency(route: APIRoute) -> bool:
             name = getattr(dep_fn, "__name__", "")
             dep_repr = repr(dep_fn)
 
-            if any(tok in qualname for tok in ("require_auth", "require_role",
-                                               "get_current_user", "get_current_active_user")):
+            if any(
+                tok in qualname
+                for tok in (
+                    "require_auth",
+                    "require_role",
+                    "get_current_user",
+                    "get_current_active_user",
+                )
+            ):
                 return True
-            if any(tok in name for tok in ("require_auth", "get_current_user",
-                                           "get_current_active_user")):
+            if any(
+                tok in name
+                for tok in ("require_auth", "get_current_user", "get_current_active_user")
+            ):
                 return True
-            if any(tok in dep_repr for tok in ("require_auth", "get_current_user",
-                                               "get_current_active_user")):
+            if any(
+                tok in dep_repr
+                for tok in ("require_auth", "get_current_user", "get_current_active_user")
+            ):
                 return True
 
     endpoint = route.endpoint
@@ -136,9 +153,7 @@ def verify_rate_limit_on_auth_endpoints(app: FastAPI) -> list[str]:
             continue
 
         if not _has_rate_limit_dependency(route):
-            violations.append(
-                f"SECURITY: {route.path} lacks rate limiting (brute force risk)"
-            )
+            violations.append(f"SECURITY: {route.path} lacks rate limiting (brute force risk)")
 
     return violations
 
@@ -180,9 +195,8 @@ def startup_security_check(app: FastAPI, *, fail_on_violation: bool = False) -> 
         logger.info("Security guards passed: all checks OK")
         return
 
-    violation_msg = (
-        f"Security guard violations ({len(all_violations)}):\n"
-        + "\n".join(f"  - {v}" for v in all_violations)
+    violation_msg = f"Security guard violations ({len(all_violations)}):\n" + "\n".join(
+        f"  - {v}" for v in all_violations
     )
 
     if fail_on_violation:
@@ -193,6 +207,4 @@ def startup_security_check(app: FastAPI, *, fail_on_violation: bool = False) -> 
         )
     else:
         logger.warning(violation_msg)
-        logger.warning(
-            "⚠️  Security violations detected - would block startup in production"
-        )
+        logger.warning("⚠️  Security violations detected - would block startup in production")

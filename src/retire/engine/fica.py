@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from retire.engine.tax_year_config import SS_WAGE_BASE
-
+from retire.engine.tax_year_config import SS_WAGE_BASE, AWI_GROWTH_RATE
 
 # 2024 FICA parameters (updated annually by SSA)
 OASDI_RATE_EMPLOYEE = 0.062
@@ -25,6 +24,7 @@ def get_ss_wage_base(year: int) -> float:
     latest = max(SS_WAGE_BASE.keys())
     return SS_WAGE_BASE[latest]
 
+
 MEDICARE_RATE_EMPLOYEE = 0.0145
 MEDICARE_RATE_EMPLOYER = 0.0145
 ADDITIONAL_MEDICARE_RATE = 0.009
@@ -35,6 +35,7 @@ ADDITIONAL_MEDICARE_THRESHOLD_MFJ = 250_000
 @dataclass(frozen=True)
 class FICAResult:
     """Result of FICA tax calculation."""
+
     employee_oasdi: float
     employee_medicare: float
     employee_additional_medicare: float
@@ -64,11 +65,11 @@ def calculate_fica(
     Returns:
         FICAResult with all FICA components.
     """
-    # NOTE: SSA adjusts wage base by national Average Wage Index (AWI),
-    # which historically grows ~3.5%/yr vs CPI ~2.5%/yr.
-    # Using general inflation here may underestimate future wage bases.
-    # Inflate the wage base
-    wage_base = OASDI_WAGE_BASE_2024 * (1 + inflation_rate) ** year_offset
+    # SSA adjusts the wage base by AWI (~3.5%/yr), not CPI.
+    # Using inflation_rate (CPI) here underestimates future wage bases.
+    # Project from the latest known year using AWI_GROWTH_RATE.
+    latest_year = max(SS_WAGE_BASE.keys())
+    wage_base = SS_WAGE_BASE[latest_year] * (1 + AWI_GROWTH_RATE) ** year_offset
 
     # OASDI (Social Security) — capped at wage base
     oasdi_subject = max(0, min(gross_wages, wage_base - ytd_wages))

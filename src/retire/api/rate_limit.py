@@ -4,22 +4,16 @@ Rate Limiting Middleware
 Simple in-memory rate limiting for API endpoints.
 
 WARNING: This is an in-memory rate limiter. In multi-worker deployments
-(uvicorn --workers N), each worker maintains independent state, so effective
-rate limits are multiplied by the worker count. For production with multiple
-workers, use a Redis-based implementation (e.g., redis + aioredis).
-
-Features:
-- IP-based rate limiting
-- Configurable limits per endpoint type
-- Automatic cleanup of old entries
-- Graceful degradation if limits are disabled
+(uvicorn --workers N), each worker maintains independent state.
+TODO: follow-up branch should move this to Redis for multi-worker coordination.
 """
 
 import logging
 import time
-from collections import defaultdict
 from threading import Lock
 from typing import Callable, Optional
+
+from cachetools import TTLCache
 
 from fastapi import HTTPException, Request, status
 
@@ -29,50 +23,25 @@ logger = logging.getLogger(__name__)
 
 
 class RateLimiter:
-    """
-    Thread-safe in-memory rate limiter using sliding window algorithm.
+    """Thread-safe in-memory rate limiter using sliding window algorithm.
 
-    For multi-worker deployments, replace with Redis-based implementation.
+    Uses a cachetools.TTLCache so entries are evicted automatically and the
+    store is bounded — the old defaultdict(list) was unbounded and iterated
+    while mutating (a bug under concurrent load).
+
+    TODO(follow-up): move to Redis for multi-worker coordination.
     """
 
     def __init__(self):
-        self._requests: dict[str, list[float]] = defaultdict(list)
+        # TTL matches the rate-limit window so old entries are evicted
+        # automatically.  maxsize=100_000 caps memory at ~8 MB worst-case.
+        self._requests: TTLCache = TTLCache(
+            maxsize=100_000, ttl=settings.rate_limit_window_seconds
+        )
         self._lock = Lock()
-        self._cleanup_interval = 60  # Clean up old entries every 60 seconds
-        self._last_cleanup = time.time()
-
-    def _cleanup_old_entries(self) -> None:
-        """Remove entries older than 60 seconds."""
-        now = time.time()
-        if now - self._last_cleanup < self._cleanup_interval:
-            return
-
-        cutoff = now - 60
-        keys_to_remove = []
-
-        for key, timestamps in self._requests.items():
-            # Filter out old timestamps
-            self._requests[key] = [ts for ts in timestamps if ts > cutoff]
-            if not self._requests[key]:
-                keys_to_remove.append(key)
-
-        for key in keys_to_remove:
-            del self._requests[key]
-
-        self._last_cleanup = now
 
     def is_allowed(self, key: str, limit: int, window_seconds: int = 60) -> bool:
-        """
-        Check if a request is allowed under the rate limit.
-
-        Args:
-            key: Unique identifier (e.g., IP address + endpoint)
-            limit: Maximum requests allowed in the window
-            window_seconds: Time window in seconds
-
-        Returns:
-            True if allowed, False if rate limited
-        """
+        """Check if a request is allowed under the rate limit."""
         if not settings.rate_limit_enabled:
             return True
 
@@ -80,16 +49,17 @@ class RateLimiter:
         cutoff = now - window_seconds
 
         with self._lock:
-            self._cleanup_old_entries()
-
-            # Get recent requests
-            recent = [ts for ts in self._requests[key] if ts > cutoff]
+            # Snapshot before mutating to avoid RuntimeError on concurrent
+            # modification (TTLCache evicts lazily on access).
+            existing: list[float] = self._requests.get(key, [])
+            recent = [ts for ts in existing if ts > cutoff]
 
             if len(recent) >= limit:
+                self._requests[key] = recent
                 return False
 
-            # Add this request
-            self._requests[key].append(now)
+            recent.append(now)
+            self._requests[key] = recent
             return True
 
     def get_remaining(self, key: str, limit: int, window_seconds: int = 60) -> int:
@@ -101,7 +71,8 @@ class RateLimiter:
         cutoff = now - window_seconds
 
         with self._lock:
-            recent = [ts for ts in self._requests[key] if ts > cutoff]
+            existing: list[float] = self._requests.get(key, [])
+            recent = [ts for ts in existing if ts > cutoff]
             return max(0, limit - len(recent))
 
 
@@ -117,57 +88,50 @@ def get_rate_limiter() -> RateLimiter:
     return _rate_limiter
 
 
+def _get_client_ip(request: Request) -> str:
+    """
+    Extract the real client IP from the request.
+
+    Only trusts X-Forwarded-For when the immediate peer IP is in
+    ``settings.trusted_proxies``. If trusted, uses the LAST non-empty
+    address in the XFF chain (closest to our trusted proxy boundary),
+    not the first (which can be trivially forged by the client).
+
+    If the peer is NOT in the trusted list, falls back directly to
+    ``request.client.host`` to prevent IP spoofing via crafted headers.
+    """
+    peer_ip = request.client.host if request.client else None
+
+    if peer_ip and peer_ip in settings.trusted_proxies:
+        # Peer is a trusted proxy — honour X-Forwarded-For.
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            # Take the LAST (rightmost) value — inserted by our trusted proxy.
+            candidates = [ip.strip() for ip in forwarded.split(",") if ip.strip()]
+            if candidates:
+                return candidates[-1]
+
+        # X-Real-IP is also acceptable from a trusted proxy.
+        real_ip = request.headers.get("X-Real-IP")
+        if real_ip:
+            return real_ip.strip()
+
+    # Untrusted peer (or no peer): use the direct connection IP.
+    return peer_ip or "unknown"
+
+
 def rate_limit(
     limit: int,
     window_seconds: int = 60,
     key_func: Optional[Callable[[Request], str]] = None,
     error_message: str = "Too many requests. Please try again later.",
 ):
-    """
-    Rate limiting dependency for FastAPI endpoints.
-
-    Usage:
-        @router.post("/login")
-        async def login(
-            request: Request,
-            _: None = Depends(rate_limit(5, 60)),  # 5 requests per minute
-        ):
-            ...
-
-    Args:
-        limit: Maximum requests allowed in the window
-        window_seconds: Time window in seconds
-        key_func: Custom function to extract rate limit key from request
-        error_message: Error message when rate limited
-
-    Returns:
-        FastAPI dependency function
-    """
-    def _get_client_ip(request: Request) -> str:
-        """Extract client IP from request, handling proxies."""
-        # Check X-Forwarded-For header (set by reverse proxies)
-        forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
-            # First IP in the list is the client
-            return forwarded.split(",")[0].strip()
-
-        # Check X-Real-IP header (nginx)
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip
-
-        # Fall back to direct client IP
-        if request.client:
-            return request.client.host
-
-        return "unknown"
+    """Rate limiting dependency for FastAPI endpoints."""
 
     async def dependency(request: Request) -> None:
-        """Rate limit dependency to be used with Depends()."""
         if not settings.rate_limit_enabled:
             return
 
-        # Get the rate limit key
         if key_func:
             key = key_func(request)
         else:
@@ -193,7 +157,6 @@ def rate_limit(
     return dependency
 
 
-# Pre-configured rate limiters for common use cases
 def rate_limit_login():
     """Rate limiter for login endpoint (5 attempts per minute)."""
     return rate_limit(

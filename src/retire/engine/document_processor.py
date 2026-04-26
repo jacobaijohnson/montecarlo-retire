@@ -326,18 +326,33 @@ class DocumentProcessor:
         try:
             from pathlib import Path
 
-            # Validate file path (SE-007: prevent directory traversal)
+            # Fix E: resolve path once and use only the resolved path throughout
             import tempfile
-            resolved = Path(file_path).resolve()
-            if not resolved.is_file():
+            safe_path = Path(file_path).resolve()
+            if not safe_path.is_file():
                 raise FileNotFoundError(f"File not found: {file_path}")
-            if not str(resolved).endswith('.pdf'):
-                raise ValueError(f"Expected PDF file, got: {resolved.suffix}")
+
+            # Fix G/F: verify PDF magic bytes before any further processing
+            with safe_path.open("rb") as _hdr:
+                header = _hdr.read(5)
+            if header != b"%PDF-":
+                raise ValueError(
+                    f"File does not appear to be a valid PDF (magic bytes check failed): {file_path}"
+                )
+
+            # Fix E: use Path.is_relative_to() (Python 3.9+) instead of str.startswith
             allowed_dir = Path(tempfile.gettempdir()).resolve()
-            if not str(resolved).startswith(str(allowed_dir)):
+            if not safe_path.is_relative_to(allowed_dir):
                 raise ValueError("File path outside allowed directory")
 
-            reader = PdfReader(file_path)
+            # Fix E: size check BEFORE reading content
+            _MAX_PDF_BYTES = 25 * 1024 * 1024  # 25 MB
+            if safe_path.stat().st_size > _MAX_PDF_BYTES:
+                raise ValueError(
+                    f"PDF exceeds maximum allowed size of 25 MB"
+                )
+
+            reader = PdfReader(safe_path)  # Fix E: open resolved path, not original
             text_parts: list[str] = []
             for page in reader.pages:
                 page_text = page.extract_text()
@@ -363,14 +378,9 @@ class DocumentProcessor:
             )
             return result
 
-        except FileNotFoundError:
-            return ExtractedData(
-                document_type=DocumentType.UNKNOWN,
-                confidence=0.0,
-                raw_text="",
-                extraction_notes=[f"File not found: {file_path}"],
-            )
-        except Exception as e:
+        except (FileNotFoundError, ValueError):
+            raise
+        except (OSError, PermissionError) as e:
             return ExtractedData(
                 document_type=DocumentType.UNKNOWN,
                 confidence=0.0,
@@ -635,6 +645,13 @@ class DocumentProcessor:
 
         sanitized_text = _sanitize_for_prompt(text, max_length=4000)
 
+        # Fix C: wrap document text in untrusted-input fence to prevent prompt injection
+        try:
+            from retire.engine.ollama_advisor import USER_INPUT_FENCE, SYSTEM_PROMPT_GUARDRAIL
+            fenced_text = USER_INPUT_FENCE.format(sanitized_text)
+        except ImportError:
+            fenced_text = "\n" + sanitized_text + "\n"
+
         prompt = f"""Analyze this financial document and extract the following information in JSON format:
 - document_type: One of [brokerage_statement, bank_statement, tax_return, social_security_statement, pension_statement, pay_stub, unknown]
 - accounts: List of accounts with type, balance, and institution
@@ -642,10 +659,7 @@ class DocumentProcessor:
 - contributions: Any retirement contributions (employee, employer, total)
 - ss_benefit: Social Security monthly benefit if present
 
-Document text:
-{sanitized_text}
-
-Respond with only valid JSON, no explanation."""
+Document text:{fenced_text}Respond with only valid JSON, no explanation."""
 
         try:
             response = self.ollama_advisor.generate(prompt)

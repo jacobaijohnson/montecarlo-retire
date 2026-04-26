@@ -22,6 +22,7 @@ from scipy.stats import qmc
 
 class SamplingMethod(Enum):
     """Available sampling methods."""
+
     SIMPLE_MONTE_CARLO = "simple"
     LATIN_HYPERCUBE = "latin_hypercube"
     MEDIAN_LATIN_HYPERCUBE = "median_latin_hypercube"
@@ -30,6 +31,7 @@ class SamplingMethod(Enum):
 
 class DistributionType(Enum):
     """Available return distributions."""
+
     NORMAL = "normal"
     LOG_NORMAL = "log_normal"
     STUDENT_T = "student_t"  # Fat-tailed
@@ -39,6 +41,7 @@ class DistributionType(Enum):
 @dataclass
 class MarketRegime:
     """Parameters for a market regime (bull/bear)."""
+
     name: str
     mean_return: float
     std_dev: float
@@ -48,6 +51,7 @@ class MarketRegime:
 @dataclass
 class SensitivityResult:
     """Results from sensitivity analysis."""
+
     variable_name: str
     base_value: float
     low_value: float
@@ -61,6 +65,7 @@ class SensitivityResult:
 @dataclass
 class TornadoChartData:
     """Data for tornado chart visualization."""
+
     variables: list[str]
     base_success_rate: float
     low_impacts: list[float]  # Negative values (downside from base)
@@ -110,27 +115,117 @@ class AdvancedMonteCarloEngine:
         self.degrees_of_freedom = degrees_of_freedom
 
         # Historical S&P 500 annual returns (1928-2023, source: NYU Stern/Damodaran)
-        _FALLBACK_RETURNS = np.array([
-            0.4381, -0.0830, -0.2512, -0.4384, -0.0864, 0.4998, -0.0119, 0.4674,
-            0.3194, -0.3534, 0.2892, -0.1102, -0.1067, 0.1982, 0.2534, 0.1936,
-            0.3582, 0.0024, -0.1078, 0.0575, 0.1831, 0.2368, 0.1845, -0.0106,
-            0.5256, 0.3262, 0.0744, -0.1046, 0.4372, 0.1206, 0.0034, 0.2664,
-            -0.0881, 0.2261, 0.1642, 0.1256, -0.0997, 0.2380, 0.1081, -0.0824,
-            0.0356, 0.1422, 0.1898, -0.1431, -0.2590, 0.3700, 0.2383, -0.0718,
-            0.0656, 0.1844, 0.3242, -0.0491, 0.2155, 0.2256, 0.0627, 0.3173,
-            0.1867, 0.0525, 0.1652, 0.3156, -0.0310, 0.3048, 0.0762, 0.1008,
-            0.0132, 0.3758, 0.2296, 0.3336, 0.2858, 0.2104, -0.0910, -0.1189,
-            -0.2210, 0.2868, 0.1088, 0.0491, 0.1579, 0.0549, -0.3700, 0.2646,
-            0.1506, 0.0211, 0.1600, 0.3239, 0.1369, 0.0138, 0.1196, 0.2183,
-            -0.0438, 0.3149, 0.1840, 0.2861, -0.1811, 0.2837, -0.1900, 0.2400
-        ])
+        _FALLBACK_RETURNS = np.array(
+            [
+                0.4381,
+                -0.0830,
+                -0.2512,
+                -0.4384,
+                -0.0864,
+                0.4998,
+                -0.0119,
+                0.4674,
+                0.3194,
+                -0.3534,
+                0.2892,
+                -0.1102,
+                -0.1067,
+                0.1982,
+                0.2534,
+                0.1936,
+                0.3582,
+                0.0024,
+                -0.1078,
+                0.0575,
+                0.1831,
+                0.2368,
+                0.1845,
+                -0.0106,
+                0.5256,
+                0.3262,
+                0.0744,
+                -0.1046,
+                0.4372,
+                0.1206,
+                0.0034,
+                0.2664,
+                -0.0881,
+                0.2261,
+                0.1642,
+                0.1256,
+                -0.0997,
+                0.2380,
+                0.1081,
+                -0.0824,
+                0.0356,
+                0.1422,
+                0.1898,
+                -0.1431,
+                -0.2590,
+                0.3700,
+                0.2383,
+                -0.0718,
+                0.0656,
+                0.1844,
+                0.3242,
+                -0.0491,
+                0.2155,
+                0.2256,
+                0.0627,
+                0.3173,
+                0.1867,
+                0.0525,
+                0.1652,
+                0.3156,
+                -0.0310,
+                0.3048,
+                0.0762,
+                0.1008,
+                0.0132,
+                0.3758,
+                0.2296,
+                0.3336,
+                0.2858,
+                0.2104,
+                -0.0910,
+                -0.1189,
+                -0.2210,
+                0.2868,
+                0.1088,
+                0.0491,
+                0.1579,
+                0.0549,
+                -0.3700,
+                0.2646,
+                0.1506,
+                0.0211,
+                0.1600,
+                0.3239,
+                0.1369,
+                0.0138,
+                0.1196,
+                0.2183,
+                -0.0438,
+                0.3149,
+                0.1840,
+                0.2861,
+                -0.1811,
+                0.2837,
+                -0.1900,
+                0.2400,
+            ]
+        )
         self.historical_returns = self._load_historical_returns(_FALLBACK_RETURNS)
         assert len(self.historical_returns) > 50, "Need 50+ years of historical data"
 
     @staticmethod
     def _load_historical_returns(fallback: NDArray[np.float64]) -> NDArray[np.float64]:
         """Load S&P 500 annual returns from JSON, falling back to hardcoded data."""
-        data_path = Path(__file__).parent.parent.parent.parent / "data" / "sp500_annual_returns.json"
+        data_path = (
+            Path(__file__).parent.parent.parent.parent
+            / "data"
+            / "sp500_annual_returns.json"
+        )
         if data_path.exists():
             with open(data_path) as f:
                 return np.array(json.load(f))
@@ -154,9 +249,13 @@ class AdvancedMonteCarloEngine:
         if self.sampling_method == SamplingMethod.SIMPLE_MONTE_CARLO:
             samples = self._generate_simple_samples(n_simulations, n_years)
         elif self.sampling_method == SamplingMethod.LATIN_HYPERCUBE:
-            samples = self._generate_lhs_samples(n_simulations, n_years, use_median=False)
+            samples = self._generate_lhs_samples(
+                n_simulations, n_years, use_median=False
+            )
         elif self.sampling_method == SamplingMethod.MEDIAN_LATIN_HYPERCUBE:
-            samples = self._generate_lhs_samples(n_simulations, n_years, use_median=True)
+            samples = self._generate_lhs_samples(
+                n_simulations, n_years, use_median=True
+            )
         elif self.sampling_method == SamplingMethod.SOBOL:
             samples = self._generate_sobol_samples(n_simulations, n_years)
         else:
@@ -165,9 +264,7 @@ class AdvancedMonteCarloEngine:
         return self._transform_to_returns(samples)
 
     def _generate_simple_samples(
-        self,
-        n_simulations: int,
-        n_years: int
+        self, n_simulations: int, n_years: int
     ) -> NDArray[np.float64]:
         """Generate simple random samples (standard Monte Carlo)."""
         return self.rng.random((n_simulations, n_years))
@@ -276,10 +373,10 @@ class AdvancedMonteCarloEngine:
         uniform_samples: NDArray[np.float64],
     ) -> NDArray[np.float64]:
         """Transform to log-normal distribution."""
-        # Convert arithmetic mean/std to log-normal parameters
-        variance = self.std_dev ** 2
-        mu = np.log(1 + self.mean) - variance / 2
-        sigma = np.sqrt(np.log(1 + variance / (1 + self.mean) ** 2))
+        # Convert arithmetic mean/std to log-normal parameters (exact moment matching)
+        from retire.engine._lognormal import compute_lognormal_params
+
+        mu, sigma = compute_lognormal_params(self.mean, self.std_dev)
 
         # Transform uniform to log-normal
         z_scores = stats.norm.ppf(uniform_samples)
@@ -370,7 +467,9 @@ class AdvancedMonteCarloEngine:
         stationary_dist = stationary_dist / stationary_dist.sum()
 
         # Initial regime for each simulation
-        current_regime = self.rng.choice(n_regimes, size=n_simulations, p=stationary_dist)
+        current_regime = self.rng.choice(
+            n_regimes, size=n_simulations, p=stationary_dist
+        )
 
         for year in range(n_years):
             # Generate returns based on current regime
@@ -379,9 +478,7 @@ class AdvancedMonteCarloEngine:
                 n_in_regime = np.sum(mask)
                 if n_in_regime > 0:
                     regime_returns = self.rng.normal(
-                        regime.mean_return,
-                        regime.std_dev,
-                        n_in_regime
+                        regime.mean_return, regime.std_dev, n_in_regime
                     )
                     returns[mask, year] = regime_returns
 
@@ -419,7 +516,9 @@ class AdvancedMonteCarloEngine:
         returns = np.zeros((n_simulations, n_years))
 
         if not allow_overlap and n_years > n_historical:
-            raise ValueError(f"Not enough historical data for {n_years} years without overlap")
+            raise ValueError(
+                f"Not enough historical data for {n_years} years without overlap"
+            )
 
         for sim in range(n_simulations):
             if allow_overlap:
@@ -501,7 +600,9 @@ class SensitivityAnalyzer:
 
         # Sort by total impact (absolute range)
         total_impacts = [abs(h - l) for h, l in zip(high_impacts, low_impacts)]
-        sorted_indices = sorted(range(len(total_impacts)), key=lambda i: total_impacts[i], reverse=True)
+        sorted_indices = sorted(
+            range(len(total_impacts)), key=lambda i: total_impacts[i], reverse=True
+        )
 
         return TornadoChartData(
             variables=variables,
@@ -552,16 +653,22 @@ class SensitivityAnalyzer:
             low_result = np.mean(results[low_mask]) if np.any(low_mask) else np.nan
             high_result = np.mean(results[high_mask]) if np.any(high_mask) else np.nan
 
-            importance_results.append(SensitivityResult(
-                variable_name=name,
-                base_value=base_value,
-                low_value=low_value,
-                high_value=high_value,
-                low_result=low_result,
-                high_result=high_result,
-                range_impact=high_result - low_result if not (np.isnan(low_result) or np.isnan(high_result)) else 0,
-                importance_score=abs(correlation) if not np.isnan(correlation) else 0,
-            ))
+            importance_results.append(
+                SensitivityResult(
+                    variable_name=name,
+                    base_value=base_value,
+                    low_value=low_value,
+                    high_value=high_value,
+                    low_result=low_result,
+                    high_result=high_result,
+                    range_impact=high_result - low_result
+                    if not (np.isnan(low_result) or np.isnan(high_result))
+                    else 0,
+                    importance_score=abs(correlation)
+                    if not np.isnan(correlation)
+                    else 0,
+                )
+            )
 
         # Sort by importance score
         importance_results.sort(key=lambda x: x.importance_score, reverse=True)
@@ -577,14 +684,14 @@ class SensitivityAnalyzer:
 
         Uses squared correlation coefficients (R²) to estimate variance contribution.
         """
-        total_r_squared = sum(r.importance_score ** 2 for r in importance_results)
+        total_r_squared = sum(r.importance_score**2 for r in importance_results)
 
         if total_r_squared == 0:
             return {r.variable_name: 0.0 for r in importance_results}
 
         contributions = {}
         for result in importance_results:
-            r_squared = result.importance_score ** 2
+            r_squared = result.importance_score**2
             contributions[result.variable_name] = (r_squared / total_r_squared) * 100
 
         return contributions
