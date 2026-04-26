@@ -134,12 +134,17 @@ class RSUWithholdingEngine:
         self,
         shares: float,
         price_per_share: float,
+        dry_run: bool = False,
     ) -> RSUWithholdingResult:
         """Calculate withholding for an RSU vest event.
 
         Args:
             shares: Number of shares vesting
             price_per_share: Fair market value per share at vest
+            dry_run: When True, compute withholding as if ytd_gross_wages and
+                ytd_supplemental_wages are both 0 (i.e., beginning of year).
+                Use this in ``estimate_actual_tax`` to avoid double-counting
+                state that was mutated by prior vest events.
 
         Returns:
             RSUWithholdingResult with full breakdown
@@ -155,17 +160,20 @@ class RSUWithholdingEngine:
         cfg = self.cfg
         gross_value = shares * price_per_share
 
+        ytd_gross = 0.0 if dry_run else self.ytd_gross_wages
+        ytd_supp = 0.0 if dry_run else self.ytd_supplemental_wages
+
         # Supplemental income flat rate withholding (IRS Publication 15-T):
         #   - 22% for supplemental wages up to $1M
         #   - 37% for supplemental wages over $1M
         # For more accurate withholding, use the aggregate method which considers
         # YTD wages and simulates pay-period-level withholding.
-        total_supplemental = self.ytd_supplemental_wages + gross_value
+        total_supplemental = ytd_supp + gross_value
         if total_supplemental <= cfg.supplemental_threshold:
             federal_rate = cfg.federal_supplemental_rate
             federal_withholding = gross_value * federal_rate
         else:
-            under_1m = max(0, cfg.supplemental_threshold - self.ytd_supplemental_wages)
+            under_1m = max(0, cfg.supplemental_threshold - ytd_supp)
             over_1m = gross_value - under_1m
             federal_withholding = (
                 under_1m * cfg.federal_supplemental_rate
@@ -174,7 +182,7 @@ class RSUWithholdingEngine:
             federal_rate = federal_withholding / gross_value if gross_value > 0 else 0
 
         # Social Security (OASDI) — only on wages up to wage base
-        remaining_oasdi_cap = max(0, cfg.oasdi_wage_base - self.ytd_gross_wages)
+        remaining_oasdi_cap = max(0, cfg.oasdi_wage_base - ytd_gross)
         oasdi_taxable = min(gross_value, remaining_oasdi_cap)
         social_security = oasdi_taxable * cfg.oasdi_rate
 
@@ -187,7 +195,7 @@ class RSUWithholdingEngine:
             if self.filing_status == FilingStatus.MARRIED_FILING_JOINTLY
             else cfg.additional_medicare_threshold_single
         )
-        total_wages = self.ytd_gross_wages + gross_value
+        total_wages = ytd_gross + gross_value
         if total_wages > threshold:
             wages_over = total_wages - threshold
             vest_portion_over = min(gross_value, wages_over)
@@ -339,15 +347,17 @@ class RSUWithholdingEngine:
         )
         add_medicare = 0.0
         if total_income > threshold:
-            add_medicare = (
-                min(gross_vest_value, total_income - threshold) * cfg.additional_medicare_rate
-            )
+            add_medicare = min(gross_vest_value, total_income - threshold) * cfg.additional_medicare_rate
         estimated_fica = oasdi + medicare + add_medicare
 
         total_estimated = estimated_federal + estimated_state + estimated_fica
 
-        # Compare to withholding
-        withholding_result = self.calculate_withholding(shares=1, price_per_share=gross_vest_value)
+        # Use dry_run=True so this planning estimate is not affected by YTD state
+        # mutated by prior calls to calculate_annual_vest_withholding.
+        # (dry_run resets ytd_gross_wages / ytd_supplemental_wages to 0 for the call.)
+        withholding_result = self.calculate_withholding(
+            shares=1, price_per_share=gross_vest_value, dry_run=True
+        )
         withholding_shortfall = total_estimated - withholding_result.total_withholding
 
         return RSUTaxEstimate(

@@ -1,13 +1,100 @@
 """Tax calculation engine with federal and state brackets."""
 
+from typing import Optional
+
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import BaseModel
 
 from retire.exceptions import InvalidFilingStatusError, InvalidStateError
 from retire.models.tax import TaxBracket
 
-# utils.constants and utils.constants_bridge don't exist; inline the fallback.
-DEFAULT_INFLATION_RATE = 0.03
+# Import constants for default inflation rate
+try:
+    from retire.utils.constants_bridge import DEFAULT_INFLATION_RATE
+except ImportError:
+    try:
+        from utils.constants import DEFAULT_INFLATION_RATE
+    except ImportError:
+        DEFAULT_INFLATION_RATE = 0.03
+
+
+class IncomeBreakdown(BaseModel):
+    """Income breakdown for precise Additional Medicare Tax computation.
+
+    The 0.9% Additional Medicare Tax applies only to wages and self-employment
+    income (IRC §3101(b)(2)).  Pensions, RMDs, and IRA distributions are NOT
+    subject to this tax.
+
+    Pass an instance to ``TaxEngine.calculate_federal_tax`` via the
+    ``income_breakdown`` keyword argument.  Omitting it causes the engine to
+    assume zero earned income (the correct default for retirees).
+    """
+
+    wages: float = 0.0
+    self_employment: float = 0.0
+    pension: float = 0.0
+    rmd: float = 0.0
+    ira_distribution: float = 0.0
+    other_ordinary: float = 0.0
+
+
+def wages_and_se_only(income_breakdown: IncomeBreakdown) -> float:
+    """Return the Additional Medicare Tax base: wages + self-employment only."""
+    return income_breakdown.wages + income_breakdown.self_employment
+
+
+# ---------------------------------------------------------------------------
+# AMT scaffold (2024 parameters)
+# ---------------------------------------------------------------------------
+# AMT exemptions for 2024 (Rev. Proc. 2023-34).  Not inflation-indexed here;
+# full year-by-year indexing deferred to TODO below.
+_AMT_EXEMPTION = {
+    "married_filing_jointly": 133_300.0,
+    "single": 85_700.0,
+    "head_of_household": 85_700.0,
+}
+# Phase-out starts for AMT exemption (§55(d)(3)).
+_AMT_EXEMPTION_PHASEOUT = {
+    "married_filing_jointly": 1_218_700.0,
+    "single": 609_350.0,
+    "head_of_household": 609_350.0,
+}
+# The 26% / 28% bracket crossover (same for all filers, 2024).
+_AMT_RATE_THRESHOLD = 232_600.0
+
+
+def compute_amt(amti: float, filing_status: str, year: int = 2024) -> float:
+    """Compute tentative minimum tax (AMT).
+
+    Uses 2024 exemption amounts and 26%/28% rate structure.
+
+    # TODO(P3+): Add proper AMTI adjustments — ISO exercise income, AMT
+    # preference items (accelerated depreciation, intangible drilling costs,
+    # percentage depletion, etc.), state/local tax addback, and year-by-year
+    # exemption indexing per Rev. Proc. for each tax year.
+
+    Args:
+        amti: Alternative Minimum Taxable Income (before exemption).
+        filing_status: "married_filing_jointly", "single", or "head_of_household".
+        year: Tax year (currently uses 2024 parameters for all years).
+
+    Returns:
+        Tentative minimum tax (before comparing to regular tax).
+    """
+    exemption = _AMT_EXEMPTION.get(filing_status, _AMT_EXEMPTION["single"])
+    phaseout_start = _AMT_EXEMPTION_PHASEOUT.get(
+        filing_status, _AMT_EXEMPTION_PHASEOUT["single"]
+    )
+    # Exemption phases out at $0.25 per $1.00 over the phaseout threshold.
+    if amti > phaseout_start:
+        reduction = (amti - phaseout_start) * 0.25
+        exemption = max(0.0, exemption - reduction)
+
+    amtable = max(0.0, amti - exemption)
+    if amtable <= _AMT_RATE_THRESHOLD:
+        return amtable * 0.26
+    return _AMT_RATE_THRESHOLD * 0.26 + (amtable - _AMT_RATE_THRESHOLD) * 0.28
 
 
 # IMPORTANT: Tax brackets are year-specific. When adding new years, update
@@ -174,9 +261,7 @@ class TaxEngine:
 
         self.filing_status = filing_status
         self.state = state_upper
-        self.inflation_rate = (
-            inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
-        )
+        self.inflation_rate = inflation_rate if inflation_rate is not None else DEFAULT_INFLATION_RATE
         self.base_year = TAX_BRACKET_BASE_YEAR
 
         # Set brackets based on filing status
@@ -217,38 +302,33 @@ class TaxEngine:
         # Cumulative tax at each bracket boundary
         self._fed_cumulative = np.zeros(len(self.federal_brackets))
         for i in range(1, len(self.federal_brackets)):
-            width = self._fed_boundaries[i] - self._fed_boundaries[i - 1]
-            self._fed_cumulative[i] = self._fed_cumulative[i - 1] + width * self._fed_rates[i - 1]
+            width = self._fed_boundaries[i] - self._fed_boundaries[i-1]
+            self._fed_cumulative[i] = self._fed_cumulative[i-1] + width * self._fed_rates[i-1]
 
         # Same for capital gains
         self._cg_boundaries = np.array([b.min_income for b in self.capital_gains_brackets])
         self._cg_rates = np.array([b.rate for b in self.capital_gains_brackets])
         self._cg_cumulative = np.zeros(len(self.capital_gains_brackets))
         for i in range(1, len(self.capital_gains_brackets)):
-            width = self._cg_boundaries[i] - self._cg_boundaries[i - 1]
-            self._cg_cumulative[i] = self._cg_cumulative[i - 1] + width * self._cg_rates[i - 1]
+            width = self._cg_boundaries[i] - self._cg_boundaries[i-1]
+            self._cg_cumulative[i] = self._cg_cumulative[i-1] + width * self._cg_rates[i-1]
 
         # Try loading progressive state brackets
         self._progressive_state_brackets = self._load_progressive_brackets()
 
         # Pre-compute state bracket arrays if available
         if self._progressive_state_brackets:
-            self._state_boundaries = np.array(
-                [b["begin"] for b in self._progressive_state_brackets]
-            )
+            self._state_boundaries = np.array([b["begin"] for b in self._progressive_state_brackets])
             self._state_rates = np.array([b["rate"] for b in self._progressive_state_brackets])
             self._state_cumulative = np.zeros(len(self._progressive_state_brackets))
             for i in range(1, len(self._progressive_state_brackets)):
-                width = self._state_boundaries[i] - self._state_boundaries[i - 1]
-                self._state_cumulative[i] = (
-                    self._state_cumulative[i - 1] + width * self._state_rates[i - 1]
-                )
+                width = self._state_boundaries[i] - self._state_boundaries[i-1]
+                self._state_cumulative[i] = self._state_cumulative[i-1] + width * self._state_rates[i-1]
 
-    def _load_progressive_brackets(self) -> list | None:
+    def _load_progressive_brackets(self) -> Optional[list]:
         """Load progressive state tax brackets if available."""
         try:
             from retire.data.tax_brackets_progressive import BRACKETS
-
             filing_key = "MFJ" if self.filing_status == "married_filing_jointly" else "Single"
             key = (self.state, filing_key)
             brackets = BRACKETS.get(key)
@@ -281,7 +361,7 @@ class TaxEngine:
             filing_status = "single"
 
         # Use scenario state or default
-        state = getattr(scenario, "state", "CA") or "CA"
+        state = getattr(scenario, 'state', 'CA') or 'CA'
 
         return cls(
             filing_status=filing_status,
@@ -294,6 +374,7 @@ class TaxEngine:
         ordinary_income: float,
         capital_gains: float = 0,
         year_offset: int = 0,
+        income_breakdown: Optional[IncomeBreakdown] = None,
     ) -> float:
         """
         Calculate federal income tax.
@@ -302,11 +383,16 @@ class TaxEngine:
             ordinary_income: Taxable ordinary income (wages, pre-tax withdrawals)
             capital_gains: Long-term capital gains
             year_offset: Years from base year (for inflation adjustment)
+            income_breakdown: Optional breakdown of ordinary income by type.
+                When provided, Additional Medicare Tax is restricted to
+                wages + self-employment income only (IRC §3101(b)(2)).
+                When omitted, no Additional Medicare Tax is applied (correct
+                default for retirement scenarios with no earned income).
 
         Returns:
             Total federal tax
         """
-        from retire.utils.money import Decimal, money_round, to_decimal, to_float
+        from retire.utils.money import to_decimal, to_float, money_round, Decimal
 
         d_inflation = to_decimal(self.inflation_rate)
         inflation_factor = (Decimal("1") + d_inflation) ** year_offset
@@ -362,13 +448,26 @@ class TaxEngine:
                 niit_income = min(d_cap_gains, magi - adj_niit_threshold)
                 tax += niit_income * to_decimal(self.niit_rate)
 
-        # Additional Medicare Tax (0.9% on earned income above threshold)
-        # IMPORTANT: Medicare threshold is NOT inflation-indexed per IRS rules (fixed since ACA 2013)
-        adj_medicare_threshold = to_decimal(
-            self.additional_medicare_threshold
-        )  # No inflation adjustment
-        if d_ordinary > adj_medicare_threshold:
-            tax += (d_ordinary - adj_medicare_threshold) * to_decimal(self.additional_medicare_rate)
+        # Additional Medicare Tax (0.9% on EARNED income above threshold only).
+        # IRC §3101(b)(2): applies to wages + self-employment — NOT pensions,
+        # RMDs, or IRA distributions.
+        # IMPORTANT: Medicare threshold is NOT inflation-indexed per IRS rules (fixed since ACA 2013).
+        adj_medicare_threshold = to_decimal(self.additional_medicare_threshold)  # No inflation adjustment
+        if income_breakdown is not None:
+            medicare_base = to_decimal(wages_and_se_only(income_breakdown))
+        else:
+            # No income_breakdown supplied → assume no earned income (retirement default).
+            medicare_base = Decimal("0")
+        if medicare_base > adj_medicare_threshold:
+            tax += (medicare_base - adj_medicare_threshold) * to_decimal(self.additional_medicare_rate)
+
+        # AMT scaffold: final_tax = max(regular_tax, tentative_minimum_tax).
+        # AMTI proxy: use gross ordinary + gains income (before std deduction).
+        # Real AMTI adds back std deduction, ISOs, and other preference items.
+        # TODO(P3+): Compute proper AMTI with full preference item adjustments.
+        amti_proxy = float(d_ordinary + d_cap_gains)
+        amt = compute_amt(amti_proxy, self.filing_status)
+        tax = max(tax, to_decimal(str(amt)))
 
         return to_float(money_round(tax))
 
@@ -377,6 +476,7 @@ class TaxEngine:
         ordinary_incomes: NDArray[np.float64],
         capital_gains: NDArray[np.float64],
         year_offset: int = 0,
+        wages: Optional[NDArray[np.float64]] = None,
     ) -> NDArray[np.float64]:
         """
         Vectorized federal tax calculation for all simulations.
@@ -388,6 +488,10 @@ class TaxEngine:
             ordinary_incomes: Array of ordinary incomes (n_simulations,)
             capital_gains: Array of capital gains (n_simulations,)
             year_offset: Years from base year for inflation
+            wages: Optional array of wage/self-employment income for Additional
+                Medicare Tax base (n_simulations,).  When None, no Additional
+                Medicare Tax is applied (correct default for retirement Monte Carlo
+                where most ordinary income is pensions/RMDs, not wages).
 
         Returns:
             Array of federal taxes (n_simulations,)
@@ -403,12 +507,9 @@ class TaxEngine:
         # Vectorized ordinary income tax using searchsorted
         adj_boundaries = self._fed_boundaries * inflation_factor
         adj_cumulative = self._fed_cumulative * inflation_factor
-        bracket_idx = np.searchsorted(adj_boundaries, taxable_ordinary, side="right") - 1
+        bracket_idx = np.searchsorted(adj_boundaries, taxable_ordinary, side='right') - 1
         bracket_idx = np.clip(bracket_idx, 0, len(self._fed_rates) - 1)
-        taxes = (
-            adj_cumulative[bracket_idx]
-            + (taxable_ordinary - adj_boundaries[bracket_idx]) * self._fed_rates[bracket_idx]
-        )
+        taxes = adj_cumulative[bracket_idx] + (taxable_ordinary - adj_boundaries[bracket_idx]) * self._fed_rates[bracket_idx]
         taxes = np.maximum(0, taxes)
 
         # Capital gains tax - properly stacked on ordinary income
@@ -421,20 +522,14 @@ class TaxEngine:
         cg_adj_cumulative = self._cg_cumulative * inflation_factor
 
         # Tax as if total_income was all capital gains
-        total_idx = np.searchsorted(cg_adj_boundaries, total_income, side="right") - 1
+        total_idx = np.searchsorted(cg_adj_boundaries, total_income, side='right') - 1
         total_idx = np.clip(total_idx, 0, len(self._cg_rates) - 1)
-        cg_tax_total = (
-            cg_adj_cumulative[total_idx]
-            + (total_income - cg_adj_boundaries[total_idx]) * self._cg_rates[total_idx]
-        )
+        cg_tax_total = cg_adj_cumulative[total_idx] + (total_income - cg_adj_boundaries[total_idx]) * self._cg_rates[total_idx]
 
         # Tax as if taxable_ordinary was all capital gains (the base we subtract)
-        base_idx = np.searchsorted(cg_adj_boundaries, taxable_ordinary, side="right") - 1
+        base_idx = np.searchsorted(cg_adj_boundaries, taxable_ordinary, side='right') - 1
         base_idx = np.clip(base_idx, 0, len(self._cg_rates) - 1)
-        cg_tax_base = (
-            cg_adj_cumulative[base_idx]
-            + (taxable_ordinary - cg_adj_boundaries[base_idx]) * self._cg_rates[base_idx]
-        )
+        cg_tax_base = cg_adj_cumulative[base_idx] + (taxable_ordinary - cg_adj_boundaries[base_idx]) * self._cg_rates[base_idx]
 
         # The difference gives us the marginal CG tax on gains stacked on ordinary income
         gains_tax = np.maximum(0, cg_tax_total - cg_tax_base)
@@ -447,12 +542,13 @@ class TaxEngine:
         niit_income = np.maximum(0, np.minimum(capital_gains, magi - adj_niit_threshold))
         taxes += niit_income * self.niit_rate
 
-        # Additional Medicare Tax (0.9% on earned income above threshold)
+        # Additional Medicare Tax (0.9% on EARNED income above threshold only).
+        # IRC §3101(b)(2): wages + SE only — pass wages= to include earned income.
+        # Defaults to zeros (correct for retirement Monte Carlo with no earned income).
         # FIN-003 FIX: Medicare threshold is also NOT inflation-indexed (fixed since ACA 2013)
-        adj_medicare_threshold = (
-            self.additional_medicare_threshold
-        )  # Fixed - no inflation adjustment
-        medicare_excess = np.maximum(0, ordinary_incomes - adj_medicare_threshold)
+        adj_medicare_threshold = self.additional_medicare_threshold  # Fixed - no inflation adjustment
+        medicare_base = wages if wages is not None else np.zeros_like(ordinary_incomes)
+        medicare_excess = np.maximum(0, medicare_base - adj_medicare_threshold)
         taxes += medicare_excess * self.additional_medicare_rate
 
         return taxes
@@ -518,12 +614,9 @@ class TaxEngine:
         # Vectorized state tax using searchsorted
         adj_boundaries = self._state_boundaries * inflation_factor
         adj_cumulative = self._state_cumulative * inflation_factor
-        bracket_idx = np.searchsorted(adj_boundaries, incomes, side="right") - 1
+        bracket_idx = np.searchsorted(adj_boundaries, incomes, side='right') - 1
         bracket_idx = np.clip(bracket_idx, 0, len(self._state_rates) - 1)
-        taxes = (
-            adj_cumulative[bracket_idx]
-            + (incomes - adj_boundaries[bracket_idx]) * self._state_rates[bracket_idx]
-        )
+        taxes = adj_cumulative[bracket_idx] + (incomes - adj_boundaries[bracket_idx]) * self._state_rates[bracket_idx]
         return np.maximum(0, taxes)
 
     def calculate_ss_taxation(
@@ -531,7 +624,6 @@ class TaxEngine:
         ss_income: float,
         other_income: float,
         year_offset: int = 0,
-        tax_exempt_interest: float = 0.0,
     ) -> float:
         """
         Calculate how much Social Security is taxable.
@@ -539,27 +631,18 @@ class TaxEngine:
         Uses provisional income formula:
         Provisional = AGI + tax-exempt interest + 50% of SS
 
-        *other_income* represents AGI excluding SS benefits (e.g. wages,
-        pension, taxable interest, dividends, capital gains, RMDs).
-        *tax_exempt_interest* is typically tax-exempt municipal bond interest,
-        which the IRS requires to be added back for this calculation even
-        though it is excluded from AGI.
-
         Args:
-            ss_income: Total Social Security benefits received.
-            other_income: AGI excluding SS (wages, pensions, RMDs, etc.).
-            year_offset: Years from base year for threshold inflation.
-            tax_exempt_interest: Tax-exempt interest income (muni bonds, etc.)
-                that must be included in the provisional income calculation
-                even though it is excluded from regular AGI. Default 0.
+            ss_income: Total Social Security benefits
+            other_income: Other taxable income (before SS)
+            year_offset: Years from base year
 
         Returns:
             Taxable portion of Social Security
         """
         inflation_factor = (1 + self.inflation_rate) ** year_offset
 
-        # Provisional income per IRC §86(b)(1)
-        provisional = other_income + tax_exempt_interest + 0.5 * ss_income
+        # Provisional income
+        provisional = other_income + 0.5 * ss_income
 
         threshold_1 = self.ss_tax_threshold_1 * inflation_factor
         threshold_2 = self.ss_tax_threshold_2 * inflation_factor
@@ -583,7 +666,6 @@ class TaxEngine:
         ss_income: NDArray[np.float64],
         other_income: NDArray[np.float64],
         year_offset: int = 0,
-        tax_exempt_interest: NDArray[np.float64] | float = 0.0,
     ) -> NDArray[np.float64]:
         """
         Vectorized Social Security taxation calculation.
@@ -592,18 +674,16 @@ class TaxEngine:
 
         Args:
             ss_income: Array of SS benefits (n_simulations,)
-            other_income: Array of other taxable income / AGI excl. SS (n_simulations,)
+            other_income: Array of other taxable income (n_simulations,)
             year_offset: Years from base year for inflation
-            tax_exempt_interest: Tax-exempt interest income to include in
-                provisional income (scalar or array). Default 0.
 
         Returns:
             Array of taxable SS portions (n_simulations,)
         """
         inflation_factor = (1 + self.inflation_rate) ** year_offset
 
-        # Provisional income per IRC §86(b)(1)
-        provisional = other_income + tax_exempt_interest + 0.5 * ss_income
+        # Provisional income = other income + 50% of SS
+        provisional = other_income + 0.5 * ss_income
 
         threshold_1 = self.ss_tax_threshold_1 * inflation_factor
         threshold_2 = self.ss_tax_threshold_2 * inflation_factor
@@ -613,7 +693,10 @@ class TaxEngine:
 
         # Tier 1: Between threshold_1 and threshold_2 -> up to 50% taxable
         tier1_mask = (provisional > threshold_1) & (provisional <= threshold_2)
-        tier1_taxable = np.minimum(0.5 * ss_income, 0.5 * (provisional - threshold_1))
+        tier1_taxable = np.minimum(
+            0.5 * ss_income,
+            0.5 * (provisional - threshold_1)
+        )
         taxable = np.where(tier1_mask, tier1_taxable, taxable)
 
         # Tier 2: Above threshold_2 -> up to 85% taxable

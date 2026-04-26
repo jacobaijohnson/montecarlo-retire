@@ -8,20 +8,22 @@ This module provides tools for optimizing tax strategies including:
 """
 
 from dataclasses import dataclass
+from typing import Optional
 from datetime import date
 
+
+from retire.models.scenario import Scenario
 from retire.engine.rmd import RMDCalculator
-from retire.engine.tax_year_config import get_tax_year_config
 from retire.engine.withdrawal import (
+    get_irmaa_impact_analysis,
     IRMAA_LOOKBACK_YEARS,
     MEDICARE_AGE,
-    get_irmaa_impact_analysis,
 )
-from retire.models.scenario import Scenario
+from retire.engine.tax_year_config import get_tax_year_config, get_standard_deduction
 
 
 def _convert_brackets_to_optimizer_format(
-    brackets: tuple[tuple[float, float], ...],
+    brackets: tuple[tuple[float, float], ...]
 ) -> list[tuple[float, float, float]]:
     """Convert tax_year_config bracket format to optimizer format.
 
@@ -52,7 +54,6 @@ TAX_BRACKETS_SINGLE_2024 = get_tax_brackets_for_year(2024, "single")
 @dataclass
 class RMDProjection:
     """RMD projection for a specific year."""
-
     age: int
     year: int
     pretax_balance: float
@@ -66,7 +67,6 @@ class RMDProjection:
 @dataclass
 class RothConversionRecommendation:
     """Recommendation for Roth conversion amount."""
-
     year: int
     age: int
     current_pretax: float
@@ -80,7 +80,6 @@ class RothConversionRecommendation:
 @dataclass
 class TaxOptimizationPlan:
     """Complete tax optimization plan."""
-
     rmd_projections: list[RMDProjection]
     conversion_recommendations: list[RothConversionRecommendation]
     total_lifetime_rmd_tax: float
@@ -117,12 +116,8 @@ class TaxOptimizer:
         self.scenario = scenario
 
         # Use scenario values as defaults instead of hardcoded values
-        self.expected_return = (
-            expected_return if expected_return is not None else scenario.expected_return
-        )
-        self.inflation_rate = (
-            inflation_rate if inflation_rate is not None else scenario.inflation_rate
-        )
+        self.expected_return = expected_return if expected_return is not None else scenario.expected_return
+        self.inflation_rate = inflation_rate if inflation_rate is not None else scenario.inflation_rate
 
         # Initialize RMD calculator with spouse exception support
         beneficiary_is_spouse = scenario.spouse is not None
@@ -142,7 +137,7 @@ class TaxOptimizer:
     def project_rmds(
         self,
         years_ahead: int = 40,
-        roth_conversions: dict[int, float] | None = None,
+        roth_conversions: Optional[dict[int, float]] = None,
     ) -> list[RMDProjection]:
         """
         Project RMDs over the planning horizon.
@@ -182,18 +177,16 @@ class TaxOptimizer:
             cumulative_rmd += rmd
             cumulative_tax += tax_on_rmd
 
-            projections.append(
-                RMDProjection(
-                    age=age,
-                    year=year,
-                    pretax_balance=pretax_balance,
-                    rmd_amount=rmd,
-                    tax_on_rmd=tax_on_rmd,
-                    effective_rate=effective_rate,
-                    cumulative_rmd=cumulative_rmd,
-                    cumulative_tax=cumulative_tax,
-                )
-            )
+            projections.append(RMDProjection(
+                age=age,
+                year=year,
+                pretax_balance=pretax_balance,
+                rmd_amount=rmd,
+                tax_on_rmd=tax_on_rmd,
+                effective_rate=effective_rate,
+                cumulative_rmd=cumulative_rmd,
+                cumulative_tax=cumulative_tax,
+            ))
 
             # Apply conversion if specified for this age
             conversion = conversions.get(age, 0)
@@ -259,11 +252,7 @@ class TaxOptimizer:
             other_income = 0
             if age >= self.scenario.primary.ss_claiming_age:
                 # Use actual SS benefit from scenario if available, fall back to national average
-                monthly_ss = (
-                    self.scenario.primary.estimated_ss_benefit
-                    if self.scenario.primary.estimated_ss_benefit
-                    else 2500
-                )
+                monthly_ss = self.scenario.primary.estimated_ss_benefit if self.scenario.primary.estimated_ss_benefit else 2500
                 annual_ss = monthly_ss * 12
                 # Simplified: assumes 85% of SS is taxable (highest tier).
                 # Actual taxation depends on provisional income:
@@ -279,9 +268,7 @@ class TaxOptimizer:
             recommended = min(headroom, pretax_balance)
 
             if recommended > 1000:  # Only recommend meaningful conversions
-                tax_on_conversion = self._calculate_tax(
-                    recommended + other_income
-                ) - self._calculate_tax(other_income)
+                tax_on_conversion = self._calculate_tax(recommended + other_income) - self._calculate_tax(other_income)
 
                 rationale = self._generate_conversion_rationale(
                     age=age,
@@ -291,26 +278,24 @@ class TaxOptimizer:
                     target_bracket=target_bracket,
                 )
 
-                recommendations.append(
-                    RothConversionRecommendation(
-                        year=year,
-                        age=age,
-                        current_pretax=pretax_balance,
-                        current_roth=roth_balance,
-                        recommended_conversion=recommended,
-                        tax_on_conversion=tax_on_conversion,
-                        tax_bracket_used=target_bracket,
-                        rationale=rationale,
-                    )
-                )
+                recommendations.append(RothConversionRecommendation(
+                    year=year,
+                    age=age,
+                    current_pretax=pretax_balance,
+                    current_roth=roth_balance,
+                    recommended_conversion=recommended,
+                    tax_on_conversion=tax_on_conversion,
+                    tax_bracket_used=target_bracket,
+                    rationale=rationale,
+                ))
 
                 # Update balances
                 pretax_balance -= recommended
                 roth_balance += recommended
 
             # Grow balances
-            pretax_balance *= 1 + self.expected_return
-            roth_balance *= 1 + self.expected_return
+            pretax_balance *= (1 + self.expected_return)
+            roth_balance *= (1 + self.expected_return)
 
         return recommendations
 
@@ -368,9 +353,13 @@ class TaxOptimizer:
         )
 
     def _calculate_tax(self, income: float) -> float:
-        """Calculate federal tax on income using progressive brackets."""
-        tax = 0
-        remaining = income
+        """Calculate federal tax on income using progressive brackets with standard deduction."""
+        assert income >= 0, f"income must be >= 0, got {income}"
+        std_deduction = get_standard_deduction(self.scenario.filing_status)
+        taxable = max(0.0, income - std_deduction)
+
+        tax = 0.0
+        remaining = taxable
 
         for lower, upper, rate in self.tax_brackets:
             if remaining <= 0:
@@ -379,7 +368,7 @@ class TaxOptimizer:
             tax += bracket_income * rate
             remaining -= bracket_income
 
-        return tax
+        return max(0.0, tax)
 
     def _generate_conversion_rationale(
         self,
@@ -421,7 +410,9 @@ class TaxOptimizer:
                     f"Consider reducing conversion by ${-irmaa_analysis['threshold_gap']:,.0f} to avoid."
                 )
             elif irmaa_analysis["threshold_gap"] < 10000:
-                irmaa_warning = f" 📍 Note: Only ${irmaa_analysis['threshold_gap']:,.0f} room before IRMAA threshold."
+                irmaa_warning = (
+                    f" 📍 Note: Only ${irmaa_analysis['threshold_gap']:,.0f} room before IRMAA threshold."
+                )
 
         return (
             f"Convert ${recommended:,.0f} during {phase} to fill {target_bracket} bracket. "

@@ -119,11 +119,29 @@ IRMAA_THRESHOLDS_BY_YEAR = {
 
 
 def get_irmaa_thresholds(is_married: bool = False, year: int = 2024) -> list[tuple[float, float]]:
-    """Get IRMAA thresholds for a given year and filing status."""
-    if year not in IRMAA_THRESHOLDS_BY_YEAR:
-        year = max(IRMAA_THRESHOLDS_BY_YEAR.keys())
+    """Get IRMAA thresholds for a given year and filing status.
+
+    For years beyond the latest table entry, thresholds are projected forward
+    using a 3% CPI approximation (CMS typically adjusts IRMAA annually with
+    inflation).
+    """
+    available_years = sorted(IRMAA_THRESHOLDS_BY_YEAR.keys())
+    if year in IRMAA_THRESHOLDS_BY_YEAR:
+        data_year = year
+    elif year < available_years[0]:
+        data_year = available_years[0]
+    else:
+        # Project forward from latest table entry using CPI
+        data_year = available_years[-1]
     key = "mfj" if is_married else "single"
-    return IRMAA_THRESHOLDS_BY_YEAR[year][key]
+    base_thresholds = IRMAA_THRESHOLDS_BY_YEAR[data_year][key]
+    if year <= data_year:
+        return base_thresholds
+    # Apply CPI inflation to both threshold amounts and surcharge amounts
+    _CPI = 0.03
+    years_ahead = year - data_year
+    factor = (1 + _CPI) ** years_ahead
+    return [(threshold * factor, surcharge * factor) for threshold, surcharge in base_thresholds]
 
 
 # Keep backward compatibility
@@ -284,24 +302,24 @@ def calculate_rmd_vectorized(
     return rmds
 
 
-def get_irmaa_threshold(is_married: bool = False) -> float:
+def get_irmaa_threshold(is_married: bool = False, year: int = 2024) -> float:
     """
-    Get the first IRMAA threshold based on filing status.
+    Get the first IRMAA threshold based on filing status and year.
 
     Args:
         is_married: True for Married Filing Jointly, False for Single
+        year: The MAGI year (IRMAA uses income from 2 years prior to Medicare year)
 
     Returns:
         Income threshold above which IRMAA surcharges apply
     """
-    if is_married:
-        return IRMAA_THRESHOLDS_MFJ[0][0]  # $206,000
-    return IRMAA_THRESHOLDS_SINGLE[0][0]  # $103,000
+    thresholds = get_irmaa_thresholds(is_married, year)
+    return thresholds[0][0]
 
 
-def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
+def get_irmaa_surcharge(magi: float, is_married: bool = False, year: int = 2024) -> float:
     """
-    Calculate IRMAA surcharge based on MAGI and filing status.
+    Calculate IRMAA surcharge based on MAGI, filing status, and year.
 
     IRMAA affects Medicare Part B and D premiums when MAGI exceeds thresholds.
     Note: IRMAA uses MAGI from 2 years prior (lookback period).
@@ -309,11 +327,12 @@ def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
     Args:
         magi: Modified Adjusted Gross Income
         is_married: True for Married Filing Jointly, False for Single
+        year: The MAGI year used for threshold lookup
 
     Returns:
         Annual IRMAA surcharge amount (Part B only)
     """
-    thresholds = IRMAA_THRESHOLDS_MFJ if is_married else IRMAA_THRESHOLDS_SINGLE
+    thresholds = get_irmaa_thresholds(is_married, year)
 
     surcharge = 0.0
     for threshold, annual_surcharge in thresholds:
@@ -339,7 +358,7 @@ def get_irmaa_safe_income(current_income: float, is_married: bool = False) -> tu
         - remaining_space: How much income can be added before hitting IRMAA
         - first_threshold: The first IRMAA threshold
     """
-    first_threshold = get_irmaa_threshold(is_married)
+    first_threshold = get_irmaa_threshold(is_married, year=2024)
     remaining_space = max(0, first_threshold - current_income)
     return remaining_space, first_threshold
 
@@ -368,9 +387,9 @@ def get_irmaa_impact_analysis(
         - medicare_impact_age: Age when this income affects Medicare premiums
         - in_irmaa_window: Whether currently in the IRMAA-sensitive window
     """
-    first_threshold = get_irmaa_threshold(is_married)
+    first_threshold = get_irmaa_threshold(is_married, year=2024)
     threshold_gap = first_threshold - proposed_income
-    surcharge = get_irmaa_surcharge(proposed_income, is_married)
+    surcharge = get_irmaa_surcharge(proposed_income, is_married, year=2024)
     triggers_irmaa = surcharge > 0
 
     # IRMAA uses income from 2 years prior
