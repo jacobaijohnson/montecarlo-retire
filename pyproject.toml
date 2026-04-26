@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "retire"
-version = "0.3.3"
+version = "1.0.0"
 description = "Retirement planning with Monte Carlo simulations and multi-user support"
 readme = "README.md"
 requires-python = ">=3.9"
