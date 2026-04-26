@@ -129,6 +129,7 @@ from retire.engine.return_generation import (
     EnhancedDynamicsReturnGenerator,
 )
 from retire.engine.tax_application import TaxApplier, StandardTaxApplier
+from retire.engine.withdrawal_routing import WithdrawalRouter, StandardWithdrawalRouter
 from retire.engine.tax_engine import TaxEngine
 from retire.engine.rmd import RMDCalculator
 from retire.engine.social_security import SocialSecurityCalculator
@@ -302,11 +303,12 @@ class Simulator:
         config: SimulationConfig,
         return_generator: ReturnGenerator | None = None,
         tax_applier: TaxApplier | None = None,
+        withdrawal_router: WithdrawalRouter | None = None,
     ):
         """
         Initialize simulator.
 
-        Args:
+            Args:
             scenario: The retirement scenario to simulate
             config: Simulation configuration
             return_generator: Injectable ReturnGenerator. If None (default), one is
@@ -317,6 +319,10 @@ class Simulator:
                 StandardTaxApplier wrapping the cached TaxEngine is used
                 (preserves existing behavior). Pass a custom applier for
                 testing or to override tax computation.
+            withdrawal_router: Injectable WithdrawalRouter. If None (default),
+                a StandardWithdrawalRouter is used (replicates the ordering
+                previously inline in _simulate_distribution_year). Pass a
+                custom router for testing or alternative sourcing strategies.
 
         Raises:
             AgeValidationError: If retirement_age <= current_age or life_expectancy <= retirement_age
@@ -678,6 +684,15 @@ class Simulator:
             self._tax_applier: TaxApplier = tax_applier
         else:
             self._tax_applier = StandardTaxApplier(self.tax_engine)
+
+        # P4.2c: Injected WithdrawalRouter (dependency injection).
+        # If the caller supplied one, use it directly; otherwise use the default
+        # StandardWithdrawalRouter which replicates the ordering previously inline
+        # in _simulate_distribution_year (preserves existing behaviour).
+        if withdrawal_router is not None:
+            self._withdrawal_router: WithdrawalRouter = withdrawal_router
+        else:
+            self._withdrawal_router = StandardWithdrawalRouter()
 
     @cache_simulation_result
     def run(self) -> SimulationResult:
@@ -1866,45 +1881,28 @@ class Simulator:
         """
         n_sims = len(prev_pretax)
 
-        # Track withdrawals from each account
-        from_pretax = np.zeros(n_sims)
-        from_roth = np.zeros(n_sims)
-        from_taxable = np.zeros(n_sims)
-        from_hsa = np.zeros(n_sims)
-        cap_gains = np.zeros(n_sims)
-
-        remaining = target_withdrawal.copy()
-
-        # 1. RMDs first (mandatory from pre-tax)
-        from_pretax = np.minimum(rmd, prev_pretax)
-        remaining = np.maximum(0, remaining - from_pretax)
-
-        # 2. Taxable (favorable capital gains rates)
-        from_taxable = np.minimum(remaining, prev_taxable)
-        remaining = np.maximum(0, remaining - from_taxable)
-
-        # Calculate capital gains from taxable withdrawals
-        with np.errstate(divide="ignore", invalid="ignore"):
-            gains_ratio = np.where(
-                prev_taxable > 0,
-                np.maximum(0, prev_taxable - cost_basis) / prev_taxable,
-                0,
-            )
-        cap_gains = from_taxable * gains_ratio
-
-        # 3. Additional pre-tax (fill low brackets)
-        additional_pretax = np.minimum(remaining, prev_pretax - from_pretax)
-        from_pretax = from_pretax + additional_pretax
-        remaining = np.maximum(0, remaining - additional_pretax)
-
-        # 4. HSA (tax-free for qualified medical expenses)
-        # After age 65, HSA can be withdrawn penalty-free for any purpose
-        # We assume retirees have medical expenses that qualify for tax-free withdrawal
-        from_hsa = np.minimum(remaining, prev_hsa)
-        remaining = np.maximum(0, remaining - from_hsa)
-
-        # 5. Roth (last resort - tax-free growth)
-        from_roth = np.minimum(remaining, prev_roth)
+        # P4.2c: Delegate sourcing decision to injected WithdrawalRouter.
+        # The router decides which accounts to draw from in what order.
+        # Balance mutation (post_* arrays) stays here; only the per-bucket
+        # withdrawal amounts are computed by the router.
+        routing = self._withdrawal_router.route_withdrawal(
+            target_amount=target_withdrawal,
+            balances_by_type={
+                "pretax": prev_pretax,
+                "roth": prev_roth,
+                "taxable": prev_taxable,
+                "hsa": prev_hsa,
+                "cost_basis": cost_basis,
+                "rmd": rmd,
+            },
+            scenario=self.scenario,
+            year=year_idx,
+        )
+        from_pretax = routing["pretax"]
+        from_roth = routing["roth"]
+        from_taxable = routing["taxable"]
+        from_hsa = routing["hsa"]
+        cap_gains = routing["cap_gains"]
 
         # Calculate taxes — delegated to the injected TaxApplier (P4.2b).
         # ordinary_income = from_pretax (pre-SS); ss_income provides the raw
