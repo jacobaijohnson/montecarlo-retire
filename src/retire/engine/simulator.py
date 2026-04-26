@@ -108,6 +108,11 @@ from retire.models.account import AccountType
 from retire.engine.monte_carlo import MonteCarloEngine
 from retire.engine.historical import HistoricalEngine
 from retire.engine.enhanced_monte_carlo import EnhancedMonteCarloEngine, DynamicsModel
+from retire.engine.return_generation import (
+    ReturnGenerator,
+    CorrelatedPortfolioReturnGenerator,
+    EnhancedDynamicsReturnGenerator,
+)
 from retire.engine.tax_engine import TaxEngine
 from retire.engine.rmd import RMDCalculator
 from retire.engine.social_security import SocialSecurityCalculator
@@ -273,13 +278,22 @@ class Simulator:
     modeling accumulation and distribution phases with full tax treatment.
     """
 
-    def __init__(self, scenario: Scenario, config: SimulationConfig):
+    def __init__(
+        self,
+        scenario: Scenario,
+        config: SimulationConfig,
+        return_generator: ReturnGenerator | None = None,
+    ):
         """
         Initialize simulator.
 
         Args:
             scenario: The retirement scenario to simulate
             config: Simulation configuration
+            return_generator: Injectable ReturnGenerator. If None (default), one is
+                constructed automatically from config.dynamics_model (preserves
+                existing behavior). Pass a custom generator to override for testing
+                or extension.
 
         Raises:
             AgeValidationError: If retirement_age <= current_age or life_expectancy <= retirement_age
@@ -559,6 +573,26 @@ class Simulator:
             if hasattr(scenario.filing_status, 'value')
             else str(scenario.filing_status)
         )
+
+        # P4.2a: Injected ReturnGenerator (dependency injection).
+        # If the caller supplied one, use it directly; otherwise build the default
+        # based on config.dynamics_model (preserves all existing dispatch logic).
+        if return_generator is not None:
+            self._active_return_generator: ReturnGenerator = return_generator
+        else:
+            dynamics = config.dynamics_model
+            if dynamics and dynamics != "none":
+                self._active_return_generator = EnhancedDynamicsReturnGenerator(
+                    dynamics_key=dynamics,
+                    use_evt=config.use_evt,
+                    seed=config.random_seed,
+                )
+            else:
+                self._active_return_generator = CorrelatedPortfolioReturnGenerator(
+                    seed=config.random_seed,
+                    glide_path_calculator=self._glide_path_calculator,
+                    use_antithetic=config.use_antithetic_variates,
+                )
 
     @cache_simulation_result
     def run(self) -> SimulationResult:
@@ -1450,91 +1484,21 @@ class Simulator:
     def _generate_returns(self, n_sims: int, n_years: int) -> NDArray[np.float64]:
         """Generate return matrix for all simulations.
 
-        If dynamics_model is specified, uses EnhancedMonteCarloEngine for advanced
-        market dynamics (jump diffusion, stochastic volatility, etc.).
+        Delegates to the injected ReturnGenerator (set in __init__). The generator
+        encapsulates all dispatch logic (enhanced dynamics vs correlated portfolio)
+        that previously lived here as an if/elif chain.
 
-        If use_antithetic_variates is enabled, generates paired simulations
-        where each simulation has a mirror with opposite deviations from mean.
-        This variance reduction technique can improve estimate accuracy.
+        P4.2a: full dispatch extracted to return_generation.py.
+        TODO(P4.3): once engine/returns/* lands, wire CorrelatedPortfolioReturnGenerator
+        to the canonical engine instead of asset_allocation.CorrelatedReturnGenerator.
         """
-        # Check if using Gen3 advanced dynamics
-        dynamics = self.config.dynamics_model
-
-        if dynamics and dynamics != "none":
-            # Map string to DynamicsModel enum
-            dynamics_map = {
-                "mixture": DynamicsModel.MIXTURE,
-                "jump_diffusion": DynamicsModel.JUMP_DIFFUSION,
-                "stochastic_vol": DynamicsModel.STOCHASTIC_VOLATILITY,
-                "regime_switching": DynamicsModel.REGIME_SWITCHING,
-                "filtered_historical": DynamicsModel.FILTERED_HISTORICAL,
-            }
-
-            dynamics_enum = dynamics_map.get(dynamics)
-            if dynamics_enum:
-                # Use EnhancedMonteCarloEngine for advanced dynamics
-                enhanced_engine = EnhancedMonteCarloEngine(
-                    mean=self.scenario.expected_return,
-                    std=self.scenario.return_std_dev,
-                    seed=self.config.random_seed,
-                    dynamics=dynamics_enum,
-                    use_evt_tails=self.config.use_evt,
-                    historical_returns=None,
-                )
-                returns, metadata = enhanced_engine.generate_returns(n_sims, n_years)
-                return returns
-
-        # Correlated multi-asset returns via Cholesky decomposition
-        # Use institutional glide path if configured, otherwise default glide path
-        if self._glide_path_calculator is not None:
-            # Use institutional glide path calculator for allocation
-            from retire.engine.asset_allocation import AssetAllocation
-            current_age = self.scenario.primary.current_age
-            allocation_result = self._glide_path_calculator.get_allocation(current_age)
-
-            # Build weights dict for AssetAllocation
-            # Map glide path allocations to asset classes
-            total_equity = allocation_result.total_equity
-            us_eq = total_equity * 0.75
-            intl_eq = total_equity * 0.25
-
-            # Fixed income split
-            tips_weight = allocation_result.tips
-            bond_weight = allocation_result.total_fixed_income - tips_weight
-            commodities_weight = getattr(allocation_result, 'commodities', 0.0) or 0.0
-
-            # Build weights dict (must sum to 1.0)
-            weights = {
-                "us_equity": round(max(0, us_eq), 4),
-                "intl_equity": round(max(0, intl_eq), 4),
-                "us_bond": round(max(0, bond_weight), 4),
-                "tips": round(max(0, tips_weight), 4),
-            }
-            # Add commodities if present
-            if commodities_weight > 0:
-                weights["commodities"] = round(commodities_weight, 4)
-
-            # Normalize to ensure sum = 1.0
-            total = sum(weights.values())
-            if total > 0 and abs(total - 1.0) > 0.01:
-                weights = {k: v / total for k, v in weights.items()}
-
-            allocation = AssetAllocation(weights=weights)
-        else:
-            # Default glide path allocation based on primary person's age
-            allocation = glide_path(
-                current_age=self.scenario.primary.current_age,
-                retirement_age=self.scenario.primary.retirement_age,
-                life_expectancy=self.scenario.primary.life_expectancy,
-            )
-        returns = self._return_generator.generate_portfolio_returns(
-            allocation=allocation,
-            n_simulations=n_sims,
-            n_years=n_years,
+        rng = np.random.default_rng(self.config.random_seed)
+        return self._active_return_generator.generate(
+            n_sims,
+            n_years,
+            self.scenario,
+            rng,
         )
-        if self.config.use_antithetic_variates:
-            returns = generate_antithetic_returns(returns, self.scenario.expected_return)
-        return returns
 
     def _calculate_roth_conversion(
         self,
