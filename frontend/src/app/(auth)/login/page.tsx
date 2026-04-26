@@ -103,7 +103,7 @@ export default function LoginPage() {
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="text-xs text-muted-foreground hover:text-primary hover:underline"
+                  className="text-sm text-foreground/70 hover:text-primary hover:underline"
                 >
                   Forgot password?
                 </Link>
