@@ -81,7 +81,14 @@ class SimulationRun(BaseModel):
 
 
 class SimulationResult(BaseModel):
-    """Aggregated results from many simulation runs."""
+    """Aggregated results from many simulation runs.
+
+    Serialization note (Pydantic v2):
+    Dollar-amount fields typed as Decimal are serialized as JSON strings by
+    model_dump_json() / FastAPI response encoding — no custom json_encoders
+    hook required (that API was removed in Pydantic v2.0).  Callers that
+    previously expected JSON floats for balance fields should parse strings.
+    """
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
