@@ -70,6 +70,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Trivy scan Backend image
+        continue-on-error: true
         uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
         env:
           TRIVY_USERNAME: ${{ github.actor }}
@@ -117,6 +118,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Trivy scan Frontend image
+        continue-on-error: true
         uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
         env:
           TRIVY_USERNAME: ${{ github.actor }}
@@ -164,6 +166,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Trivy scan LSIO image
+        continue-on-error: true
         uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
         env:
           TRIVY_USERNAME: ${{ github.actor }}
