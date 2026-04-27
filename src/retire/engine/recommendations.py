@@ -334,11 +334,11 @@ class RecommendationEngine:
         """Check if Roth conversions might be beneficial."""
         recommendations = []
 
-        total_balance = scenario.total_balance
+        total_balance = float(scenario.total_balance)
         if total_balance == 0:
             return recommendations
 
-        pretax_ratio = scenario.pretax_balance / total_balance
+        pretax_ratio = float(scenario.pretax_balance) / total_balance
 
         if pretax_ratio > self.HIGH_PRETAX_RATIO and not scenario.roth_conversion_strategy:
             recommendations.append(
@@ -370,7 +370,7 @@ class RecommendationEngine:
         recommendations = []
 
         # Calculate weighted average expense ratio
-        total_balance = scenario.total_balance
+        total_balance = float(scenario.total_balance)
         if total_balance == 0:
             return recommendations
 
@@ -380,7 +380,7 @@ class RecommendationEngine:
         for account in scenario.accounts:
             if hasattr(account, "expense_ratio") and account.expense_ratio is not None:
                 has_expense_data = True
-                weighted_expense += account.balance * account.expense_ratio
+                weighted_expense += float(account.balance) * account.expense_ratio
 
         if has_expense_data:
             avg_expense_ratio = weighted_expense / total_balance
@@ -413,11 +413,11 @@ class RecommendationEngine:
         """Check if emergency fund is adequate."""
         recommendations = []
 
-        monthly_expenses = scenario.annual_expenses / 12
+        monthly_expenses = float(scenario.annual_expenses) / 12
         min_emergency_fund = monthly_expenses * self.MIN_EMERGENCY_FUND_MONTHS
 
         # Check taxable accounts as proxy for emergency fund
-        taxable_balance = scenario.taxable_balance
+        taxable_balance = float(scenario.taxable_balance)
 
         if taxable_balance < min_emergency_fund:
             months_covered = taxable_balance / monthly_expenses if monthly_expenses > 0 else 0
@@ -502,15 +502,14 @@ class RecommendationEngine:
     ) -> list[Recommendation]:
         """Check for concentrated asset allocation."""
         recommendations = []
-
-        total_balance = scenario.total_balance
+        total_balance = float(scenario.total_balance)
         if total_balance == 0:
             return recommendations
 
         # Check concentration by account type
-        pretax_ratio = scenario.pretax_balance / total_balance
-        roth_ratio = scenario.roth_balance / total_balance
-        taxable_ratio = scenario.taxable_balance / total_balance
+        pretax_ratio = float(scenario.pretax_balance) / total_balance
+        roth_ratio = float(scenario.roth_balance) / total_balance
+        taxable_ratio = float(scenario.taxable_balance) / total_balance
 
         # Flag if any single account type is highly concentrated
         # and it's not optimal for the situation
@@ -694,7 +693,7 @@ class WhatIfAnalyzer:
 
         elif change_type == "reduce_spending":
             reduction_factor = 1 - (change_value / 100)
-            modified.annual_expenses = modified.annual_expenses * reduction_factor
+            modified.annual_expenses = float(modified.annual_expenses) * reduction_factor
 
         elif change_type == "delay_ss":
             new_ss_age = modified.primary.ss_claiming_age + int(change_value)

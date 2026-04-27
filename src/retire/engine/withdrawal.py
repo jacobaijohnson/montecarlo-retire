@@ -310,22 +310,33 @@ def calculate_rmd_vectorized(
     return rmds
 
 
-def get_irmaa_threshold(is_married: bool = False) -> float:
+def get_irmaa_threshold(is_married: bool = False, year: int = 2024) -> float:
     """
-    Get the first IRMAA threshold based on filing status.
+    Get the first IRMAA threshold based on filing status and year.
 
     Args:
         is_married: True for Married Filing Jointly, False for Single
+        year: Tax year for threshold lookup (defaults to 2024).
+              For years beyond the table, projects forward using CPI (~3%).
 
     Returns:
         Income threshold above which IRMAA surcharges apply
     """
-    if is_married:
-        return IRMAA_THRESHOLDS_BY_YEAR[2024]["mfj"][0][0]  # $206,000
-    return IRMAA_THRESHOLDS_BY_YEAR[2024]["single"][0][0]  # $103,000
+    latest_year = max(IRMAA_THRESHOLDS_BY_YEAR.keys())
+    if year in IRMAA_THRESHOLDS_BY_YEAR:
+        thresholds = get_irmaa_thresholds(is_married=is_married, year=year)
+        return thresholds[0][0]
+    elif year > latest_year:
+        # Project forward using ~3% CPI
+        base_threshold = get_irmaa_thresholds(is_married=is_married, year=latest_year)[0][0]
+        return base_threshold * (1.03 ** (year - latest_year))
+    else:
+        # Year before table — use earliest available
+        thresholds = get_irmaa_thresholds(is_married=is_married, year=min(IRMAA_THRESHOLDS_BY_YEAR.keys()))
+        return thresholds[0][0]
 
 
-def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
+def get_irmaa_surcharge(magi: float, is_married: bool = False, year: int = 2024) -> float:
     """
     Calculate IRMAA surcharge based on MAGI and filing status.
 
@@ -335,11 +346,12 @@ def get_irmaa_surcharge(magi: float, is_married: bool = False) -> float:
     Args:
         magi: Modified Adjusted Gross Income
         is_married: True for Married Filing Jointly, False for Single
+        year: Tax year for threshold lookup (defaults to 2024)
 
     Returns:
         Annual IRMAA surcharge amount (Part B only)
     """
-    thresholds = IRMAA_THRESHOLDS_BY_YEAR[2024]["mfj"] if is_married else IRMAA_THRESHOLDS_BY_YEAR[2024]["single"]
+    thresholds = get_irmaa_thresholds(is_married=is_married, year=year)
 
     surcharge = 0.0
     for threshold, annual_surcharge in thresholds:

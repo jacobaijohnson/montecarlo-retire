@@ -12,6 +12,8 @@ import httpx
 import pytest
 from httpx import ASGITransport
 
+pytestmark = pytest.mark.asyncio
+
 from retire.config import settings, AuthMode
 from retire.db.engine import get_db
 from retire.main import app
@@ -89,7 +91,7 @@ class TestCompareTwoScenarios:
             patch("retire.api.comparisons.SimulationResultRepository") as MockRR,
         ):
             repo_s = AsyncMock()
-            repo_s.get_by_id.side_effect = lambda sid: scenario_map.get(sid)
+            repo_s.get_by_id.side_effect = lambda sid, **kw: scenario_map.get(sid)
             MockSR.return_value = repo_s
 
             repo_r = AsyncMock()
@@ -127,7 +129,7 @@ class TestCompareTwoScenarios:
             patch("retire.api.comparisons.SimulationResultRepository") as MockRR,
         ):
             repo_s = AsyncMock()
-            repo_s.get_by_id.side_effect = lambda sid: scenario_map.get(sid)
+            repo_s.get_by_id.side_effect = lambda sid, **kw: scenario_map.get(sid)
             MockSR.return_value = repo_s
 
             # sid1 wins on success_rate; sid2 wins on median_final_balance
@@ -136,7 +138,7 @@ class TestCompareTwoScenarios:
                 sid2: _result(success_rate=0.75, median=1_500_000.0),
             }
             repo_r = AsyncMock()
-            repo_r.get_latest.side_effect = lambda sid: result_map.get(sid)
+            repo_r.get_latest.side_effect = lambda sid, **kw: result_map.get(sid)
             MockRR.return_value = repo_r
 
             async with httpx.AsyncClient(
@@ -165,7 +167,7 @@ class TestCompareTwoScenarios:
             repo_s = AsyncMock()
             # Owner-scoped get_by_id returns None for user B's scenario
             repo_s.get_by_id.side_effect = (
-                lambda sid: _scenario(user_a_sid) if sid == user_a_sid else None
+                lambda sid, **kw: _scenario(user_a_sid) if sid == user_a_sid else None
             )
             MockSR.return_value = repo_s
 

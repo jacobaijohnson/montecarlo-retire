@@ -15,6 +15,8 @@ import retire.api.rate_limit as rl_module
 from retire.api.rate_limit import RateLimiter, rate_limit
 from retire.config import settings
 
+pytestmark = pytest.mark.asyncio
+
 
 # ── Unit tests: RateLimiter class ────────────────────────────────────────────
 
@@ -68,20 +70,21 @@ class TestRateLimiterUnit:
         assert limiter.is_allowed(key_b, limit, window_seconds=60) is True
 
     def test_in_memory_store_bounded(self):
-        """Timestamps older than the cleanup window are evicted from the store."""
+        """Entries in the TTLCache are evicted after their TTL expires."""
+        from cachetools import TTLCache
+        # Use a very short TTL so we can test eviction quickly
         limiter = RateLimiter()
+        limiter._requests = TTLCache(maxsize=100_000, ttl=1)  # 1-second TTL
         key = "evict-test:127.0.0.1"
 
-        limiter.is_allowed(key, 100, window_seconds=60)
+        limiter.is_allowed(key, 100, window_seconds=1)
         assert key in limiter._requests
 
-        # Backdate the stored timestamp so it appears expired
-        limiter._requests[key] = [ts - 120 for ts in limiter._requests[key]]
-        # Force the cleanup interval to fire on the next call
-        limiter._last_cleanup = time.time() - 120
+        # Wait for the TTL to expire
+        time.sleep(1.1)
 
-        # Trigger cleanup via a different key
-        limiter.is_allowed("unrelated-key", 100, window_seconds=60)
+        # TTLCache evicts lazily on access — trigger access
+        limiter.is_allowed("unrelated-key", 100, window_seconds=1)
 
         # The expired key must have been evicted
         assert key not in limiter._requests
@@ -107,6 +110,8 @@ class TestRateLimitIntegration:
     @pytest.fixture(autouse=True)
     def _enable(self, monkeypatch):
         monkeypatch.setattr(settings, "rate_limit_enabled", True)
+        # Trust the ASGI test client's peer IP so X-Forwarded-For is honored
+        monkeypatch.setattr(settings, "trusted_proxies", ["127.0.0.1"])
 
     @pytest.fixture(autouse=True)
     def _fresh_limiter(self):

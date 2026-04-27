@@ -541,7 +541,7 @@ class RMDCalculator:
                 else self.DEFAULT_INFLATION_RATE
             )
 
-        from retire.utils.money import to_decimal, to_float, money_round, Decimal
+        from retire.utils.money import to_decimal, to_float, money_round_half_up, Decimal
 
         projections = []
         balance_d = to_decimal(initial_balance)
@@ -554,7 +554,7 @@ class RMDCalculator:
             balance_f = to_float(balance_d)
             rmd = self.calculate(age, balance_f)
             rmd_d = to_decimal(rmd)
-            real_rmd = to_float(money_round(rmd_d / cumulative_inflation_d))
+            real_rmd = to_float(money_round_half_up(rmd_d / cumulative_inflation_d))
 
             projections.append(
                 {

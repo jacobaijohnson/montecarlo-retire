@@ -110,12 +110,6 @@ class TestRetireErrorStrRepresentation:
 # post-P1.3: test_str_overrides_removed_no_op_was_dropped
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(
-    reason="post-P1.3: redundant __str__ overrides not yet removed from subclasses. "
-           "Each subclass has its own __str__ that duplicates RetireError.__str__. "
-           "Post-fix should remove them, leaving only the base class definition.",
-    strict=True,
-)
 def test_str_overrides_removed_no_op_was_dropped():
     """
     Post-P1.3: Only RetireError should define __str__. Subclasses that merely

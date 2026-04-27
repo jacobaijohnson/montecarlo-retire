@@ -310,3 +310,25 @@ def create_person_with_age(current_age: int, **kwargs) -> Person:
     defaults["ss_claiming_age"] = ss_claiming_age
 
     return Person(birth_date=birth_date, **defaults)
+
+
+# ── Auth fixtures for API tests ──────────────────────────────────────────────
+
+
+@pytest.fixture(autouse=True)
+def _local_auth_mode(monkeypatch):
+    """Force LOCAL auth mode for all tests so API endpoints don't require tokens.
+
+    In LOCAL mode, require_auth() returns a mock local user without checking
+    for a Bearer token. This allows TestClient-based tests to hit protected
+    endpoints without generating JWTs.
+    """
+    from retire.config import settings, AuthMode
+    monkeypatch.setattr(settings, "auth_mode", AuthMode.LOCAL)
+
+
+@pytest.fixture(autouse=True)
+def _disable_rate_limit(monkeypatch):
+    """Disable rate limiting for all tests."""
+    from retire.config import settings
+    monkeypatch.setattr(settings, "rate_limit_enabled", False)

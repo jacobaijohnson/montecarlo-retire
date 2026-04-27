@@ -570,7 +570,7 @@ class SocialSecurityCalculator:
         Returns:
             Net Present Value of all benefits
         """
-        from retire.utils.money import to_decimal, to_float, money_round, Decimal
+        from retire.utils.money import to_decimal, to_float, money_round_half_up, Decimal
 
         annual_benefit_d = to_decimal(monthly_benefit) * Decimal("12")
         npv = Decimal("0")
@@ -583,7 +583,7 @@ class SocialSecurityCalculator:
             npv += annual_benefit_d / discount_factor
             annual_benefit_d *= cola
 
-        return to_float(money_round(npv))
+        return to_float(money_round_half_up(npv))
 
     def calculate_spousal_benefit(
         self,

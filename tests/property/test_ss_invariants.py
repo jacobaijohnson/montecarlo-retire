@@ -28,10 +28,13 @@ def test_pia_monotonically_non_decreasing(aime_low, delta):
 )
 def test_spousal_benefit_lte_half_primary_pia(higher_earner_pia, lower_earner_pia, claiming_age):
     """
-    Spousal benefit never exceeds 50% of the primary earner's PIA.
+    The returned benefit never exceeds the greater of:
+      - 50% of the higher earner's PIA (the spousal component), or
+      - the lower earner's own benefit (which includes DRCs if claiming > FRA).
 
-    Social Security rules: the maximum spousal benefit at FRA is 50% of the
-    worker's PIA. Early claiming reduces it further; it cannot go above 50%.
+    calculate_spousal_benefit returns max(own_benefit, spousal_benefit).
+    When the lower earner's own benefit with DRCs exceeds 50% of the higher
+    earner's PIA, the returned value can be above 50%.
     """
     calc = SocialSecurityCalculator(birth_year=1960)
     spousal = calc.calculate_spousal_benefit(
@@ -39,7 +42,9 @@ def test_spousal_benefit_lte_half_primary_pia(higher_earner_pia, lower_earner_pi
         lower_earner_pia=lower_earner_pia,
         claiming_age=claiming_age,
     )
-    assert spousal <= higher_earner_pia * 0.50 + 0.01
+    own_benefit = calc.calculate_benefit_at_age(lower_earner_pia, claiming_age)
+    upper_bound = max(higher_earner_pia * 0.50, own_benefit) + 0.01
+    assert spousal <= upper_bound
 
 
 @settings(max_examples=100, deadline=None)

@@ -255,7 +255,7 @@ class Scenario(BaseModel):
         """Sum of all account balances (cached)."""
         cache_key = "total"
         if cache_key not in self._balance_cache:
-            self._balance_cache[cache_key] = sum(a.balance for a in self.accounts)
+            self._balance_cache[cache_key] = float(sum(a.balance for a in self.accounts))
         return self._balance_cache[cache_key]
 
     @property
@@ -263,7 +263,7 @@ class Scenario(BaseModel):
         """Sum of pre-tax account balances (cached)."""
         cache_key = "pretax"
         if cache_key not in self._balance_cache:
-            self._balance_cache[cache_key] = sum(a.balance for a in self.accounts if a.is_pretax)
+            self._balance_cache[cache_key] = float(sum(a.balance for a in self.accounts if a.is_pretax))
         return self._balance_cache[cache_key]
 
     @property
@@ -271,7 +271,7 @@ class Scenario(BaseModel):
         """Sum of Roth account balances (cached)."""
         cache_key = "roth"
         if cache_key not in self._balance_cache:
-            self._balance_cache[cache_key] = sum(a.balance for a in self.accounts if a.is_roth)
+            self._balance_cache[cache_key] = float(sum(a.balance for a in self.accounts if a.is_roth))
         return self._balance_cache[cache_key]
 
     @property
@@ -281,9 +281,9 @@ class Scenario(BaseModel):
 
         cache_key = "taxable"
         if cache_key not in self._balance_cache:
-            self._balance_cache[cache_key] = sum(
+            self._balance_cache[cache_key] = float(sum(
                 a.balance for a in self.accounts if a.account_type == AccountType.TAXABLE_BROKERAGE
-            )
+            ))
         return self._balance_cache[cache_key]
 
     @property
@@ -293,9 +293,9 @@ class Scenario(BaseModel):
 
         cache_key = "hsa"
         if cache_key not in self._balance_cache:
-            self._balance_cache[cache_key] = sum(
+            self._balance_cache[cache_key] = float(sum(
                 a.balance for a in self.accounts if a.account_type == AccountType.HSA
-            )
+            ))
         return self._balance_cache[cache_key]
 
     @property

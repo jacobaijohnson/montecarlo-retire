@@ -386,7 +386,7 @@ class TaxEngine:
         Returns:
             Total federal tax
         """
-        from retire.utils.money import to_decimal, to_float, money_round, Decimal
+        from retire.utils.money import to_decimal, to_float, money_round_half_up, Decimal
 
         d_inflation = to_decimal(self.inflation_rate)
         inflation_factor = (Decimal("1") + d_inflation) ** year_offset
@@ -463,7 +463,7 @@ class TaxEngine:
         amt = compute_amt(amti_proxy, self.filing_status)
         tax = max(tax, to_decimal(str(amt)))
 
-        return to_float(money_round(tax))
+        return to_float(money_round_half_up(tax))
 
     def calculate_federal_tax_vectorized(
         self,
@@ -618,6 +618,7 @@ class TaxEngine:
         ss_income: float,
         other_income: float,
         year_offset: int = 0,
+        tax_exempt_interest: float = 0.0,
     ) -> float:
         """
         Calculate how much Social Security is taxable.
@@ -629,14 +630,15 @@ class TaxEngine:
             ss_income: Total Social Security benefits
             other_income: Other taxable income (before SS)
             year_offset: Years from base year
+            tax_exempt_interest: Tax-exempt interest (e.g., muni bonds)
 
         Returns:
             Taxable portion of Social Security
         """
         inflation_factor = (1 + self.inflation_rate) ** year_offset
 
-        # Provisional income
-        provisional = other_income + 0.5 * ss_income
+        # Provisional income (includes tax-exempt interest per IRS formula)
+        provisional = other_income + tax_exempt_interest + 0.5 * ss_income
 
         threshold_1 = self.ss_tax_threshold_1 * inflation_factor
         threshold_2 = self.ss_tax_threshold_2 * inflation_factor

@@ -326,11 +326,11 @@ class Simulator:
                 spouse_birth_year=scenario.primary.birth_date.year,
             )
             # Track spouse's proportional share of pre-tax accounts
-            spouse_pretax = sum(
+            spouse_pretax = float(sum(
                 a.balance
                 for a in scenario.accounts
                 if a.is_pretax and a.owner == "spouse"
-            )
+            ))
             total_pretax = scenario.pretax_balance
             self._spouse_pretax_ratio = (
                 spouse_pretax / total_pretax if total_pretax > 0 else 0.0
@@ -384,7 +384,7 @@ class Simulator:
         elif strategy_type == WithdrawalStrategyType.FIXED_DOLLAR:
             self.withdrawal_strategy = get_withdrawal_strategy(
                 strategy_type,
-                annual_amount=scenario.annual_expenses,
+                annual_amount=float(scenario.annual_expenses),
             )
         elif strategy_type == WithdrawalStrategyType.VARIABLE_PERCENTAGE:
             self.withdrawal_strategy = VariablePercentageStrategy(
@@ -421,38 +421,38 @@ class Simulator:
         ]
 
         # Pre-compute initial allocation proportions for rebalancing
-        init_total = sum(a.balance for a in scenario.accounts)
+        init_total = float(sum(a.balance for a in scenario.accounts))
         if init_total > 0:
             self._init_pretax_pct = (
-                sum(
+                float(sum(
                     a.balance
                     for a in scenario.accounts
                     if a.account_type.value in ("traditional_401k", "traditional_ira")
-                )
+                ))
                 / init_total
             )
             self._init_roth_pct = (
-                sum(
+                float(sum(
                     a.balance
                     for a in scenario.accounts
                     if a.account_type.value in ("roth_ira", "roth_401k")
-                )
+                ))
                 / init_total
             )
             self._init_taxable_pct = (
-                sum(
+                float(sum(
                     a.balance
                     for a in scenario.accounts
                     if a.account_type.value == "taxable_brokerage"
-                )
+                ))
                 / init_total
             )
             self._init_hsa_pct = (
-                sum(
+                float(sum(
                     a.balance
                     for a in scenario.accounts
                     if a.account_type.value == "hsa"
-                )
+                ))
                 / init_total
             )
         else:
@@ -571,7 +571,7 @@ class Simulator:
                     calc = LifetimeIncomeCalculator()
 
                     # Calculate target income based on strategy
-                    annual_spending = scenario.annual_expenses
+                    annual_spending = float(scenario.annual_expenses)
                     if self._annuity_strategy == AnnuityStrategy.INCOME_FLOOR:
                         # Cover essential expenses
                         target_income = annual_spending * self._essential_expenses_ratio
@@ -1294,11 +1294,11 @@ class Simulator:
 
             # FICA payroll-tax deduction during accumulation
             if not is_retired:
-                total_contrib = sum(
+                total_contrib = float(sum(
                     a.annual_contribution
                     for a in self.scenario.accounts
                     if a.owner == "primary"
-                )
+                ))
                 if total_contrib > 0:
                     fica_result = calculate_fica(
                         gross_wages=total_contrib
@@ -1429,8 +1429,8 @@ class Simulator:
         """Get initial cost basis for taxable accounts."""
         for account in self.scenario.accounts:
             if account.account_type == AccountType.TAXABLE_BROKERAGE:
-                return account.cost_basis
-        return 0
+                return float(account.cost_basis)
+        return 0.0
 
     def _calculate_weighted_expense_ratio(
         self,
@@ -1498,7 +1498,7 @@ class Simulator:
                 return 0.0
 
             weighted_sum = sum(
-                account.balance * getattr(account, "expense_ratio", 0.0)
+                float(account.balance) * getattr(account, "expense_ratio", 0.0)
                 for account in self.scenario.accounts
             )
             return weighted_sum / total_balance
@@ -1537,12 +1537,12 @@ class Simulator:
         Returns:
             Tuple of (new_pretax, new_roth, new_taxable, new_hsa, new_cost_basis)
         """
-        # Calculate contributions
-        pretax_contrib = 0
-        roth_contrib = 0
-        taxable_contrib = 0
-        hsa_contrib = 0
-        employer_match = 0
+        # Calculate contributions (use float to avoid Decimal/numpy mixing)
+        pretax_contrib = 0.0
+        roth_contrib = 0.0
+        taxable_contrib = 0.0
+        hsa_contrib = 0.0
+        employer_match = 0.0
 
         for account in self.scenario.accounts:
             if account.owner != "primary":
@@ -1560,8 +1560,8 @@ class Simulator:
                 # No contribution for this account this year
                 continue
 
-            contrib = account.annual_contribution
-            match = account.calculate_employer_match()
+            contrib = float(account.annual_contribution)
+            match = float(account.calculate_employer_match())
 
             if account.account_type == AccountType.TRADITIONAL_401K:
                 pretax_contrib += contrib + match
@@ -2236,7 +2236,7 @@ class Simulator:
 
                 # Spending flexibility score
                 spending_flexibility = calculate_spending_flexibility_score(
-                    total_balances, withdrawals, self.scenario.annual_expenses
+                    total_balances, withdrawals, float(self.scenario.annual_expenses)
                 )
             except Exception:
                 # If modern metrics fail, continue with basic metrics

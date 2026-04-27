@@ -171,50 +171,34 @@ class TestExtractFromText:
 class TestExtractFromPdf:
     def test_nonexistent_file_returns_error_note(self) -> None:
         p = DocumentProcessor()
-        result = p.extract_from_pdf("/nonexistent/path/file.pdf")
-        assert any("not found" in note.lower() or "error" in note.lower()
-                   for note in result.extraction_notes)
-        assert result.confidence == 0.0
+        with pytest.raises(FileNotFoundError, match="not found"):
+            p.extract_from_pdf("/nonexistent/path/file.pdf")
 
     def test_path_traversal_rejected(self, tmp_path: Path) -> None:
         """File outside allowed (tempdir) directory must be rejected."""
-        # Write a fake PDF with magic bytes in /tmp subdir first
         safe_pdf = tmp_path / "safe.pdf"
         safe_pdf.write_bytes(PDF_MAGIC + b"\n%fake content")
 
         p = DocumentProcessor()
-        # Attempt path outside tempdir (e.g. user home) — should be rejected
         outside_path = str(Path.home() / "outside.pdf")
-        result = p.extract_from_pdf(outside_path)
-        # Should fail with "not found" or "outside allowed directory" note
-        notes_combined = " ".join(result.extraction_notes).lower()
-        assert (
-            "not found" in notes_combined
-            or "outside" in notes_combined
-            or "error" in notes_combined
-        )
+        with pytest.raises((FileNotFoundError, ValueError)):
+            p.extract_from_pdf(outside_path)
 
     def test_non_pdf_extension_rejected(self, tmp_path: Path) -> None:
         """Files without .pdf extension must be rejected."""
         bad_file = tmp_path / "statement.txt"
         bad_file.write_text("not a pdf")
         p = DocumentProcessor()
-        result = p.extract_from_pdf(str(bad_file))
-        notes_combined = " ".join(result.extraction_notes).lower()
-        assert (
-            "pdf" in notes_combined
-            or "error" in notes_combined
-            or "expected" in notes_combined
-        )
+        with pytest.raises(ValueError, match="magic bytes"):
+            p.extract_from_pdf(str(bad_file))
 
     def test_pdf_magic_bytes_required(self, tmp_path: Path) -> None:
-        """A file with .pdf extension but invalid magic bytes is handled gracefully."""
+        """A file with .pdf extension but invalid magic bytes is rejected."""
         bad_pdf = tmp_path / "bad.pdf"
         bad_pdf.write_bytes(b"\x00\x00NOTPDF content here")
         p = DocumentProcessor()
-        # Should return a result (not crash) — may succeed or show error
-        result = p.extract_from_pdf(str(bad_pdf))
-        assert isinstance(result, ExtractedData)
+        with pytest.raises(ValueError, match="magic bytes"):
+            p.extract_from_pdf(str(bad_pdf))
 
     def test_valid_real_pdf_in_tmpdir(self, tmp_path: Path) -> None:
         """Minimal synthetic PDF in tmp_path succeeds (pypdf optional)."""

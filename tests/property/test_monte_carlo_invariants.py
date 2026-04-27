@@ -122,12 +122,13 @@ def test_sequential_parallel_parity(seed: int) -> None:
     """
     from datetime import date
     from retire.engine.simulator import Simulator, SimulationConfig
-    from retire.models.scenario import (
-        Scenario, PersonalInfo, RetirementAccount, AccountType,
-    )
+    from retire.models.scenario import Scenario
+    from retire.models.person import Person
+    from retire.models.account import Account, AccountType
 
     birth = date(1970, 1, 1)
-    person = PersonalInfo(
+    person = Person(
+        name="Test User",
         birth_date=birth,
         retirement_age=65,
         life_expectancy=90,
@@ -135,7 +136,8 @@ def test_sequential_parallel_parity(seed: int) -> None:
         ss_claiming_age=67,
     )
     accounts = [
-        RetirementAccount(
+        Account(
+            name="401k",
             account_type=AccountType.TRADITIONAL_401K,
             balance=500_000,
             annual_contribution=20_000,
@@ -143,6 +145,7 @@ def test_sequential_parallel_parity(seed: int) -> None:
         )
     ]
     scenario = Scenario(
+        name="Test Scenario",
         primary=person,
         accounts=accounts,
         annual_expenses=60_000,

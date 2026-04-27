@@ -93,11 +93,6 @@ def test_cors_middleware_exposes_x_request_id_header(app):
 # test_request_id_middleware_attaches_id (post-P7.1)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(
-    reason="post-P7.1: RequestID middleware not yet wired in retire.main — "
-           "X-Request-ID header not attached to responses.",
-    strict=True,
-)
 def test_request_id_middleware_attaches_id(app):
     """
     After P7.1 the RequestIDMiddleware must attach an X-Request-ID header

@@ -516,7 +516,7 @@ class TestFICAIntegration:
     def test_fica_above_wage_base(self):
         """OASDI capped above wage base."""
         result = calculate_fica(gross_wages=300_000)
-        max_oasdi = 168_600 * 0.062
+        max_oasdi = 176_100 * 0.062  # 2025 SS wage base
         assert result.employee_oasdi <= max_oasdi + 1.0
         assert result.employee_medicare > 0
 
