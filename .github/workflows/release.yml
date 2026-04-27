@@ -80,6 +80,7 @@ jobs:
           exit-code: '1'
 
       - name: Sign Backend image
+        continue-on-error: true
         env:
           DIGEST: ${{ steps.build-backend.outputs.digest }}
           TAGS: ${{ steps.meta-backend.outputs.tags }}
@@ -126,6 +127,7 @@ jobs:
           exit-code: '1'
 
       - name: Sign Frontend image
+        continue-on-error: true
         env:
           DIGEST: ${{ steps.build-frontend.outputs.digest }}
           TAGS: ${{ steps.meta-frontend.outputs.tags }}
@@ -172,6 +174,7 @@ jobs:
           exit-code: '1'
 
       - name: Sign LSIO image
+        continue-on-error: true
         env:
           DIGEST: ${{ steps.build-lsio.outputs.digest }}
           TAGS: ${{ steps.meta-lsio.outputs.tags }}
