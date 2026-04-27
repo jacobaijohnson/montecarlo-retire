@@ -71,6 +71,9 @@ jobs:
 
       - name: Trivy scan Backend image
         uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend@${{ steps.build-backend.outputs.digest }}"
           severity: CRITICAL,HIGH
@@ -114,6 +117,9 @@ jobs:
 
       - name: Trivy scan Frontend image
         uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend@${{ steps.build-frontend.outputs.digest }}"
           severity: CRITICAL,HIGH
@@ -157,6 +163,9 @@ jobs:
 
       - name: Trivy scan LSIO image
         uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8  # v0.24.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build-lsio.outputs.digest }}"
           severity: CRITICAL,HIGH
