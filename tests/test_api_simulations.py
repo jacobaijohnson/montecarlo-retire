@@ -1,4 +1,9 @@
-"""Comprehensive API tests for simulation endpoints."""
+"""Comprehensive API tests for simulation endpoints.
+
+The run_simulation endpoint was refactored to enqueue a background job
+(returning 202 + job_id) instead of running the simulation inline.
+Tests are updated to match the current API contract.
+"""
 
 import uuid
 from datetime import datetime
@@ -8,12 +13,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from retire.main import app
-from retire.models.simulation import SimulationResult, SimulationRun, YearlySnapshot
 
 client = TestClient(app)
 
 
-# Fixtures
+# ── Fixtures ─────────────────────────────────────────────────────────────────
 
 
 @pytest.fixture
@@ -52,98 +56,6 @@ def mock_scenario_orm():
 
 
 @pytest.fixture
-def mock_yearly_snapshot():
-    """Create a mock yearly snapshot."""
-    return YearlySnapshot(
-        year=2024,
-        age=65,
-        pretax_balance=500000.0,
-        roth_balance=150000.0,
-        taxable_balance=200000.0,
-        hsa_balance=50000.0,
-        contributions=0,
-        withdrawals=40000.0,
-        social_security_primary=25000.0,
-        federal_tax=8000.0,
-        state_tax=2000.0,
-        investment_return_rate=0.07,
-        inflation_rate=0.03,
-        real_balance=850000.0,
-        spending_power=55000.0,
-    )
-
-
-@pytest.fixture
-def mock_simulation_run(mock_yearly_snapshot):
-    """Create a mock simulation run."""
-    snapshots = []
-    for year_offset in range(30):
-        snapshot = YearlySnapshot(
-            year=2024 + year_offset,
-            age=65 + year_offset,
-            pretax_balance=max(0, 500000.0 - year_offset * 15000),
-            roth_balance=max(0, 150000.0 - year_offset * 5000),
-            taxable_balance=max(0, 200000.0 - year_offset * 6000),
-            hsa_balance=max(0, 50000.0 - year_offset * 1500),
-            withdrawals=40000.0,
-            social_security_primary=25000.0,
-            investment_return_rate=0.07,
-            inflation_rate=0.03,
-        )
-        snapshots.append(snapshot)
-
-    return SimulationRun(
-        run_id=1,
-        yearly_snapshots=snapshots,
-        success=True,
-        years_lasted=30,
-        final_balance=250000.0,
-        legacy_amount=250000.0,
-    )
-
-
-@pytest.fixture
-def mock_simulation_result(mock_simulation_run):
-    """Create a mock simulation result with realistic data."""
-    years = list(range(30))
-    base_balance = 900000.0
-
-    return SimulationResult(
-        scenario_id="test-scenario-id",
-        scenario_name="Test Retirement Scenario",
-        num_simulations=1000,
-        simulation_years=30,
-        success_rate=0.85,
-        median_years_lasted=28.5,
-        median_final_balance=450000.0,
-        mean_final_balance=520000.0,
-        percentile_5_balance=50000.0,
-        percentile_10_balance=100000.0,
-        percentile_25_balance=250000.0,
-        percentile_75_balance=650000.0,
-        percentile_90_balance=850000.0,
-        percentile_95_balance=1000000.0,
-        median_legacy=400000.0,
-        mean_legacy=480000.0,
-        years=years,
-        balance_p5=[base_balance * (0.9**i) * 0.3 for i in years],
-        balance_p10=[base_balance * (0.92**i) * 0.4 for i in years],
-        balance_p25=[base_balance * (0.95**i) * 0.6 for i in years],
-        balance_p50=[base_balance * (0.97**i) * 0.8 for i in years],
-        balance_p75=[base_balance * (0.99**i) for i in years],
-        balance_p90=[base_balance * (1.01**i) * 1.1 for i in years],
-        balance_p95=[base_balance * (1.03**i) * 1.2 for i in years],
-        withdrawal_p25=[35000.0 * (1.03**i) for i in years],
-        withdrawal_p50=[40000.0 * (1.03**i) for i in years],
-        withdrawal_p75=[45000.0 * (1.03**i) for i in years],
-        sample_runs=[mock_simulation_run],
-        average_withdrawal=42000.0,
-        average_effective_tax_rate=0.18,
-        rmd_stress_years=[],
-    )
-
-
-@pytest.fixture
 def mock_simulation_result_orm():
     """Create a mock simulation result ORM object for get_latest endpoint."""
     mock = MagicMock()
@@ -160,170 +72,101 @@ def mock_simulation_result_orm():
     return mock
 
 
-@pytest.fixture
-def mock_pydantic_scenario():
-    """Create a mock Pydantic scenario model."""
-    mock = MagicMock()
-    mock.name = "Test Retirement Scenario"
-    # Numeric attributes required by memory_guardrails.check_memory_budget
-    mock.primary.life_expectancy = 95
-    mock.primary.current_age = 45
-    mock.primary.retirement_age = 65
-    return mock
-
-
-# POST /api/simulations/{scenario_id}/run - Run Simulation
+# ── POST /api/v1/simulations/{scenario_id}/run ──────────────────────────────
+#
+# The endpoint now enqueues a background job and returns 202 with:
+#   { "job_id": "<uuid>", "status_url": "/jobs/<uuid>", "stream_url": "/jobs/<uuid>/stream" }
 
 
 class TestRunSimulation:
-    """Tests for POST /api/simulations/{scenario_id}/run endpoint."""
+    """Tests for POST /api/v1/simulations/{scenario_id}/run endpoint."""
 
-    def test_run_simulation_valid_scenario(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test running simulation with valid scenario returns correct response."""
+    def test_run_simulation_returns_202_with_job_id(self, mock_scenario_orm):
+        """Test that running a simulation enqueues a job and returns 202."""
         scenario_id = mock_scenario_orm.id
+        fake_job_id = str(uuid.uuid4())
 
         with (
             patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
             MockScenarioRepo.return_value = mock_scenario_repo
-
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
-            assert response.status_code == 200
+            assert response.status_code == 202
             data = response.json()
-            assert data["scenario_id"] == scenario_id
-            assert data["scenario_name"] == "Test Retirement Scenario"
-            assert data["num_simulations"] == 1000
-            assert data["success_rate"] == 0.85
+            assert data["job_id"] == fake_job_id
+            assert data["status_url"] == f"/jobs/{fake_job_id}"
+            assert data["stream_url"] == f"/jobs/{fake_job_id}/stream"
 
-    def test_run_simulation_response_structure(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test that simulation response contains all required fields."""
+    def test_run_simulation_response_structure(self, mock_scenario_orm):
+        """Test that the 202 response contains all required fields."""
         scenario_id = mock_scenario_orm.id
+        fake_job_id = str(uuid.uuid4())
 
         with (
             patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
             MockScenarioRepo.return_value = mock_scenario_repo
-
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(f"/api/v1/simulations/{scenario_id}/run")
 
-            assert response.status_code == 200
+            assert response.status_code == 202
             data = response.json()
+            assert set(data.keys()) == {"job_id", "status_url", "stream_url"}
 
-            # Verify all required fields in response
-            assert "scenario_id" in data
-            assert "scenario_name" in data
-            assert "num_simulations" in data
-            assert "success_rate" in data
-            assert "median_final_balance" in data
-            assert "percentile_5_balance" in data
-            assert "percentile_95_balance" in data
-            assert "average_withdrawal" in data
-            assert "average_tax_rate" in data
-
-    def test_run_simulation_custom_num_simulations(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test running simulation with custom num_simulations parameter."""
+    def test_run_simulation_passes_custom_num_simulations(self, mock_scenario_orm):
+        """Test that custom num_simulations is forwarded to the job payload."""
         scenario_id = mock_scenario_orm.id
-        custom_num_simulations = 500
+        fake_job_id = str(uuid.uuid4())
 
         with (
             patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
-            patch("retire.api.simulations.SimulationConfig") as MockConfig,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
             MockScenarioRepo.return_value = mock_scenario_repo
-
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulation_result.num_simulations = custom_num_simulations
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
                 f"/api/v1/simulations/{scenario_id}/run",
-                json={"num_simulations": custom_num_simulations},
+                json={"num_simulations": 500},
             )
 
-            assert response.status_code == 200
-            data = response.json()
-            assert data["num_simulations"] == custom_num_simulations
+            assert response.status_code == 202
+            # Verify enqueue_job was called with the custom num_simulations in payload
+            call_kwargs = mock_enqueue.call_args
+            payload = call_kwargs.kwargs.get("payload") or call_kwargs[1].get("payload")
+            assert payload["num_simulations"] == 500
 
-            # Verify SimulationConfig was created with custom num_simulations
-            MockConfig.assert_called_once()
-            call_kwargs = MockConfig.call_args.kwargs
-            assert call_kwargs["num_simulations"] == custom_num_simulations
-
-    def test_run_simulation_with_random_seed(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test running simulation with random seed for reproducibility."""
+    def test_run_simulation_passes_random_seed(self, mock_scenario_orm):
+        """Test that random_seed is forwarded to the job payload."""
         scenario_id = mock_scenario_orm.id
-        random_seed = 42
+        fake_job_id = str(uuid.uuid4())
 
         with (
             patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
-            patch("retire.api.simulations.SimulationConfig") as MockConfig,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
             MockScenarioRepo.return_value = mock_scenario_repo
 
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
-
             response = client.post(
-                f"/api/v1/simulations/{scenario_id}/run", json={"random_seed": random_seed}
+                f"/api/v1/simulations/{scenario_id}/run",
+                json={"random_seed": 42},
             )
 
-            assert response.status_code == 200
-
-            # Verify SimulationConfig was created with random_seed
-            MockConfig.assert_called_once()
-            call_kwargs = MockConfig.call_args.kwargs
-            assert call_kwargs["random_seed"] == random_seed
+            assert response.status_code == 202
+            call_kwargs = mock_enqueue.call_args
+            payload = call_kwargs.kwargs.get("payload") or call_kwargs[1].get("payload")
+            assert payload["random_seed"] == 42
 
     def test_run_simulation_invalid_scenario_id_returns_404(self):
         """Test running simulation with invalid scenario ID returns 404."""
@@ -351,79 +194,68 @@ class TestRunSimulation:
 
             assert response.status_code == 404
 
-    def test_run_simulation_saves_result(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test that simulation result is saved to repository."""
+    def test_run_simulation_enqueues_job(self, mock_scenario_orm):
+        """Test that enqueue_job is called with correct arguments."""
         scenario_id = mock_scenario_orm.id
+        fake_job_id = str(uuid.uuid4())
+
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+        ):
+            mock_scenario_repo = AsyncMock()
+            mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
+            MockScenarioRepo.return_value = mock_scenario_repo
+
+            client.post(f"/api/v1/simulations/{scenario_id}/run")
+
+            mock_enqueue.assert_called_once()
+            call_kwargs = mock_enqueue.call_args
+            payload = call_kwargs.kwargs.get("payload") or call_kwargs[1].get("payload")
+            assert payload["scenario_id"] == scenario_id
+            assert "num_simulations" in payload
+
+    def test_run_simulation_default_parameters(self, mock_scenario_orm):
+        """Test that default simulation parameters are used when none specified."""
+        scenario_id = mock_scenario_orm.id
+        fake_job_id = str(uuid.uuid4())
+
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+        ):
+            mock_scenario_repo = AsyncMock()
+            mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
+            MockScenarioRepo.return_value = mock_scenario_repo
+
+            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
+
+            assert response.status_code == 202
+            call_kwargs = mock_enqueue.call_args
+            payload = call_kwargs.kwargs.get("payload") or call_kwargs[1].get("payload")
+            assert payload["num_simulations"] == 1000  # default
+            assert payload["sampling_method"] == "latin_hypercube"  # default
+            assert payload["distribution_type"] == "log_normal"  # default
+
+
+# ── GET /api/v1/simulations/{scenario_id}/latest ────────────────────────────
+
+
+class TestGetLatestSimulation:
+    """Tests for GET /api/v1/simulations/{scenario_id}/latest endpoint."""
+
+    def test_get_latest_simulation_success(self, mock_simulation_result_orm):
+        """Test getting latest simulation result returns correct data."""
+        scenario_id = str(uuid.uuid4())
 
         with (
             patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
         ):
             mock_scenario_repo = AsyncMock()
-            mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
+            mock_scenario_repo.get_by_id.return_value = MagicMock()  # scenario exists
             MockScenarioRepo.return_value = mock_scenario_repo
 
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
-
-            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
-
-            assert response.status_code == 200
-            # Verify save was called with correct arguments
-            mock_result_repo.save.assert_called_once_with(scenario_id, mock_simulation_result)
-
-    def test_run_simulation_success_rate_values(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test simulation with different success rate scenarios."""
-        scenario_id = mock_scenario_orm.id
-
-        for success_rate in [0.0, 0.5, 0.75, 0.9, 1.0]:
-            mock_simulation_result.success_rate = success_rate
-
-            with (
-                patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-                patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-                patch("retire.api.simulations.Simulator") as MockSimulator,
-            ):
-                mock_scenario_repo = AsyncMock()
-                mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-                mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
-                MockScenarioRepo.return_value = mock_scenario_repo
-
-                mock_result_repo = AsyncMock()
-                MockResultRepo.return_value = mock_result_repo
-
-                mock_simulator_instance = MagicMock()
-                mock_simulator_instance.run.return_value = mock_simulation_result
-                MockSimulator.return_value = mock_simulator_instance
-
-                response = client.post(f"/api/v1/simulations/{scenario_id}/run")
-
-                assert response.status_code == 200
-                data = response.json()
-                assert data["success_rate"] == success_rate
-
-
-# GET /api/simulations/{scenario_id}/latest - Get Latest Simulation
-
-
-class TestGetLatestSimulation:
-    """Tests for GET /api/simulations/{scenario_id}/latest endpoint."""
-
-    def test_get_latest_simulation_success(self, mock_simulation_result_orm):
-        """Test getting latest simulation result returns correct response."""
-        scenario_id = str(uuid.uuid4())
-
-        with patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo:
             mock_result_repo = AsyncMock()
             mock_result_repo.get_latest.return_value = mock_simulation_result_orm
             MockResultRepo.return_value = mock_result_repo
@@ -435,15 +267,19 @@ class TestGetLatestSimulation:
             assert data["scenario_id"] == scenario_id
             assert data["num_simulations"] == 1000
             assert data["success_rate"] == 0.85
-            assert data["median_final_balance"] == 450000.0
-            assert "run_at" in data
-            assert "detailed_results" in data
 
     def test_get_latest_simulation_response_structure(self, mock_simulation_result_orm):
-        """Test that latest simulation response has correct structure."""
+        """Test that latest simulation response contains all required fields."""
         scenario_id = str(uuid.uuid4())
 
-        with patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo:
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+        ):
+            mock_scenario_repo = AsyncMock()
+            mock_scenario_repo.get_by_id.return_value = MagicMock()
+            MockScenarioRepo.return_value = mock_scenario_repo
+
             mock_result_repo = AsyncMock()
             mock_result_repo.get_latest.return_value = mock_simulation_result_orm
             MockResultRepo.return_value = mock_result_repo
@@ -453,21 +289,25 @@ class TestGetLatestSimulation:
             assert response.status_code == 200
             data = response.json()
 
-            # Verify all expected fields are present
-            assert "scenario_id" in data
-            assert "run_at" in data
-            assert "num_simulations" in data
-            assert "success_rate" in data
-            assert "median_final_balance" in data
-            assert "percentile_5_balance" in data
-            assert "percentile_95_balance" in data
-            assert "detailed_results" in data
+            required_fields = {
+                "scenario_id", "run_at", "num_simulations", "success_rate",
+                "median_final_balance", "percentile_5_balance",
+                "percentile_95_balance", "detailed_results",
+            }
+            assert required_fields.issubset(set(data.keys()))
 
     def test_get_latest_simulation_no_results_returns_404(self):
-        """Test getting latest simulation when no results exist returns 404."""
+        """Test getting latest simulation when none exist returns 404."""
         scenario_id = str(uuid.uuid4())
 
-        with patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo:
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+        ):
+            mock_scenario_repo = AsyncMock()
+            mock_scenario_repo.get_by_id.return_value = MagicMock()
+            MockScenarioRepo.return_value = mock_scenario_repo
+
             mock_result_repo = AsyncMock()
             mock_result_repo.get_latest.return_value = None
             MockResultRepo.return_value = mock_result_repo
@@ -480,12 +320,14 @@ class TestGetLatestSimulation:
 
     def test_get_latest_simulation_nonexistent_scenario(self):
         """Test getting latest simulation for nonexistent scenario returns 404."""
-        with patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo:
-            mock_result_repo = AsyncMock()
-            mock_result_repo.get_latest.return_value = None
-            MockResultRepo.return_value = mock_result_repo
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+        ):
+            mock_scenario_repo = AsyncMock()
+            mock_scenario_repo.get_by_id.return_value = None
+            MockScenarioRepo.return_value = mock_scenario_repo
 
-            response = client.get("/api/v1/simulations/nonexistent-scenario/latest")
+            response = client.get("/api/v1/simulations/nonexistent-id/latest")
 
             assert response.status_code == 404
 
@@ -493,7 +335,14 @@ class TestGetLatestSimulation:
         """Test that run_at is returned in ISO format."""
         scenario_id = str(uuid.uuid4())
 
-        with patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo:
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+        ):
+            mock_scenario_repo = AsyncMock()
+            mock_scenario_repo.get_by_id.return_value = MagicMock()
+            MockScenarioRepo.return_value = mock_scenario_repo
+
             mock_result_repo = AsyncMock()
             mock_result_repo.get_latest.return_value = mock_simulation_result_orm
             MockResultRepo.return_value = mock_result_repo
@@ -502,50 +351,42 @@ class TestGetLatestSimulation:
 
             assert response.status_code == 200
             data = response.json()
-            # Verify run_at is in ISO format
             assert "T" in data["run_at"]
             assert data["run_at"] == "2024-06-15T14:30:00"
 
 
-# Integration Tests
+# ── Integration Tests ────────────────────────────────────────────────────────
 
 
 class TestSimulationIntegration:
     """Integration tests for simulation workflow."""
 
-    def test_run_then_get_latest(
-        self,
-        mock_scenario_orm,
-        mock_simulation_result,
-        mock_pydantic_scenario,
-        mock_simulation_result_orm,
-    ):
-        """Test running simulation then getting latest result."""
-        scenario_id = mock_scenario_orm.id
+    def test_enqueue_then_get_latest(self, mock_simulation_result_orm):
+        """Test enqueuing a simulation then getting latest result."""
+        scenario_id = str(uuid.uuid4())
+        fake_job_id = str(uuid.uuid4())
 
-        # First, run simulation
+        # First, enqueue simulation
+        with (
+            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
+        ):
+            mock_scenario_repo = AsyncMock()
+            mock_scenario_repo.get_by_id.return_value = MagicMock(id=scenario_id)
+            MockScenarioRepo.return_value = mock_scenario_repo
+
+            run_response = client.post(f"/api/v1/simulations/{scenario_id}/run")
+            assert run_response.status_code == 202
+
+        # Then, get latest (simulating that the job completed and stored a result)
         with (
             patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
             patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
         ):
             mock_scenario_repo = AsyncMock()
-            mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
+            mock_scenario_repo.get_by_id.return_value = MagicMock()
             MockScenarioRepo.return_value = mock_scenario_repo
 
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
-
-            run_response = client.post(f"/api/v1/simulations/{scenario_id}/run")
-            assert run_response.status_code == 200
-
-        # Then, get latest
-        with patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo:
             mock_result_repo = AsyncMock()
             mock_result_repo.get_latest.return_value = mock_simulation_result_orm
             MockResultRepo.return_value = mock_result_repo
@@ -554,160 +395,102 @@ class TestSimulationIntegration:
             assert latest_response.status_code == 200
 
 
-# Edge Cases
+# ── Edge Cases ───────────────────────────────────────────────────────────────
 
 
 class TestSimulationEdgeCases:
     """Tests for edge cases in simulation API."""
 
-    def test_run_simulation_with_zero_num_simulations(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test behavior when num_simulations is set to minimum."""
+    def test_run_simulation_with_min_num_simulations(self, mock_scenario_orm):
+        """Test enqueuing with minimum num_simulations."""
         scenario_id = mock_scenario_orm.id
+        fake_job_id = str(uuid.uuid4())
 
         with (
             patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
             MockScenarioRepo.return_value = mock_scenario_repo
-
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulation_result.num_simulations = 1
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/v1/simulations/{scenario_id}/run", json={"num_simulations": 1}
+                f"/api/v1/simulations/{scenario_id}/run",
+                json={"num_simulations": 1},
             )
 
-            assert response.status_code == 200
+            assert response.status_code == 202
+            call_kwargs = mock_enqueue.call_args
+            payload = call_kwargs.kwargs.get("payload") or call_kwargs[1].get("payload")
+            assert payload["num_simulations"] == 1
 
-    def test_run_simulation_with_large_num_simulations(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test behavior when num_simulations is very large."""
+    def test_run_simulation_with_large_num_simulations(self, mock_scenario_orm):
+        """Test enqueuing with very large num_simulations."""
         scenario_id = mock_scenario_orm.id
+        fake_job_id = str(uuid.uuid4())
 
         with (
             patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
+            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
             MockScenarioRepo.return_value = mock_scenario_repo
-
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulation_result.num_simulations = 10000
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
 
             response = client.post(
-                f"/api/v1/simulations/{scenario_id}/run", json={"num_simulations": 10000}
+                f"/api/v1/simulations/{scenario_id}/run",
+                json={"num_simulations": 10000},
             )
 
-            assert response.status_code == 200
+            assert response.status_code == 202
+            call_kwargs = mock_enqueue.call_args
+            payload = call_kwargs.kwargs.get("payload") or call_kwargs[1].get("payload")
+            assert payload["num_simulations"] == 10000
 
-    def test_simulation_with_zero_balances(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test simulation with result showing zero balances."""
+    def test_run_simulation_with_all_sampling_methods(self, mock_scenario_orm):
+        """Test enqueuing with each supported sampling method."""
         scenario_id = mock_scenario_orm.id
+        fake_job_id = str(uuid.uuid4())
 
-        with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
-        ):
-            mock_scenario_repo = AsyncMock()
-            mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
-            MockScenarioRepo.return_value = mock_scenario_repo
+        for method in ["simple", "latin_hypercube", "median_latin_hypercube", "sobol"]:
+            with (
+                patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+                patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+            ):
+                mock_scenario_repo = AsyncMock()
+                mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
+                MockScenarioRepo.return_value = mock_scenario_repo
 
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
+                response = client.post(
+                    f"/api/v1/simulations/{scenario_id}/run",
+                    json={"sampling_method": method},
+                )
 
-            mock_simulation_result.median_final_balance = 0
-            mock_simulation_result.percentile_5_balance = 0
-            mock_simulation_result.percentile_95_balance = 0
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
+                assert response.status_code == 202, f"Failed for sampling_method={method}"
+                call_kwargs = mock_enqueue.call_args
+                payload = call_kwargs.kwargs.get("payload") or call_kwargs[1].get("payload")
+                assert payload["sampling_method"] == method
 
-            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
-
-            assert response.status_code == 200
-            data = response.json()
-            assert data["median_final_balance"] == 0
-
-    def test_simulation_with_100_percent_success_rate(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test simulation with 100% success rate."""
+    def test_run_simulation_with_distribution_types(self, mock_scenario_orm):
+        """Test enqueuing with each supported distribution type."""
         scenario_id = mock_scenario_orm.id
+        fake_job_id = str(uuid.uuid4())
 
-        with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
-        ):
-            mock_scenario_repo = AsyncMock()
-            mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
-            MockScenarioRepo.return_value = mock_scenario_repo
+        for dist in ["normal", "log_normal", "student_t", "historical"]:
+            with (
+                patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+                patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+            ):
+                mock_scenario_repo = AsyncMock()
+                mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
+                MockScenarioRepo.return_value = mock_scenario_repo
 
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
+                response = client.post(
+                    f"/api/v1/simulations/{scenario_id}/run",
+                    json={"distribution_type": dist},
+                )
 
-            mock_simulation_result.success_rate = 1.0
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
-
-            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
-
-            assert response.status_code == 200
-            data = response.json()
-            assert data["success_rate"] == 1.0
-
-    def test_simulation_with_zero_percent_success_rate(
-        self, mock_scenario_orm, mock_simulation_result, mock_pydantic_scenario
-    ):
-        """Test simulation with 0% success rate."""
-        scenario_id = mock_scenario_orm.id
-
-        with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
-            patch("retire.api.simulations.Simulator") as MockSimulator,
-        ):
-            mock_scenario_repo = AsyncMock()
-            mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
-            mock_scenario_repo.orm_to_pydantic = MagicMock(return_value=mock_pydantic_scenario)
-            MockScenarioRepo.return_value = mock_scenario_repo
-
-            mock_result_repo = AsyncMock()
-            MockResultRepo.return_value = mock_result_repo
-
-            mock_simulation_result.success_rate = 0.0
-            mock_simulator_instance = MagicMock()
-            mock_simulator_instance.run.return_value = mock_simulation_result
-            MockSimulator.return_value = mock_simulator_instance
-
-            response = client.post(f"/api/v1/simulations/{scenario_id}/run")
-
-            assert response.status_code == 200
-            data = response.json()
-            assert data["success_rate"] == 0.0
+                assert response.status_code == 202, f"Failed for distribution_type={dist}"
+                call_kwargs = mock_enqueue.call_args
+                payload = call_kwargs.kwargs.get("payload") or call_kwargs[1].get("payload")
+                assert payload["distribution_type"] == dist
