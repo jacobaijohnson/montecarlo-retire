@@ -90,7 +90,7 @@ class TestCrossUserDenial:
         """GET /{scenario_id} returns 404 when the scenario belongs to a different user."""
         with LocalAuthMode():
             # Repository returns None for LOCAL_USER_ID → scenario owned by someone else.
-            with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+            with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
                 mock_repo.get_by_id.return_value = None
                 MockRepo.return_value = mock_repo
@@ -114,7 +114,7 @@ class TestCrossUserDenial:
     def test_user_a_cannot_delete_user_b_scenario(self):
         """DELETE /{scenario_id} returns 404 when the scenario belongs to a different user."""
         with LocalAuthMode():
-            with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+            with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
                 # delete() returns False when the scenario isn't found for this user.
                 mock_repo.delete.return_value = False
@@ -132,7 +132,7 @@ class TestCrossUserDenial:
         user_a_scenario = _make_scenario_orm()
 
         with LocalAuthMode():
-            with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+            with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
                 mock_repo.get_all.return_value = [user_a_scenario]
                 MockRepo.return_value = mock_repo
@@ -157,7 +157,7 @@ class TestCrossUserDenial:
         cloned = _make_scenario_orm(str(uuid.uuid4()))
 
         with LocalAuthMode():
-            with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+            with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
                 mock_repo.clone.return_value = cloned
                 MockRepo.return_value = mock_repo
@@ -180,7 +180,7 @@ class TestCrossUserDenial:
     def test_simulation_run_404s_for_other_users_scenario(self):
         """POST /{scenario_id}/run returns 404 when caller does not own the scenario."""
         with LocalAuthMode():
-            with patch("retire.api.simulations.ScenarioRepository") as MockRepo:
+            with patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
                 # Simulate the repo returning None because the caller doesn't own it.
                 mock_repo.get_by_id.return_value = None

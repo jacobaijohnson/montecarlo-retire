@@ -111,7 +111,7 @@ def test_pdf_magic_byte_check_engine(tmp_path):
 def test_pdf_magic_byte_check_api():
     """api.advisor.DocumentProcessor must reject non-PDF bytes in extract_from_pdf."""
     # We test the in-memory bytes check (advisor.py DocumentProcessor takes bytes)
-    from retire.api.advisor import DocumentProcessor, OllamaAdvisor, AdvisorConfig
+    from retire.adapters.inbound.http.advisor import DocumentProcessor, OllamaAdvisor, AdvisorConfig
     from fastapi import HTTPException
 
     config = AdvisorConfig()
@@ -134,7 +134,7 @@ def test_pdf_magic_byte_check_api():
 
 def test_pdf_magic_byte_accepts_valid_pdf():
     """api.advisor.DocumentProcessor must NOT reject valid PDF bytes."""
-    from retire.api.advisor import DocumentProcessor, OllamaAdvisor, AdvisorConfig
+    from retire.adapters.inbound.http.advisor import DocumentProcessor, OllamaAdvisor, AdvisorConfig
     from unittest.mock import AsyncMock, patch, MagicMock
 
     config = AdvisorConfig()
@@ -183,7 +183,7 @@ def test_pdf_magic_byte_accepts_valid_pdf():
 def test_merge_request_rejects_id_field():
     """MergeRequest must reject payloads containing 'id'."""
     from pydantic import ValidationError
-    from retire.api.advisor import MergeRequest
+    from retire.adapters.inbound.http.advisor import MergeRequest
 
     with pytest.raises((ValidationError, ValueError)):
         MergeRequest(**{"id": "some-uuid", "name": "Alice"})
@@ -192,7 +192,7 @@ def test_merge_request_rejects_id_field():
 def test_merge_request_rejects_owner_id():
     """MergeRequest must reject payloads containing 'owner_id'."""
     from pydantic import ValidationError
-    from retire.api.advisor import MergeRequest
+    from retire.adapters.inbound.http.advisor import MergeRequest
 
     with pytest.raises((ValidationError, ValueError)):
         MergeRequest(**{"owner_id": "attacker-id"})
@@ -200,7 +200,7 @@ def test_merge_request_rejects_owner_id():
 
 def test_merge_request_accepts_legitimate_fields():
     """MergeRequest must accept valid non-audit fields."""
-    from retire.api.advisor import MergeRequest
+    from retire.adapters.inbound.http.advisor import MergeRequest
 
     req = MergeRequest(name="Alice", retirement_age=65, annual_expenses=60000.0)
     assert req.name == "Alice"

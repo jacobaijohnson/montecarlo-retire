@@ -162,7 +162,7 @@ def test_is_rfc1918_public_rejected():
 
 def test_pull_model_allowlist():
     """ALLOWED_MODELS in advisor API must reject unknown models."""
-    from retire.api.advisor import ALLOWED_MODELS, RECOMMENDED_MODELS
+    from retire.adapters.inbound.http.advisor import ALLOWED_MODELS, RECOMMENDED_MODELS
 
     # All RECOMMENDED_MODELS must be in ALLOWED_MODELS
     for model in RECOMMENDED_MODELS:

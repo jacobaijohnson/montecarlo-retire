@@ -87,8 +87,8 @@ class TestRunSimulation:
         fake_job_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -108,8 +108,8 @@ class TestRunSimulation:
         fake_job_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -127,8 +127,8 @@ class TestRunSimulation:
         fake_job_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -151,8 +151,8 @@ class TestRunSimulation:
         fake_job_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -172,7 +172,7 @@ class TestRunSimulation:
         """Test running simulation with invalid scenario ID returns 404."""
         invalid_scenario_id = str(uuid.uuid4())
 
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo:
+        with patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo:
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = None
             MockScenarioRepo.return_value = mock_scenario_repo
@@ -185,7 +185,7 @@ class TestRunSimulation:
 
     def test_run_simulation_nonexistent_scenario_returns_404(self):
         """Test running simulation with nonexistent scenario returns 404."""
-        with patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo:
+        with patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo:
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = None
             MockScenarioRepo.return_value = mock_scenario_repo
@@ -200,8 +200,8 @@ class TestRunSimulation:
         fake_job_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -221,8 +221,8 @@ class TestRunSimulation:
         fake_job_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -249,8 +249,8 @@ class TestGetLatestSimulation:
         scenario_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.SimulationResultRepository") as MockResultRepo,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = MagicMock()  # scenario exists
@@ -273,8 +273,8 @@ class TestGetLatestSimulation:
         scenario_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.SimulationResultRepository") as MockResultRepo,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = MagicMock()
@@ -301,8 +301,8 @@ class TestGetLatestSimulation:
         scenario_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.SimulationResultRepository") as MockResultRepo,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = MagicMock()
@@ -321,7 +321,7 @@ class TestGetLatestSimulation:
     def test_get_latest_simulation_nonexistent_scenario(self):
         """Test getting latest simulation for nonexistent scenario returns 404."""
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = None
@@ -336,8 +336,8 @@ class TestGetLatestSimulation:
         scenario_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.SimulationResultRepository") as MockResultRepo,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = MagicMock()
@@ -368,8 +368,8 @@ class TestSimulationIntegration:
 
         # First, enqueue simulation
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id),
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = MagicMock(id=scenario_id)
@@ -380,8 +380,8 @@ class TestSimulationIntegration:
 
         # Then, get latest (simulating that the job completed and stored a result)
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.SimulationResultRepository") as MockResultRepo,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.SimulationResultRepository") as MockResultRepo,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = MagicMock()
@@ -407,8 +407,8 @@ class TestSimulationEdgeCases:
         fake_job_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -430,8 +430,8 @@ class TestSimulationEdgeCases:
         fake_job_id = str(uuid.uuid4())
 
         with (
-            patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-            patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+            patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+            patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
         ):
             mock_scenario_repo = AsyncMock()
             mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -454,8 +454,8 @@ class TestSimulationEdgeCases:
 
         for method in ["simple", "latin_hypercube", "median_latin_hypercube", "sobol"]:
             with (
-                patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-                patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+                patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+                patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
             ):
                 mock_scenario_repo = AsyncMock()
                 mock_scenario_repo.get_by_id.return_value = mock_scenario_orm
@@ -478,8 +478,8 @@ class TestSimulationEdgeCases:
 
         for dist in ["normal", "log_normal", "student_t", "historical"]:
             with (
-                patch("retire.api.simulations.ScenarioRepository") as MockScenarioRepo,
-                patch("retire.api.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
+                patch("retire.adapters.inbound.http.simulations.ScenarioRepository") as MockScenarioRepo,
+                patch("retire.adapters.inbound.http.simulations.enqueue_job", new_callable=AsyncMock, return_value=fake_job_id) as mock_enqueue,
             ):
                 mock_scenario_repo = AsyncMock()
                 mock_scenario_repo.get_by_id.return_value = mock_scenario_orm

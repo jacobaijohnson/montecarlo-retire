@@ -11,8 +11,8 @@ import pytest
 from fastapi import Depends, FastAPI
 from httpx import ASGITransport
 
-import retire.api.rate_limit as rl_module
-from retire.api.rate_limit import RateLimiter, rate_limit
+import retire.adapters.inbound.http.rate_limit as rl_module
+from retire.adapters.inbound.http.rate_limit import RateLimiter, rate_limit
 from retire.config import settings
 
 # ── Unit tests: RateLimiter class ────────────────────────────────────────────

@@ -34,7 +34,7 @@ MOCK_NO_VISION_MODELS = [
 @pytest.fixture
 def mock_ollama_available():
     """Mock Ollama as available with models installed."""
-    with patch("retire.api.advisor.OllamaAdvisor") as MockAdvisor:
+    with patch("retire.adapters.inbound.http.advisor.OllamaAdvisor") as MockAdvisor:
         instance = MockAdvisor.return_value
         instance.is_available = AsyncMock(return_value=True)
         instance.list_models = AsyncMock(return_value=MOCK_INSTALLED_MODELS)
@@ -44,7 +44,7 @@ def mock_ollama_available():
 @pytest.fixture
 def mock_ollama_unavailable():
     """Mock Ollama as unavailable."""
-    with patch("retire.api.advisor.OllamaAdvisor") as MockAdvisor:
+    with patch("retire.adapters.inbound.http.advisor.OllamaAdvisor") as MockAdvisor:
         instance = MockAdvisor.return_value
         instance.is_available = AsyncMock(return_value=False)
         instance.list_models = AsyncMock(return_value=[])
@@ -54,7 +54,7 @@ def mock_ollama_unavailable():
 @pytest.fixture
 def mock_ollama_no_vision():
     """Mock Ollama with only text models installed."""
-    with patch("retire.api.advisor.OllamaAdvisor") as MockAdvisor:
+    with patch("retire.adapters.inbound.http.advisor.OllamaAdvisor") as MockAdvisor:
         instance = MockAdvisor.return_value
         instance.is_available = AsyncMock(return_value=True)
         instance.list_models = AsyncMock(return_value=MOCK_NO_VISION_MODELS)

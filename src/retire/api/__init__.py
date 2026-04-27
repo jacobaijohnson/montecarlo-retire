@@ -1,17 +1,17 @@
-"""API routes package."""
+"""Back-compat shim: retire.api → retire.adapters.inbound.http.
 
-from retire.api.advisor import router as advisor_router
-from retire.api.auth import router as auth_router
-from retire.api.comparisons import router as comparisons_router
-from retire.api.jobs import router as jobs_router
-from retire.api.scenarios import router as scenarios_router
-from retire.api.simulations import router as simulations_router
+This package was renamed as part of the hexagonal layout migration (Phase 4.1c).
+Importing from ``retire.api`` still works but emits a ``DeprecationWarning``.
+"""
+import importlib
+import warnings
 
-__all__ = [
-    "advisor_router",
-    "auth_router",
-    "comparisons_router",
-    "jobs_router",
-    "scenarios_router",
-    "simulations_router",
-]
+warnings.warn(
+    "retire.api has been renamed to retire.adapters.inbound.http. "
+    "Update your imports accordingly.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+def __getattr__(name: str):
+    return getattr(importlib.import_module("retire.adapters.inbound.http"), name)

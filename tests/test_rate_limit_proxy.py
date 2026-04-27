@@ -21,7 +21,7 @@ os.environ.setdefault("RETIRE_ENV", "testing")
 os.environ.setdefault("RETIRE_AUTH_SECRET_KEY", "test-secret-key-proxy-tests-32chars!")
 os.environ.setdefault("RETIRE_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
-from retire.api.rate_limit import _get_client_ip
+from retire.adapters.inbound.http.rate_limit import _get_client_ip
 
 
 def _make_request(

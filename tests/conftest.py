@@ -246,7 +246,7 @@ def reset_rate_limiter():
     reset, tests that hit rate-limited endpoints fail with 429 after just
     a few requests within the 60-second window.
     """
-    import retire.api.rate_limit as rl
+    import retire.adapters.inbound.http.rate_limit as rl
 
     rl._rate_limiter = None
     yield
