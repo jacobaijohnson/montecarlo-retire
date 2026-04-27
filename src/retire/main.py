@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from retire.config import settings
-from retire.db.engine import init_db
+from retire.adapters.outbound.postgres.engine import init_db
 from retire.guards import startup_security_check
 from retire.observability import configure_logging, RequestIDMiddleware
 from retire.observability.metrics import metrics_router
@@ -71,7 +71,7 @@ async def lifespan(app: FastAPI):
     try:
         db_url = settings.database_url
         if db_url.startswith("sqlite"):
-            from retire.db.engine import engine as db_engine
+            from retire.adapters.outbound.postgres.engine import engine as db_engine
 
             async with db_engine.connect() as conn:
                 await conn.execute(text("PRAGMA journal_mode=WAL"))
@@ -86,7 +86,7 @@ async def lifespan(app: FastAPI):
     # Seed admin account from ADMIN_EMAIL / ADMIN_PASSWORD env vars
     try:
         from retire.auth.seed import seed_admin
-        from retire.db.engine import get_async_session_factory
+        from retire.adapters.outbound.postgres.engine import get_async_session_factory
 
         factory = get_async_session_factory()
         async with factory() as session:
@@ -98,7 +98,7 @@ async def lifespan(app: FastAPI):
     # Initialize JWKS verifier for Better Auth JWT bridge
     if settings.jwks_enabled:
         try:
-            from retire.auth.jwks_verifier import init_jwks_verifier
+            from retire.adapters.outbound.better_auth.jwks_verifier import init_jwks_verifier
 
             init_jwks_verifier(
                 frontend_url=settings.frontend_url,
@@ -120,8 +120,8 @@ async def lifespan(app: FastAPI):
 
     # Recover any simulation jobs that were in-flight during the last shutdown
     try:
-        from retire.db.jobs import recover_interrupted_jobs
-        from retire.db.engine import get_async_session_factory
+        from retire.adapters.outbound.postgres.jobs import recover_interrupted_jobs
+        from retire.adapters.outbound.postgres.engine import get_async_session_factory
 
         _sf = get_async_session_factory()
         interrupted = await recover_interrupted_jobs(_sf)
@@ -135,7 +135,7 @@ async def lifespan(app: FastAPI):
     # ---- Graceful Shutdown ----
     logger.info("shutting down")
     try:
-        from retire.db.engine import engine as db_engine
+        from retire.adapters.outbound.postgres.engine import engine as db_engine
 
         await db_engine.dispose()
         logger.info("database connections closed")
@@ -299,7 +299,7 @@ async def readiness():
 
     # --- Database ---
     try:
-        from retire.db.engine import engine as db_engine
+        from retire.adapters.outbound.postgres.engine import engine as db_engine
         async with db_engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         checks["database"] = "ok"
@@ -325,7 +325,7 @@ async def readiness():
             from alembic.config import Config as _AlembicConfig
             from alembic.runtime.migration import MigrationContext
             from alembic.script import ScriptDirectory
-            from retire.db.engine import engine as db_engine
+            from retire.adapters.outbound.postgres.engine import engine as db_engine
             cfg = _AlembicConfig("alembic.ini")
             script = ScriptDirectory.from_config(cfg)
             expected_heads = set(script.get_heads())
@@ -371,7 +371,7 @@ async def health_check():
     Prefer ``/live`` or ``/ready`` for new integrations.
     """
     try:
-        from retire.db.engine import engine as db_engine
+        from retire.adapters.outbound.postgres.engine import engine as db_engine
 
         async with db_engine.connect() as conn:
             await conn.execute(text("SELECT 1"))

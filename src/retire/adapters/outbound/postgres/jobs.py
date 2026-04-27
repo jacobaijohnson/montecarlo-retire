@@ -25,7 +25,7 @@ from enum import Enum
 from sqlalchemy import JSON, Column, DateTime, Index, Integer, String, Text, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from retire.db.models import Base
+from retire.adapters.outbound.postgres.models import Base
 
 logger = logging.getLogger(__name__)
 

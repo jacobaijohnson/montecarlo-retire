@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from retire.db.transactions import LedgerTransaction
+from retire.adapters.outbound.postgres.transactions import LedgerTransaction
 
 
 @pytest.fixture()

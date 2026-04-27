@@ -26,7 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings, AuthMode
-from retire.db.engine import get_db
+from retire.adapters.outbound.postgres.engine import get_db
 from retire.auth.service import get_auth_service, AuthService
 from retire.auth.models import (
     User,
@@ -36,7 +36,7 @@ from retire.auth.models import (
     UserRole,
     AuthProvider,
 )
-from retire.db.models import UserORM
+from retire.adapters.outbound.postgres.models import UserORM
 from retire.auth.dependencies import (
     get_current_active_user,
     require_role,
@@ -389,7 +389,7 @@ async def list_users(
     List all users (admin only).
     """
     from sqlalchemy import select
-    from retire.db.models import UserORM
+    from retire.adapters.outbound.postgres.models import UserORM
 
     result = await db.execute(select(UserORM))
     users = result.scalars().all()

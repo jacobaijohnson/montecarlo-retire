@@ -28,7 +28,7 @@ from tests.conftest_auth import (
     create_expired_token,
     create_locked_user,
 )
-from retire.db.models import UserORM, RefreshTokenORM
+from retire.adapters.outbound.postgres.models import UserORM, RefreshTokenORM
 from retire.auth.service import AuthService
 from retire.auth.models import (
     UserCreate,

@@ -44,7 +44,7 @@ async def async_engine():
 
     Uses PostgreSQL if RETIRE_DATABASE_URL is set, otherwise SQLite.
     """
-    from retire.db.models import Base
+    from retire.adapters.outbound.postgres.models import Base
 
     db_url = get_test_database_url()
     is_postgres = "postgresql" in db_url

@@ -39,7 +39,7 @@ from retire.auth.models import (
     UserCreate,
 )
 from retire.auth.service import AuthService
-from retire.db.models import Base, UserORM
+from retire.adapters.outbound.postgres.models import Base, UserORM
 
 # DATABASE CONNECTION HELPERS
 

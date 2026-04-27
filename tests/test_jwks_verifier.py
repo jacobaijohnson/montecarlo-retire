@@ -61,7 +61,7 @@ class TestAlgorithmAllowlist:
         RS256 token to HS256 and signs it with the public key as an HMAC secret.
         """
         from jwt import InvalidAlgorithmError
-        from retire.auth.jwks_verifier import JWKSVerifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier
 
         verifier = JWKSVerifier(
             jwks_url="http://localhost:3000/api/auth/.well-known/jwks.json",
@@ -82,7 +82,7 @@ class TestAlgorithmAllowlist:
     async def test_algorithm_allowlist_rejects_none_alg(self):
         """Algorithm 'none' must be rejected."""
         from jwt import InvalidAlgorithmError
-        from retire.auth.jwks_verifier import JWKSVerifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier
 
         verifier = JWKSVerifier(
             jwks_url="http://localhost:3000/api/auth/.well-known/jwks.json",
@@ -97,7 +97,7 @@ class TestAlgorithmAllowlist:
     @pytest.mark.asyncio
     async def test_algorithm_allowlist_accepts_rs256_header(self):
         """RS256 in the header passes the allowlist gate (may fail later on sig)."""
-        from retire.auth.jwks_verifier import JWKSVerifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier
 
         verifier = JWKSVerifier(
             jwks_url="http://localhost:3000/api/auth/.well-known/jwks.json",
@@ -115,7 +115,7 @@ class TestAlgorithmAllowlist:
 
     def test_allowed_jwks_algorithms_constant(self):
         """ALLOWED_JWKS_ALGORITHMS must contain exactly RS256 and ES256."""
-        from retire.auth.jwks_verifier import ALLOWED_JWKS_ALGORITHMS
+        from retire.adapters.outbound.better_auth.jwks_verifier import ALLOWED_JWKS_ALGORITHMS
 
         assert "RS256" in ALLOWED_JWKS_ALGORITHMS
         assert "ES256" in ALLOWED_JWKS_ALGORITHMS
@@ -134,21 +134,21 @@ class TestValidateJwksHost:
 
     def test_validate_jwks_host_rejects_private_ip(self):
         """Private RFC-1918 IP must raise ValueError."""
-        from retire.auth.jwks_verifier import _validate_jwks_host
+        from retire.adapters.outbound.better_auth.jwks_verifier import _validate_jwks_host
 
         with pytest.raises(ValueError, match="private"):
             _validate_jwks_host("https://192.168.1.1/jwks.json")
 
     def test_validate_jwks_host_rejects_metadata(self):
         """AWS/GCP IMDS IP must raise ValueError."""
-        from retire.auth.jwks_verifier import _validate_jwks_host
+        from retire.adapters.outbound.better_auth.jwks_verifier import _validate_jwks_host
 
         with pytest.raises(ValueError):
             _validate_jwks_host("http://169.254.169.254/jwks.json")
 
     def test_validate_jwks_host_rejects_loopback(self):
         """Loopback IP must raise ValueError (unless allow_internal_jwks)."""
-        from retire.auth.jwks_verifier import _validate_jwks_host
+        from retire.adapters.outbound.better_auth.jwks_verifier import _validate_jwks_host
         from retire.config import settings
 
         original = settings.allow_internal_jwks
@@ -161,14 +161,14 @@ class TestValidateJwksHost:
 
     def test_validate_jwks_host_rejects_gcp_metadata_hostname(self):
         """GCP metadata hostname must raise ValueError."""
-        from retire.auth.jwks_verifier import _validate_jwks_host
+        from retire.adapters.outbound.better_auth.jwks_verifier import _validate_jwks_host
 
         with pytest.raises(ValueError, match="reserved"):
             _validate_jwks_host("https://metadata.google.internal/jwks.json")
 
     def test_validate_jwks_host_rejects_http_in_production(self):
         """http:// scheme must raise ValueError when allow_insecure_jwks=False."""
-        from retire.auth.jwks_verifier import _validate_jwks_host
+        from retire.adapters.outbound.better_auth.jwks_verifier import _validate_jwks_host
         from retire.config import settings
 
         original = settings.allow_insecure_jwks
@@ -181,14 +181,14 @@ class TestValidateJwksHost:
 
     def test_validate_jwks_host_accepts_public_https(self):
         """A legitimate public HTTPS URL must pass."""
-        from retire.auth.jwks_verifier import _validate_jwks_host
+        from retire.adapters.outbound.better_auth.jwks_verifier import _validate_jwks_host
 
         result = _validate_jwks_host("https://auth.example.com/.well-known/jwks.json")
         assert result == "https://auth.example.com/.well-known/jwks.json"
 
     def test_validate_jwks_host_accepts_http_when_flag_set(self):
         """http:// URL is accepted when allow_insecure_jwks=True (dev mode)."""
-        from retire.auth.jwks_verifier import _validate_jwks_host
+        from retire.adapters.outbound.better_auth.jwks_verifier import _validate_jwks_host
         from retire.config import settings
 
         original = settings.allow_insecure_jwks
@@ -236,7 +236,7 @@ class TestTokenTypeEnforcement:
             )
 
             with patch(
-                "retire.auth.jwks_verifier.get_jwks_verifier",
+                "retire.adapters.outbound.better_auth.jwks_verifier.get_jwks_verifier",
                 return_value=mock_verifier,
             ):
                 with pytest.raises(HTTPException) as exc_info:
@@ -286,7 +286,7 @@ class TestTokenTypeEnforcement:
             mock_db.execute = AsyncMock(return_value=execute_result)
 
             with patch(
-                "retire.auth.jwks_verifier.get_jwks_verifier",
+                "retire.adapters.outbound.better_auth.jwks_verifier.get_jwks_verifier",
                 return_value=mock_verifier,
             ):
                 mock_auth_service = MagicMock()
@@ -315,7 +315,7 @@ class TestNegativeCacheAndLock:
     @pytest.mark.asyncio
     async def test_negative_cache_prevents_repeated_fetches(self):
         """After a failed fetch, _get_signing_key should not call _fetch_jwks again."""
-        from retire.auth.jwks_verifier import JWKSVerifier, _NEGATIVE_CACHE_TTL
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier, _NEGATIVE_CACHE_TTL
 
         verifier = JWKSVerifier(
             jwks_url="http://localhost:3000/api/auth/.well-known/jwks.json",
@@ -332,7 +332,7 @@ class TestNegativeCacheAndLock:
     @pytest.mark.asyncio
     async def test_negative_cache_expires_after_ttl(self):
         """After TTL expires, _get_signing_key should attempt a fetch again."""
-        from retire.auth.jwks_verifier import JWKSVerifier, _NEGATIVE_CACHE_TTL
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier, _NEGATIVE_CACHE_TTL
 
         verifier = JWKSVerifier(
             jwks_url="http://localhost:3000/api/auth/.well-known/jwks.json",
@@ -349,7 +349,7 @@ class TestNegativeCacheAndLock:
     def test_verifier_has_asyncio_lock(self):
         """JWKSVerifier must initialise with an asyncio.Lock."""
         import asyncio
-        from retire.auth.jwks_verifier import JWKSVerifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier
 
         verifier = JWKSVerifier(jwks_url="http://localhost:3000/.well-known/jwks.json")
         assert isinstance(verifier._lock, asyncio.Lock)

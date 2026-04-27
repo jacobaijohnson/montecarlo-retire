@@ -7,7 +7,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from retire.db.models import AccountORM, ScenarioORM, SimulationResultORM
+from retire.adapters.outbound.postgres.models import AccountORM, ScenarioORM, SimulationResultORM
 from retire.models.account import Account, AccountType
 from retire.models.debt import Debt
 from retire.models.healthcare import HealthcareConfig

@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from retire.db.transactions import (
+from retire.adapters.outbound.postgres.transactions import (
     IsolationLevel,
     LedgerTransaction,
     TransactionManager,

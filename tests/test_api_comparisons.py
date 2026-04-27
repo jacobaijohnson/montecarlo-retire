@@ -15,7 +15,7 @@ from httpx import ASGITransport
 pytestmark = pytest.mark.asyncio
 
 from retire.config import settings, AuthMode
-from retire.db.engine import get_db
+from retire.adapters.outbound.postgres.engine import get_db
 from retire.main import app
 
 BASE_URL = "http://test"

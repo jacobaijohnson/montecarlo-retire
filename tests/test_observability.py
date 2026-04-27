@@ -100,7 +100,7 @@ class TestReadinessEndpoint:
             with TestClient(app, raise_server_exceptions=False) as c:
                 # Patch the engine so SELECT 1 raises
                 with patch(
-                    "retire.db.engine.engine",
+                    "retire.adapters.outbound.postgres.engine.engine",
                     new_callable=MagicMock,
                 ) as mock_engine:
                     mock_cm = AsyncMock()

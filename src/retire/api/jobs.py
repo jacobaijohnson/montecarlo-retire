@@ -14,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.auth.dependencies import require_auth
 from retire.auth.models import User
-from retire.db.engine import get_db
-from retire.db.jobs import JobORM, JobStatus
+from retire.adapters.outbound.postgres.engine import get_db
+from retire.adapters.outbound.postgres.jobs import JobORM, JobStatus
 
 logger = logging.getLogger(__name__)
 

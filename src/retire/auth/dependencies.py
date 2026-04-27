@@ -24,8 +24,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings, AuthMode
-from retire.db.engine import get_db
-from retire.db.models import UserORM
+from retire.adapters.outbound.postgres.engine import get_db
+from retire.adapters.outbound.postgres.models import UserORM
 from .service import get_auth_service, AuthService
 from .models import User, UserRole
 

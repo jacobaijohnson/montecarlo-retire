@@ -46,8 +46,8 @@ signal.signal(signal.SIGINT, _handle_sigterm)
 
 async def _process_one_job(session_factory, worker_id: str) -> bool:
     """Fetch and execute one job.  Returns True if a job was processed."""
-    from retire.db.jobs import fetch_next_job, update_progress, JobORM, JobQueue
-    from retire.db.repository import ScenarioRepository, SimulationResultRepository
+    from retire.adapters.outbound.postgres.jobs import fetch_next_job, update_progress, JobORM, JobQueue
+    from retire.adapters.outbound.postgres.repository import ScenarioRepository, SimulationResultRepository
     from retire.domain.simulator import Simulator, SimulationConfig
 
     async with session_factory() as session:
@@ -201,7 +201,7 @@ async def main() -> None:
     logger.info(f"Starting simulation worker with concurrency={concurrency}")
 
     # Bootstrap DB session factory via the app's engine
-    from retire.db.engine import get_async_session_factory, init_db
+    from retire.adapters.outbound.postgres.engine import get_async_session_factory, init_db
 
     await init_db()
     session_factory = get_async_session_factory()

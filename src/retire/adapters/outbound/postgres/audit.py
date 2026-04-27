@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # Use generic JSON type for cross-database compatibility (PostgreSQL + SQLite)
 # On PostgreSQL, SQLAlchemy's JSON type still supports indexing and querying.
 # For JSONB-specific features, use: from sqlalchemy.dialects.postgresql import JSONB
-from retire.db.models import Base
+from retire.adapters.outbound.postgres.models import Base
 
 logger = logging.getLogger(__name__)
 
