@@ -8,7 +8,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from retire.db.models import AccountORM, ScenarioORM
+from retire.db.models import AccountORM, ScenarioORM, UserORM
 from retire.db.repository import ScenarioRepository, SimulationResultRepository
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
@@ -25,6 +25,21 @@ async def async_session(async_engine) -> AsyncGenerator[AsyncSession]:
         expire_on_commit=False,
     )
     async with async_session_maker() as session:
+        # Seed a test user so FK constraints on scenarios.owner_id pass
+        existing = await session.get(UserORM, "test-user")
+        if not existing:
+            session.add(
+                UserORM(
+                    id="test-user",
+                    email="test@example.com",
+                    display_name="Test User",
+                    role="user",
+                    provider="local",
+                    is_active=True,
+                    is_verified=True,
+                )
+            )
+            await session.flush()
         yield session
         await session.rollback()
 
