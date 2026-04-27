@@ -41,7 +41,7 @@ from retire.auth.dependencies import (
     get_current_active_user,
     require_role,
 )
-from retire.api.rate_limit import rate_limit_login, rate_limit_register, rate_limit
+from retire.adapters.inbound.http.rate_limit import rate_limit_login, rate_limit_register, rate_limit
 
 logger = logging.getLogger(__name__)
 

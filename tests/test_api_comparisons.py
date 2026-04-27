@@ -87,8 +87,8 @@ class TestCompareTwoScenarios:
         scenario_map = {sid1: _scenario(sid1, "A"), sid2: _scenario(sid2, "B")}
 
         with (
-            patch("retire.api.comparisons.ScenarioRepository") as MockSR,
-            patch("retire.api.comparisons.SimulationResultRepository") as MockRR,
+            patch("retire.adapters.inbound.http.comparisons.ScenarioRepository") as MockSR,
+            patch("retire.adapters.inbound.http.comparisons.SimulationResultRepository") as MockRR,
         ):
             repo_s = AsyncMock()
             repo_s.get_by_id.side_effect = lambda sid, **kw: scenario_map.get(sid)
@@ -125,8 +125,8 @@ class TestCompareTwoScenarios:
         }
 
         with (
-            patch("retire.api.comparisons.ScenarioRepository") as MockSR,
-            patch("retire.api.comparisons.SimulationResultRepository") as MockRR,
+            patch("retire.adapters.inbound.http.comparisons.ScenarioRepository") as MockSR,
+            patch("retire.adapters.inbound.http.comparisons.SimulationResultRepository") as MockRR,
         ):
             repo_s = AsyncMock()
             repo_s.get_by_id.side_effect = lambda sid, **kw: scenario_map.get(sid)
@@ -161,8 +161,8 @@ class TestCompareTwoScenarios:
         user_b_sid = str(uuid.uuid4())  # owned by another user — invisible
 
         with (
-            patch("retire.api.comparisons.ScenarioRepository") as MockSR,
-            patch("retire.api.comparisons.SimulationResultRepository"),
+            patch("retire.adapters.inbound.http.comparisons.ScenarioRepository") as MockSR,
+            patch("retire.adapters.inbound.http.comparisons.SimulationResultRepository"),
         ):
             repo_s = AsyncMock()
             # Owner-scoped get_by_id returns None for user B's scenario
@@ -188,8 +188,8 @@ class TestCompareTwoScenarios:
         sid1, sid2 = str(uuid.uuid4()), str(uuid.uuid4())
 
         with (
-            patch("retire.api.comparisons.ScenarioRepository") as MockSR,
-            patch("retire.api.comparisons.SimulationResultRepository") as MockRR,
+            patch("retire.adapters.inbound.http.comparisons.ScenarioRepository") as MockSR,
+            patch("retire.adapters.inbound.http.comparisons.SimulationResultRepository") as MockRR,
         ):
             repo_s = AsyncMock()
             repo_s.get_by_id.return_value = _scenario(sid1)
@@ -222,8 +222,8 @@ class TestCompareMetrics:
         user_b_sid = str(uuid.uuid4())
 
         with (
-            patch("retire.api.comparisons.ScenarioRepository") as MockSR,
-            patch("retire.api.comparisons.SimulationResultRepository"),
+            patch("retire.adapters.inbound.http.comparisons.ScenarioRepository") as MockSR,
+            patch("retire.adapters.inbound.http.comparisons.SimulationResultRepository"),
         ):
             repo_s = AsyncMock()
             # Owner-scoped: another user's scenario is invisible
@@ -253,7 +253,7 @@ class TestBatchRunScenarios:
         """Batch run returns 404 when a scenario ID doesn't belong to the caller."""
         user_b_sid = str(uuid.uuid4())
 
-        with patch("retire.api.comparisons.ScenarioRepository") as MockSR:
+        with patch("retire.adapters.inbound.http.comparisons.ScenarioRepository") as MockSR:
             repo_s = AsyncMock()
             repo_s.get_by_id.return_value = None  # not found / wrong owner
             MockSR.return_value = repo_s

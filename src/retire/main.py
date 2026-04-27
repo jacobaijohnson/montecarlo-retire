@@ -15,7 +15,7 @@ from retire.adapters.outbound.postgres.engine import init_db
 from retire.guards import startup_security_check
 from retire.observability import configure_logging, RequestIDMiddleware
 from retire.observability.metrics import metrics_router
-from retire.api import (
+from retire.adapters.inbound.http import (
     scenarios_router,
     simulations_router,
     comparisons_router,

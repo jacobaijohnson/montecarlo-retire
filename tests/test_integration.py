@@ -28,7 +28,7 @@ class TestAPIVersioning:
 
     def test_v1_endpoint_accessible(self):
         """V1 endpoints should be accessible under /api/v1/"""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = []
             MockRepo.return_value = mock_repo
@@ -38,7 +38,7 @@ class TestAPIVersioning:
 
     def test_legacy_endpoint_still_works(self):
         """Legacy /api/ endpoints should still work for backward compatibility."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = []
             MockRepo.return_value = mock_repo
@@ -113,7 +113,7 @@ class TestScenarioWorkflow:
         scenario_id = str(uuid.uuid4())
 
         # Create
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_scenario = MagicMock()
             mock_scenario.id = scenario_id
@@ -130,7 +130,7 @@ class TestScenarioWorkflow:
             assert data["name"] == valid_scenario_data["name"]
 
         # Read
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_scenario = MagicMock()
             mock_scenario.id = scenario_id
@@ -159,7 +159,7 @@ class TestScenarioWorkflow:
             assert data["id"] == scenario_id
 
         # Delete
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.delete.return_value = True
             MockRepo.return_value = mock_repo
@@ -172,7 +172,7 @@ class TestScenarioWorkflow:
         original_id = str(uuid.uuid4())
         cloned_id = str(uuid.uuid4())
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_cloned = MagicMock()
             mock_cloned.id = cloned_id
@@ -198,7 +198,7 @@ class TestSearchAndFiltering:
 
     def test_search_by_name(self):
         """Test searching scenarios by name."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_scenario = MagicMock()
             mock_scenario.id = str(uuid.uuid4())
@@ -222,7 +222,7 @@ class TestSearchAndFiltering:
 
     def test_sort_by_name_ascending(self):
         """Test sorting scenarios by name ascending."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = []
             MockRepo.return_value = mock_repo
@@ -236,7 +236,7 @@ class TestSearchAndFiltering:
 
     def test_pagination_parameters(self):
         """Test pagination parameters are passed correctly."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = []
             MockRepo.return_value = mock_repo
@@ -250,7 +250,7 @@ class TestSearchAndFiltering:
 
     def test_combined_search_sort_pagination(self):
         """Test combining search, sort, and pagination."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = []
             MockRepo.return_value = mock_repo
@@ -304,7 +304,7 @@ class TestErrorHandling:
 
     def test_invalid_uuid_returns_400(self):
         """Invalid UUID should return 400."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
@@ -314,7 +314,7 @@ class TestErrorHandling:
 
     def test_not_found_returns_404(self):
         """Missing resource should return 404."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = None
             MockRepo.return_value = mock_repo
@@ -333,7 +333,7 @@ class TestErrorHandling:
             },
         }
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
@@ -348,7 +348,7 @@ class TestQuickUpdateWorkflow:
         """Test quick update returns 404 for non-existent scenario."""
         scenario_id = str(uuid.uuid4())
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = None
             MockRepo.return_value = mock_repo

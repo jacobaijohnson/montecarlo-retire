@@ -134,12 +134,12 @@ def test_enqueue_returns_202_and_job_id():
     try:
         with (
             patch(
-                "retire.api.simulations.ScenarioRepository.get_by_id",
+                "retire.adapters.inbound.http.simulations.ScenarioRepository.get_by_id",
                 new_callable=AsyncMock,
                 return_value=mock_scenario,
             ),
             patch(
-                "retire.api.simulations.enqueue_job",
+                "retire.adapters.inbound.http.simulations.enqueue_job",
                 new_callable=AsyncMock,
                 return_value="fake-job-id-1234",
             ) as mock_enqueue,
@@ -425,7 +425,7 @@ async def test_listen_notify_streams_progress(pg_session_factory):
     db_url = os.environ["RETIRE_DATABASE_URL"]
     received: list[dict] = []
 
-    from retire.api.jobs import _stream_via_listen_notify
+    from retire.adapters.inbound.http.jobs import _stream_via_listen_notify
 
     async def _emit_progress():
         """Emit 5 progress notifies after a short delay."""

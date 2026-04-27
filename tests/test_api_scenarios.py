@@ -186,7 +186,7 @@ class TestListScenarios:
 
     def test_list_scenarios_empty(self):
         """Test listing scenarios when database is empty."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = []
             MockRepo.return_value = mock_repo
@@ -200,7 +200,7 @@ class TestListScenarios:
         """Test listing scenarios with existing data."""
         mock_scenario_orm.accounts = [mock_account_orm]
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = [mock_scenario_orm]
             MockRepo.return_value = mock_repo
@@ -230,7 +230,7 @@ class TestListScenarios:
         mock_scenario_2.updated_at = mock_scenario_orm.updated_at
         mock_scenario_2.accounts = []
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = [mock_scenario_orm, mock_scenario_2]
             MockRepo.return_value = mock_repo
@@ -255,7 +255,7 @@ class TestListScenarios:
 
         mock_scenario_orm.accounts = [account1, account2, account3]
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_all.return_value = [mock_scenario_orm]
             MockRepo.return_value = mock_repo
@@ -277,7 +277,7 @@ class TestCreateScenario:
         """Test creating a scenario with valid data."""
         mock_scenario_orm.accounts = [mock_account_orm]
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -299,7 +299,7 @@ class TestCreateScenario:
         mock_scenario_orm.accounts = [mock_account_orm]
         mock_scenario_orm.spouse_person = valid_married_scenario_data["spouse"]
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -397,7 +397,7 @@ class TestCreateScenario:
         """
         valid_scenario_data["primary"]["birth_date"] = "2030-01-01"
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -430,7 +430,7 @@ class TestCreateScenario:
         valid_scenario_data["accounts"] = []
         mock_scenario_orm.accounts = []
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -457,7 +457,7 @@ class TestCreateScenario:
         for strategy in strategies:
             valid_scenario_data["withdrawal_strategy"] = strategy
 
-            with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+            with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
                 mock_repo.create.return_value = mock_scenario_orm
                 MockRepo.return_value = mock_repo
@@ -480,7 +480,7 @@ class TestCreateScenario:
         for model in return_models:
             valid_scenario_data["return_model"] = model
 
-            with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+            with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
                 mock_repo.create.return_value = mock_scenario_orm
                 MockRepo.return_value = mock_repo
@@ -515,7 +515,7 @@ class TestCreateScenario:
                 }
             ]
 
-            with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+            with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
                 mock_repo = AsyncMock()
                 mock_repo.create.return_value = mock_scenario_orm
                 MockRepo.return_value = mock_repo
@@ -536,7 +536,7 @@ class TestGetScenario:
         mock_scenario_orm.accounts = [mock_account_orm]
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -556,7 +556,7 @@ class TestGetScenario:
         """Test getting a scenario with invalid ID returns 404."""
         invalid_id = str(uuid.uuid4())
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = None
             MockRepo.return_value = mock_repo
@@ -573,7 +573,7 @@ class TestGetScenario:
 
         nonexistent_uuid = str(uuid.uuid4())
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = None
             MockRepo.return_value = mock_repo
@@ -593,7 +593,7 @@ class TestGetScenario:
         mock_scenario_orm.accounts = [mock_account_orm]
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -631,7 +631,7 @@ class TestGetScenario:
         }
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -658,7 +658,7 @@ class TestUpdateScenario:
         valid_scenario_data["name"] = "Updated Scenario Name"
         valid_scenario_data["description"] = "Updated description"
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = mock_scenario_orm
 
@@ -684,7 +684,7 @@ class TestUpdateScenario:
         """Test updating a scenario with invalid ID returns 404."""
         invalid_id = str(uuid.uuid4())
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = None
             MockRepo.return_value = mock_repo
@@ -712,7 +712,7 @@ class TestUpdateScenario:
         scenario_id = mock_scenario_orm.id
         valid_scenario_data["withdrawal_rate"] = 0.25  # Too high
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -742,7 +742,7 @@ class TestUpdateScenario:
             }
         )
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = mock_scenario_orm
             mock_repo.update.return_value = mock_scenario_orm
@@ -762,7 +762,7 @@ class TestUpdateScenario:
         valid_scenario_data["spouse"] = valid_spouse_data
         valid_scenario_data["filing_status"] = "married_filing_jointly"
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.get_by_id.return_value = mock_scenario_orm
             mock_repo.update.return_value = mock_scenario_orm
@@ -783,7 +783,7 @@ class TestDeleteScenario:
         """Test deleting a scenario with valid ID."""
         scenario_id = mock_scenario_orm.id
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.delete.return_value = True
             MockRepo.return_value = mock_repo
@@ -798,7 +798,7 @@ class TestDeleteScenario:
         """Test deleting a scenario with invalid ID returns 404."""
         invalid_id = str(uuid.uuid4())
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.delete.return_value = False
             MockRepo.return_value = mock_repo
@@ -811,7 +811,7 @@ class TestDeleteScenario:
 
     def test_delete_scenario_nonexistent(self):
         """Test deleting a nonexistent scenario."""
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.delete.return_value = False
             MockRepo.return_value = mock_repo
@@ -840,7 +840,7 @@ class TestCloneScenario:
         cloned_mock.updated_at = mock_scenario_orm.updated_at
         cloned_mock.accounts = [mock_account_orm]
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.clone.return_value = cloned_mock
             MockRepo.return_value = mock_repo
@@ -858,7 +858,7 @@ class TestCloneScenario:
         """Test cloning a scenario with invalid ID returns 404."""
         invalid_id = str(uuid.uuid4())
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.clone.return_value = None
             MockRepo.return_value = mock_repo
@@ -892,7 +892,7 @@ class TestCloneScenario:
         cloned_mock.updated_at = mock_scenario_orm.updated_at
         cloned_mock.accounts = [mock_account_orm]
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.clone.return_value = cloned_mock
             MockRepo.return_value = mock_repo
@@ -921,7 +921,7 @@ class TestEdgeCases:
             "primary": valid_person_data,
         }
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -942,7 +942,7 @@ class TestEdgeCases:
         valid_scenario_data["return_std_dev"] = 0.5  # Maximum
         valid_scenario_data["inflation_rate"] = 0.0  # Minimum
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -960,7 +960,7 @@ class TestEdgeCases:
         valid_scenario_data["name"] = "A" * 500
         valid_scenario_data["description"] = "B" * 2000
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -977,7 +977,7 @@ class TestEdgeCases:
 
         valid_scenario_data["name"] = "Test Scenario (2024) - 'Early Retirement'"
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -1005,7 +1005,7 @@ class TestEdgeCases:
             }
         ]
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             mock_repo.create.return_value = mock_scenario_orm
             MockRepo.return_value = mock_repo
@@ -1057,7 +1057,7 @@ class TestEdgeCases:
             }
         ]
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
@@ -1076,7 +1076,7 @@ class TestValidationErrorDetails:
         """Test that validation errors contain field information."""
         valid_scenario_data["expected_return"] = 1.0  # Invalid value
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
@@ -1093,7 +1093,7 @@ class TestValidationErrorDetails:
         valid_scenario_data["withdrawal_rate"] = 0.5  # Invalid
         valid_scenario_data["primary"]["ss_claiming_age"] = 50  # Invalid
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
@@ -1105,7 +1105,7 @@ class TestValidationErrorDetails:
         """Test validation errors in nested objects."""
         valid_scenario_data["primary"]["retirement_age"] = 30  # Invalid (below 50)
 
-        with patch("retire.api.scenarios.ScenarioRepository") as MockRepo:
+        with patch("retire.adapters.inbound.http.scenarios.ScenarioRepository") as MockRepo:
             mock_repo = AsyncMock()
             MockRepo.return_value = mock_repo
 
