@@ -12,17 +12,17 @@ from retire.auth.models import User
 from retire.db.engine import get_db
 from retire.db.jobs import enqueue_job
 from retire.db.repository import ScenarioRepository, SimulationResultRepository
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.tax_optimizer import TaxOptimizer
-from retire.engine.advanced_monte_carlo import (
+from retire.domain.simulator import Simulator, SimulationConfig
+from retire.domain.tax_optimizer import TaxOptimizer
+from retire.domain.advanced_monte_carlo import (
     SensitivityAnalyzer,
 )
-from retire.engine.beyond_monte_carlo import (
+from retire.domain.beyond_monte_carlo import (
     GuardrailsConfig,
     GuardrailsStrategy,
     WhatIfAnalyzer,
 )
-from retire.engine.memory_guardrails import check_memory_budget
+from retire.domain.memory_guardrails import check_memory_budget
 
 logger = logging.getLogger(__name__)
 

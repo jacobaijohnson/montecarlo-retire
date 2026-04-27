@@ -13,13 +13,13 @@ from datetime import date
 
 
 from retire.models.scenario import Scenario
-from retire.engine.rmd import RMDCalculator
-from retire.engine.withdrawal import (
+from retire.domain.rmd import RMDCalculator
+from retire.domain.withdrawal import (
     get_irmaa_impact_analysis,
     IRMAA_LOOKBACK_YEARS,
     MEDICARE_AGE,
 )
-from retire.engine.tax_year_config import get_tax_year_config, get_standard_deduction
+from retire.domain.tax_year_config import get_tax_year_config, get_standard_deduction
 
 
 def _convert_brackets_to_optimizer_format(

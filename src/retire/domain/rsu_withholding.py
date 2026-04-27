@@ -21,7 +21,7 @@ import logging
 from dataclasses import dataclass
 from enum import Enum
 
-from retire.engine.tax_year_config import TaxYearConfig, get_tax_year_config
+from retire.domain.tax_year_config import TaxYearConfig, get_tax_year_config
 
 logger = logging.getLogger(__name__)
 

@@ -10,11 +10,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from retire.engine.income_streams import (
+from retire.domain.income_streams import (
     IncomeStreamCalculator,
     StandardIncomeStreamCalculator,
 )
-from retire.engine.simulator import Simulator, SimulationConfig
+from retire.domain.simulator import Simulator, SimulationConfig
 from retire.models.account import Account, AccountType
 from retire.models.income import (
     COLAType,

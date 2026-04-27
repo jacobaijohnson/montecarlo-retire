@@ -1,6 +1,6 @@
 """GARCH / Filtered Historical Simulation (FHS) dynamics.
 
-Extracted from retire.engine.enhanced_monte_carlo during Phase 4.3c.
+Extracted from retire.domain.enhanced_monte_carlo during Phase 4.3c.
 Old import path is shimmed in enhanced_monte_carlo.py and will be
 removed in Phase 4.3d.
 

@@ -5,22 +5,22 @@ models extracted from enhanced_monte_carlo.py and stochastic_inflation.py
 during Phase 4.3c of the engine-consolidation refactor.
 
 Old import paths are shimmed with deprecation re-exports:
-  - retire.engine.enhanced_monte_carlo.{HestonParams, HestonStochasticVolatility}
-  - retire.engine.enhanced_monte_carlo.{GARCHParams, FilteredHistoricalSimulation}
-  - retire.engine.stochastic_inflation.{StochasticInflationModel, ...}
+  - retire.domain.enhanced_monte_carlo.{HestonParams, HestonStochasticVolatility}
+  - retire.domain.enhanced_monte_carlo.{GARCHParams, FilteredHistoricalSimulation}
+  - retire.domain.stochastic_inflation.{StochasticInflationModel, ...}
 
 These shims will be removed in Phase 4.3d.
 """
 
-from retire.engine.dynamics.heston import (  # noqa: F401
+from retire.domain.dynamics.heston import (  # noqa: F401
     HestonParams,
     HestonStochasticVolatility,
 )
-from retire.engine.dynamics.garch import (  # noqa: F401
+from retire.domain.dynamics.garch import (  # noqa: F401
     GARCHParams,
     FilteredHistoricalSimulation,
 )
-from retire.engine.dynamics.ar1_inflation import (  # noqa: F401
+from retire.domain.dynamics.ar1_inflation import (  # noqa: F401
     HISTORICAL_MEAN_INFLATION,
     HISTORICAL_STD_INFLATION,
     HISTORICAL_MIN_INFLATION,

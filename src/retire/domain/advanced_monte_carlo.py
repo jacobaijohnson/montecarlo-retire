@@ -374,7 +374,7 @@ class AdvancedMonteCarloEngine:
     ) -> NDArray[np.float64]:
         """Transform to log-normal distribution."""
         # Convert arithmetic mean/std to log-normal parameters (exact moment matching)
-        from retire.engine._lognormal import compute_lognormal_params
+        from retire.domain._lognormal import compute_lognormal_params
 
         mu, sigma = compute_lognormal_params(self.mean, self.std_dev)
 

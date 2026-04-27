@@ -11,14 +11,14 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-from retire.engine.rebalancing import (
+from retire.domain.rebalancing import (
     GlidePathRebalancer,
     Rebalancer,
     RebalanceConfig,
     RebalanceFrequency,
     TargetWeightRebalancer,
 )
-from retire.engine.simulator import Simulator, SimulationConfig
+from retire.domain.simulator import Simulator, SimulationConfig
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
 from retire.models.scenario import Scenario, ReturnModel

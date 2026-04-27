@@ -10,8 +10,8 @@ from retire.auth.dependencies import require_auth
 from retire.auth.models import User
 from retire.db.engine import get_db
 from retire.db.repository import ScenarioRepository, SimulationResultRepository
-from retire.engine.parallel import ParallelConfig, ParallelSimulator
-from retire.engine.simulator import SimulationConfig
+from retire.domain.parallel import ParallelConfig, ParallelSimulator
+from retire.domain.simulator import SimulationConfig
 
 router = APIRouter()
 

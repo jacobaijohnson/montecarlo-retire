@@ -16,7 +16,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from retire.engine.enhanced_monte_carlo import (
+from retire.domain.enhanced_monte_carlo import (
     AntitheticVariates,
     ControlVariates,
     VarianceReductionStats,

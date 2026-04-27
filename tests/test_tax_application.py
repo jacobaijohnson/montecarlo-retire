@@ -9,9 +9,9 @@ from datetime import date
 
 import numpy as np
 
-from retire.engine.tax_application import TaxApplier, StandardTaxApplier
-from retire.engine.tax_engine import TaxEngine
-from retire.engine.simulator import Simulator, SimulationConfig
+from retire.domain.tax_application import TaxApplier, StandardTaxApplier
+from retire.domain.tax_engine import TaxEngine
+from retire.domain.simulator import Simulator, SimulationConfig
 from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy
 from retire.models.person import Person
 from retire.models.account import Account, AccountType

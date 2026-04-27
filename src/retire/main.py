@@ -348,7 +348,7 @@ async def readiness():
     # --- Ollama (when configured) ---
     ollama_host: str = "http://localhost:11434"
     try:
-        from retire.engine.ollama_advisor import check_ollama_status  # type: ignore[import]
+        from retire.domain.ollama_advisor import check_ollama_status  # type: ignore[import]
         ollama_status = await check_ollama_status(host=ollama_host)
         if ollama_status.get("available"):
             checks["ollama"] = "ok"

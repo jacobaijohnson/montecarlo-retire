@@ -146,7 +146,7 @@ class StandardTaxApplier:
         """
         Args:
             tax_engine: A configured ``TaxEngine`` instance
-                (``retire.engine.tax_engine.TaxEngine``).  Simulator passes
+                (``retire.domain.tax_engine.TaxEngine``).  Simulator passes
                 the already-cached engine so construction is free.
         """
         self._engine = tax_engine

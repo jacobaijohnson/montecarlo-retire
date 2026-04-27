@@ -47,7 +47,7 @@ class EnhancedDynamicsReturnGenerator:
         use_evt: bool = False,
         seed: int | None = None,
     ) -> None:
-        from retire.engine.enhanced_monte_carlo import DynamicsModel
+        from retire.domain.enhanced_monte_carlo import DynamicsModel
 
         _key_map = {
             "mixture": DynamicsModel.MIXTURE,
@@ -73,7 +73,7 @@ class EnhancedDynamicsReturnGenerator:
         scenario: Scenario,
         rng: np.random.Generator,
     ) -> NDArray[np.float64]:
-        from retire.engine.enhanced_monte_carlo import EnhancedMonteCarloEngine
+        from retire.domain.enhanced_monte_carlo import EnhancedMonteCarloEngine
 
         engine = EnhancedMonteCarloEngine(
             mean=scenario.expected_return,
@@ -104,7 +104,7 @@ class CorrelatedPortfolioReturnGenerator:
         glide_path_calculator=None,
         use_antithetic: bool = False,
     ) -> None:
-        from retire.engine.asset_allocation import CorrelatedReturnGenerator as _CRG
+        from retire.domain.asset_allocation import CorrelatedReturnGenerator as _CRG
 
         self._corr_gen = _CRG(seed=seed)
         self._glide_path_calculator = glide_path_calculator
@@ -117,8 +117,8 @@ class CorrelatedPortfolioReturnGenerator:
         scenario: Scenario,
         rng: np.random.Generator,
     ) -> NDArray[np.float64]:
-        from retire.engine.asset_allocation import AssetAllocation, glide_path
-        from retire.engine.modern_techniques import generate_antithetic_returns
+        from retire.domain.asset_allocation import AssetAllocation, glide_path
+        from retire.domain.modern_techniques import generate_antithetic_returns
 
         if self._glide_path_calculator is not None:
             # Institutional glide path: derive allocation from the calculator

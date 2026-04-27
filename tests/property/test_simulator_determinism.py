@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from retire.engine.simulator import Simulator, SimulationConfig
+from retire.domain.simulator import Simulator, SimulationConfig
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
 from retire.models.scenario import Scenario

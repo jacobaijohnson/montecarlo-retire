@@ -14,13 +14,13 @@ from datetime import date
 
 import pytest
 
-from retire.engine.tax_engine import TaxEngine, IncomeBreakdown, compute_amt
-from retire.engine.withdrawal import (
+from retire.domain.tax_engine import TaxEngine, IncomeBreakdown, compute_amt
+from retire.domain.withdrawal import (
     get_irmaa_threshold,
     get_irmaa_surcharge,
     IRMAA_THRESHOLDS_BY_YEAR,
 )
-from retire.engine.tax_year_config import get_ss_wage_base, SS_WAGE_BASE, AWI_GROWTH_RATE
+from retire.domain.tax_year_config import get_ss_wage_base, SS_WAGE_BASE, AWI_GROWTH_RATE
 
 
 # ---------------------------------------------------------------------------
@@ -29,7 +29,7 @@ from retire.engine.tax_year_config import get_ss_wage_base, SS_WAGE_BASE, AWI_GR
 
 def _make_optimizer(pretax_balance: float = 500_000):
     """Build a minimal TaxOptimizer for tests."""
-    from retire.engine.tax_optimizer import TaxOptimizer
+    from retire.domain.tax_optimizer import TaxOptimizer
     from retire.models.person import Person
     from retire.models.account import Account, AccountType
     from retire.models.scenario import Scenario
@@ -149,7 +149,7 @@ class TestRothConversionStandardDeduction:
 
     def test_conversion_above_std_deduction_is_taxed(self):
         """Income above the standard deduction is taxed at the bracket rate."""
-        from retire.engine.tax_year_config import get_standard_deduction
+        from retire.domain.tax_year_config import get_standard_deduction
 
         optimizer = _make_optimizer()
         std_ded = get_standard_deduction("single")
@@ -160,7 +160,7 @@ class TestRothConversionStandardDeduction:
 
     def test_rmd_tax_includes_standard_deduction(self):
         """RMD tax must be $0 when RMD amount is within the standard deduction."""
-        from retire.engine.tax_year_config import get_standard_deduction
+        from retire.domain.tax_year_config import get_standard_deduction
 
         optimizer = _make_optimizer(pretax_balance=200_000)
         std_ded = get_standard_deduction("single")

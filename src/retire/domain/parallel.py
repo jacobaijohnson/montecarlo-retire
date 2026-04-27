@@ -5,7 +5,7 @@ from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
-from retire.engine.simulator import SimulationConfig, Simulator
+from retire.domain.simulator import SimulationConfig, Simulator
 from retire.models.scenario import Scenario
 from retire.models.simulation import SimulationResult
 
@@ -28,7 +28,7 @@ def _run_single_simulation(args: tuple) -> SimulationResult:
     scenario_dict, config_dict = args
 
     # Reconstruct objects from dicts (needed for multiprocessing)
-    from retire.engine.simulator import SimulationConfig, Simulator
+    from retire.domain.simulator import SimulationConfig, Simulator
     from retire.models.scenario import Scenario
 
     scenario = Scenario.model_validate(scenario_dict)

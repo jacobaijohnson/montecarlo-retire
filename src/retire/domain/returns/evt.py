@@ -1,7 +1,7 @@
 """Extreme Value Theory / Generalized Pareto Distribution return modeller.
 
-Canonical location: ``retire.engine.returns.evt``.
-The old path ``retire.engine.enhanced_monte_carlo.ExtremeValueTheory``
+Canonical location: ``retire.domain.returns.evt``.
+The old path ``retire.domain.enhanced_monte_carlo.ExtremeValueTheory``
 is a deprecated re-export shim.
 
 Reference: Embrechts, Klüppelberg, Mikosch (1997) "Modelling Extremal Events".

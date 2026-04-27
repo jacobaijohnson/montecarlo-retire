@@ -2,7 +2,7 @@
 
 import pytest
 
-from retire.engine.withdrawal import (
+from retire.domain.withdrawal import (
     WithdrawalStrategyType,
     FixedPercentageStrategy,
     FixedDollarStrategy,
@@ -12,7 +12,7 @@ from retire.engine.withdrawal import (
     WithdrawalOptimizer,
     get_withdrawal_strategy,
 )
-from retire.engine.tax_engine import TaxEngine
+from retire.domain.tax_engine import TaxEngine
 
 
 class TestFixedPercentageStrategy:
@@ -733,13 +733,13 @@ class TestIRMAASurcharge:
 
     def test_below_first_threshold_single(self):
         """Income below $103k -> no surcharge."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         assert get_irmaa_surcharge(90_000, is_married=False) == 0.0
 
     def test_first_tier_single(self):
         """Income $103k-$129k -> tier 1 surcharge."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(115_000, is_married=False)
         expected = (244.60 - 174.70) * 12  # $838.80/yr
@@ -747,7 +747,7 @@ class TestIRMAASurcharge:
 
     def test_second_tier_single(self):
         """Income $129k-$161k -> tier 2 surcharge, NOT tier 5."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(150_000, is_married=False)
         expected = (349.40 - 174.70) * 12  # $2,096.40/yr
@@ -755,7 +755,7 @@ class TestIRMAASurcharge:
 
     def test_third_tier_single(self):
         """Income $161k-$193k -> tier 3."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(180_000, is_married=False)
         expected = (454.20 - 174.70) * 12  # $3,354.00/yr
@@ -763,7 +763,7 @@ class TestIRMAASurcharge:
 
     def test_fourth_tier_single(self):
         """Income $193k-$500k -> tier 4."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(300_000, is_married=False)
         expected = (559.00 - 174.70) * 12  # $4,611.60/yr
@@ -771,7 +771,7 @@ class TestIRMAASurcharge:
 
     def test_highest_tier_single(self):
         """Income > $500k -> tier 5 (highest)."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(600_000, is_married=False)
         expected = (594.00 - 174.70) * 12  # $5,031.60/yr
@@ -779,13 +779,13 @@ class TestIRMAASurcharge:
 
     def test_mfj_below_threshold(self):
         """MFJ income below $206k -> no surcharge."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         assert get_irmaa_surcharge(200_000, is_married=True) == 0.0
 
     def test_mfj_first_tier(self):
         """MFJ income $206k-$258k -> tier 1."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(230_000, is_married=True)
         expected = (244.60 - 174.70) * 12
@@ -793,7 +793,7 @@ class TestIRMAASurcharge:
 
     def test_mfj_second_tier_not_highest(self):
         """MFJ income $258k-$322k -> tier 2, NOT highest tier (IA-001 regression)."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
 
         surcharge = get_irmaa_surcharge(300_000, is_married=True)
         expected = (349.40 - 174.70) * 12  # $2,096.40/yr
@@ -805,7 +805,7 @@ class TestIRMAASurcharge:
 
     def test_tax_optimization_irmaa_matches(self):
         """Verify tax_optimization._get_irmaa_surcharge agrees with withdrawal module."""
-        from retire.engine.withdrawal import get_irmaa_surcharge
+        from retire.domain.withdrawal import get_irmaa_surcharge
         from retire.models.retirement_extras.tax_optimization import (
             _get_irmaa_surcharge,
         )

@@ -12,7 +12,7 @@ from datetime import date
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from retire.engine.tax_optimizer import (
+from retire.domain.tax_optimizer import (
     TaxOptimizer,
     TaxOptimizationPlan,
     RMDProjection,

@@ -102,57 +102,57 @@ def clear_engine_caches() -> None:
 from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy
 from retire.models.simulation import SimulationResult, SimulationRun, YearlySnapshot
 from retire.models.account import AccountType
-from retire.engine.returns.lognormal import MonteCarloEngine
-from retire.engine.historical import HistoricalEngine
-from retire.engine.return_generation import (
+from retire.domain.returns.lognormal import MonteCarloEngine
+from retire.domain.historical import HistoricalEngine
+from retire.domain.return_generation import (
     ReturnGenerator,
     CorrelatedPortfolioReturnGenerator,
     EnhancedDynamicsReturnGenerator,
 )
-from retire.engine.tax_application import (
+from retire.domain.tax_application import (
     TaxApplier,
     StandardTaxApplier,
     estimate_effective_tax_rate,
 )
-from retire.engine.withdrawal_routing import WithdrawalRouter, StandardWithdrawalRouter
-from retire.engine.income_streams import (
+from retire.domain.withdrawal_routing import WithdrawalRouter, StandardWithdrawalRouter
+from retire.domain.income_streams import (
     IncomeStreamCalculator,
     StandardIncomeStreamCalculator,
 )
-from retire.engine.roth_conversion import (
+from retire.domain.roth_conversion import (
     RothConversionPlanner,
     NoOpRothConversionPlanner,
     StandardRothConversionPlanner,
 )
-from retire.engine.tax_engine import TaxEngine
-from retire.engine.rmd import RMDCalculator
-from retire.engine.social_security import SocialSecurityCalculator
-from retire.engine.asset_allocation import (
+from retire.domain.tax_engine import TaxEngine
+from retire.domain.rmd import RMDCalculator
+from retire.domain.social_security import SocialSecurityCalculator
+from retire.domain.asset_allocation import (
     CorrelatedReturnGenerator,
 )
-from retire.engine.dynamics.ar1_inflation import StochasticInflationModel
-from retire.engine.rebalancing import (
+from retire.domain.dynamics.ar1_inflation import StochasticInflationModel
+from retire.domain.rebalancing import (
     RebalanceConfig,
     RebalanceFrequency,
     Rebalancer,
     TargetWeightRebalancer,
 )
-from retire.engine.dividend_yield import calculate_dividend_income_vectorized
-from retire.engine.sequence_risk import (
+from retire.domain.dividend_yield import calculate_dividend_income_vectorized
+from retire.domain.sequence_risk import (
     identify_risk_zone,
     sequence_risk_adjusted_returns,
 )
-from retire.engine.fica import calculate_fica
+from retire.domain.fica import calculate_fica
 
 
 
-from retire.engine.withdrawal import (
+from retire.domain.withdrawal import (
     get_withdrawal_strategy,
     WithdrawalStrategyType,
     FixedPercentageStrategy,
     VariablePercentageStrategy,
 )
-from retire.engine.modern_techniques import (
+from retire.domain.modern_techniques import (
     calculate_mwps,
     calculate_expected_shortfall,
     calculate_sequence_risk_score,
@@ -500,7 +500,7 @@ class Simulator:
         # Glide path calculator (if enabled)
         self._glide_path_calculator = None
         if getattr(scenario, "use_institutional_glide_path", False):
-            from retire.engine.glide_paths import (
+            from retire.domain.glide_paths import (
                 select_glide_path,
             )
             from retire.models.scenario import (
@@ -533,7 +533,7 @@ class Simulator:
         if getattr(scenario, "use_cape_adjustment", False):
             current_cape = getattr(scenario, "current_cape_ratio", None)
             if current_cape is not None:
-                from retire.engine.risk_metrics import (
+                from retire.domain.risk_metrics import (
                     calculate_cape_adjusted_withdrawal_rate,
                 )
 
@@ -564,7 +564,7 @@ class Simulator:
                 or self._annuity_strategy == AnnuityStrategy.LIFEPATH_PAYCHECK
             ):
                 try:
-                    from retire.engine.annuity_integration import (
+                    from retire.domain.annuity_integration import (
                         LifetimeIncomeCalculator,
                     )
 
@@ -719,7 +719,7 @@ class Simulator:
         n_years = self._calculate_simulation_years()
 
         # Pre-flight memory check
-        from retire.engine.memory_guardrails import check_memory_budget
+        from retire.domain.memory_guardrails import check_memory_budget
 
         n_workers = NUM_WORKERS if self.config.use_parallel and n_sims >= 50000 else 1
         ok, message, max_safe = check_memory_budget(n_sims, n_years, n_workers)
@@ -1801,7 +1801,7 @@ class Simulator:
         if primary.estimated_ss_benefit:
             pia = primary.estimated_ss_benefit
         elif primary.earnings_history:
-            from retire.engine.social_security import EarningsRecord
+            from retire.domain.social_security import EarningsRecord
 
             earnings = [
                 EarningsRecord(year=e.year, earnings=e.earnings)
@@ -2259,7 +2259,7 @@ class Simulator:
 
         if self._calculate_risk_metrics:
             try:
-                from retire.engine.risk_metrics import (
+                from retire.domain.risk_metrics import (
                     calculate_var,
                     calculate_downside_metrics,
                     run_all_stress_tests,
@@ -2365,7 +2365,7 @@ class Simulator:
         # Stress tests
         if self._run_stress_tests:
             try:
-                from retire.engine.risk_metrics import run_all_stress_tests
+                from retire.domain.risk_metrics import run_all_stress_tests
 
                 median_balance = float(np.median(final_balances))
                 # Get equity allocation

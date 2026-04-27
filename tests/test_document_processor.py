@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 import pytest
 
-from retire.engine.document_processor import (
+from retire.domain.document_processor import (
     DocumentProcessor,
     DocumentType,
     ExtractedData,

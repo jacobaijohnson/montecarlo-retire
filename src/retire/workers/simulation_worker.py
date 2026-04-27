@@ -48,7 +48,7 @@ async def _process_one_job(session_factory, worker_id: str) -> bool:
     """Fetch and execute one job.  Returns True if a job was processed."""
     from retire.db.jobs import fetch_next_job, update_progress, JobORM, JobQueue
     from retire.db.repository import ScenarioRepository, SimulationResultRepository
-    from retire.engine.simulator import Simulator, SimulationConfig
+    from retire.domain.simulator import Simulator, SimulationConfig
 
     async with session_factory() as session:
         job = await fetch_next_job(session, queue="default", worker_id=worker_id)

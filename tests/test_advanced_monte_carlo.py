@@ -13,7 +13,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from retire.engine.advanced_monte_carlo import (
+from retire.domain.advanced_monte_carlo import (
     AdvancedMonteCarloEngine,
     SamplingMethod,
     DistributionType,

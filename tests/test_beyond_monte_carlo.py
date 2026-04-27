@@ -12,7 +12,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from retire.engine.beyond_monte_carlo import (
+from retire.domain.beyond_monte_carlo import (
     GuardrailsStrategy,
     GuardrailTrigger,
 )

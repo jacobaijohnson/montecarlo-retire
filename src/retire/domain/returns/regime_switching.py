@@ -1,6 +1,6 @@
 """Regime-switching return generator (Enhanced / Markov chain implementation).
 
-Canonical location: ``retire.engine.returns.regime_switching``.
+Canonical location: ``retire.domain.returns.regime_switching``.
 
 Consolidates three prior implementations:
 - ``MonteCarloEngine.generate_with_regime_switching`` (simple 2-state, method on lognormal engine)
@@ -9,7 +9,7 @@ Consolidates three prior implementations:
 - ``EnhancedRegimeSwitching`` (standalone class, 3+ states, duration-dependent transitions)
   ← **selected as canonical** (most-tested, dedicated class, richer API)
 
-The old path ``retire.engine.enhanced_monte_carlo.EnhancedRegimeSwitching`` is a
+The old path ``retire.domain.enhanced_monte_carlo.EnhancedRegimeSwitching`` is a
 deprecated re-export shim.
 
 Reference: Hamilton (1989) "A New Approach to the Economic Analysis of Nonstationary

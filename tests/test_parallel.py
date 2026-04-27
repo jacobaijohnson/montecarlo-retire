@@ -14,8 +14,8 @@ from retire.models.scenario import (
 )
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
-from retire.engine.simulator import SimulationConfig
-from retire.engine.parallel import (
+from retire.domain.simulator import SimulationConfig
+from retire.domain.parallel import (
     ParallelConfig,
     ParallelSimulator,
     compare_scenarios,

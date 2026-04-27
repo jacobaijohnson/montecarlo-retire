@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from retire.engine.historical import MARKET_DATA, HistoricalEngine
+from retire.domain.historical import MARKET_DATA, HistoricalEngine
 
 
 class TestMarketDataConstant:

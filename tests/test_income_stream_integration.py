@@ -11,7 +11,7 @@ from decimal import Decimal
 import numpy as np
 import pytest
 
-from retire.engine.simulator import SimulationConfig, Simulator, _hash_scenario
+from retire.domain.simulator import SimulationConfig, Simulator, _hash_scenario
 from retire.models.account import Account, AccountType
 from retire.models.debt import Debt, DebtType
 from retire.models.healthcare import HealthcareConfig

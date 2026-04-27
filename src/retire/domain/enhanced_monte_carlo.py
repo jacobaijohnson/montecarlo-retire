@@ -160,11 +160,11 @@ class DistributionMixture(Enum):
 
 
 # ---------------------------------------------------------------------------
-# Moved to retire.engine.sampling.antithetic (Phase 4.3b).
+# Moved to retire.domain.sampling.antithetic (Phase 4.3b).
 # Shims below re-export from the canonical location.
 # Will be deleted in refactor/engine-consolidation-cleanup (P4.3d).
 # ---------------------------------------------------------------------------
-from retire.engine.sampling.antithetic import (  # noqa: F401, E402
+from retire.domain.sampling.antithetic import (  # noqa: F401, E402
     VarianceReductionStats,
     AntitheticVariates,
 )
@@ -186,7 +186,7 @@ class ImportanceSamplingConfig:
 class RegimeSwitchingConfig:
     """Configuration for enhanced regime-switching model.
 
-    Moved to retire.engine.returns.regime_switching (Phase 4.3a).
+    Moved to retire.domain.returns.regime_switching (Phase 4.3a).
     Kept here so EnhancedRegimeSwitching below can reference it without
     a circular import until P4.3d deletes this file.
     """
@@ -199,7 +199,7 @@ class RegimeSwitchingConfig:
 
 
 # QUICK WIN 1: ANTITHETIC VARIATES
-# Moved to retire.engine.sampling.antithetic (Phase 4.3b).
+# Moved to retire.domain.sampling.antithetic (Phase 4.3b).
 # AntitheticVariates is re-exported from sampling.antithetic above.
 
 
@@ -473,9 +473,9 @@ class ImportanceSampling:
 
 
 # MEDIUM 2: ENHANCED SCRAMBLED SOBOL
-# Moved to retire.engine.sampling.sobol (Phase 4.3b).
+# Moved to retire.domain.sampling.sobol (Phase 4.3b).
 # Re-exported below for backward compatibility.
-from retire.engine.sampling.sobol import EnhancedSobol  # noqa: F401, E402
+from retire.domain.sampling.sobol import EnhancedSobol  # noqa: F401, E402
 
 
 # MEDIUM 3: MIXTURE DISTRIBUTIONS
@@ -612,9 +612,9 @@ class EnhancedRegimeSwitching:
     """
     Enhanced regime-switching model with multiple features.
 
-    Moved to retire.engine.returns.regime_switching (Phase 4.3a).
+    Moved to retire.domain.returns.regime_switching (Phase 4.3a).
     This class definition is retained verbatim as a backward-compat shim.
-    Prefer importing from ``retire.engine.returns.regime_switching`` in new code.
+    Prefer importing from ``retire.domain.returns.regime_switching`` in new code.
 
     Original docstring: variable number of regimes (bull, bear, crisis, recovery),
     duration-dependent transitions, economic indicator integration,
@@ -777,15 +777,15 @@ class EnhancedRegimeSwitching:
 
 
 # GEN3-1: BROWNIAN BRIDGE CONSTRUCTION
-# Moved to retire.engine.sampling.sobol (Phase 4.3b).
+# Moved to retire.domain.sampling.sobol (Phase 4.3b).
 # Re-exported below for backward compatibility.
-from retire.engine.sampling.sobol import BrownianBridge  # noqa: F401, E402
+from retire.domain.sampling.sobol import BrownianBridge  # noqa: F401, E402
 
 
 # GEN3-2: FILTERED HISTORICAL SIMULATION (FHS)
-# Moved to retire.engine.dynamics.garch (Phase 4.3c).
+# Moved to retire.domain.dynamics.garch (Phase 4.3c).
 # Re-exported below for backward compatibility.
-from retire.engine.dynamics.garch import GARCHParams, FilteredHistoricalSimulation  # noqa: F401, E402
+from retire.domain.dynamics.garch import GARCHParams, FilteredHistoricalSimulation  # noqa: F401, E402
 
 
 class DynamicsModel(Enum):
@@ -1207,9 +1207,9 @@ class EnhancedMonteCarloEngine:
 
 
 # GEN3-3: MERTON JUMP-DIFFUSION MODEL
-# Moved to retire.engine.returns.jump_diffusion (Phase 4.3a).
+# Moved to retire.domain.returns.jump_diffusion (Phase 4.3a).
 # Re-exported here for backward compatibility; import from new path in new code.
-from retire.engine.returns.jump_diffusion import (  # noqa: E402, F401
+from retire.domain.returns.jump_diffusion import (  # noqa: E402, F401
     JumpDiffusionParams,
     MertonJumpDiffusion as _MertonJumpDiffusion,
 )
@@ -2125,7 +2125,7 @@ class HestonStochasticVolatility:
 class EVTParams:
     """Parameters for Extreme Value Theory / GPD model.
 
-    Moved to retire.engine.returns.evt (Phase 4.3a).
+    Moved to retire.domain.returns.evt (Phase 4.3a).
     Kept here so ExtremeValueTheory below can reference it without a circular
     import until P4.3d deletes this file.
     """
@@ -2140,9 +2140,9 @@ class ExtremeValueTheory:
     """
     Extreme Value Theory (EVT) with Generalized Pareto Distribution (GPD).
 
-    Moved to retire.engine.returns.evt (Phase 4.3a).
+    Moved to retire.domain.returns.evt (Phase 4.3a).
     This class definition is retained verbatim as a backward-compat shim.
-    Prefer importing from ``retire.engine.returns.evt`` in new code.
+    Prefer importing from ``retire.domain.returns.evt`` in new code.
     - the region beyond typical experience where Black Swan events live. The key
     insight is the Pickands-Balkema-de Haan theorem:
 

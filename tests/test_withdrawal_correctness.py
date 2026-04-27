@@ -13,8 +13,8 @@ from decimal import Decimal
 import numpy as np
 import pytest
 
-from retire.engine.rmd import get_rmd_start_age
-from retire.engine.withdrawal import (
+from retire.domain.rmd import get_rmd_start_age
+from retire.domain.withdrawal import (
     VariablePercentageStrategy,
     WithdrawalOptimizer,
     _vpw_annuity_rate,

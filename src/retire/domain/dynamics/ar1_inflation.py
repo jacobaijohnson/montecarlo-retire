@@ -1,6 +1,6 @@
 """AR(1) stochastic inflation model.
 
-Extracted from retire.engine.stochastic_inflation during Phase 4.3c.
+Extracted from retire.domain.stochastic_inflation during Phase 4.3c.
 Old import path is shimmed in stochastic_inflation.py and will be
 removed in Phase 4.3d.
 

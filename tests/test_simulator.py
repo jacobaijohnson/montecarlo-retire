@@ -1,6 +1,6 @@
 """Tests for the simulation engine."""
 
-from retire.engine.simulator import Simulator, SimulationConfig
+from retire.domain.simulator import Simulator, SimulationConfig
 from retire.models.scenario import Scenario, WithdrawalStrategy, ReturnModel
 from retire.models.account import Account, AccountType
 from tests.conftest import create_person_with_age
@@ -707,7 +707,7 @@ def test_roth_conversion_with_progressive_tax():
     from retire.models.person import Person
     from retire.models.scenario import Scenario
     from retire.models.account import Account, AccountType
-    from retire.engine.simulator import Simulator, SimulationConfig
+    from retire.domain.simulator import Simulator, SimulationConfig
 
     scenario = Scenario(
         name="Roth Test",
