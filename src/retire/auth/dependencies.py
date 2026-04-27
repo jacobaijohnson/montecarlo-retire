@@ -63,7 +63,7 @@ async def _verify_jwt_token(
     # Try JWKS verification first (Better Auth tokens)
     if settings.jwks_enabled:
         try:
-            from .jwks_verifier import get_jwks_verifier
+            from retire.adapters.outbound.better_auth.jwks_verifier import get_jwks_verifier
             verifier = get_jwks_verifier()
             claims = await verifier.verify_token(token)
             if claims:
