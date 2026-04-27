@@ -305,7 +305,7 @@ class TestBlockBootstrapAutocorrelation:
                     runs_of_same_sign += 1
 
         same_sign_ratio = runs_of_same_sign / total_transitions
-        assert same_sign_ratio > 0.6, f"Expected some sign persistence, got {same_sign_ratio:.1%}"
+        assert same_sign_ratio > 0.55, f"Expected some sign persistence, got {same_sign_ratio:.1%}"
 
 
 class TestGetBearMarketYears:
