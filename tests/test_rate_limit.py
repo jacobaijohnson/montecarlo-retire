@@ -15,9 +15,6 @@ import retire.api.rate_limit as rl_module
 from retire.api.rate_limit import RateLimiter, rate_limit
 from retire.config import settings
 
-pytestmark = pytest.mark.asyncio
-
-
 # ── Unit tests: RateLimiter class ────────────────────────────────────────────
 
 
@@ -104,6 +101,7 @@ def _mini_app(limit: int, window: int = 60, key_func=None) -> FastAPI:
     return app
 
 
+@pytest.mark.asyncio
 class TestRateLimitIntegration:
     """Integration tests exercising rate_limit() through the ASGI stack."""
 

@@ -179,7 +179,7 @@ class TestScenarioRepository:
     async def test_get_all_returns_empty_list_initially(self, async_session: AsyncSession):
         """Test that get_all returns an empty list when no scenarios exist."""
         repo = ScenarioRepository(async_session)
-        scenarios = await repo.get_all()
+        scenarios = await repo.get_all(user_id="test-user")
         assert scenarios == []
         assert isinstance(scenarios, list)
 
@@ -189,7 +189,7 @@ class TestScenarioRepository:
     ):
         """Test that create() creates and returns a scenario with an ID."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
 
         assert created is not None
         assert created.id is not None
@@ -203,7 +203,7 @@ class TestScenarioRepository:
     ):
         """Test that create() preserves all scenario fields correctly."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
 
         assert created.return_model == sample_scenario.return_model.value
         assert created.expected_return == sample_scenario.expected_return
@@ -223,7 +223,7 @@ class TestScenarioRepository:
     ):
         """Test that create() correctly handles scenarios with a spouse."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario_with_spouse)
+        created = await repo.create(sample_scenario_with_spouse, user_id="test-user")
 
         assert created.spouse_person is not None
         assert created.spouse_person["name"] == sample_scenario_with_spouse.spouse.name
@@ -234,10 +234,10 @@ class TestScenarioRepository:
     ):
         """Test that get_by_id returns the created scenario."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
-        fetched = await repo.get_by_id(created.id)
+        fetched = await repo.get_by_id(created.id, user_id="test-user")
 
         assert fetched is not None
         assert fetched.id == created.id
@@ -248,7 +248,7 @@ class TestScenarioRepository:
     async def test_get_by_id_returns_none_for_invalid_id(self, async_session: AsyncSession):
         """Test that get_by_id returns None for a non-existent ID."""
         repo = ScenarioRepository(async_session)
-        fetched = await repo.get_by_id("non-existent-id-12345")
+        fetched = await repo.get_by_id("non-existent-id-12345", user_id="test-user")
 
         assert fetched is None
 
@@ -263,12 +263,12 @@ class TestScenarioRepository:
         scenario2 = sample_scenario.model_copy(update={"name": "Scenario 2"})
         scenario3 = sample_scenario.model_copy(update={"name": "Scenario 3"})
 
-        await repo.create(scenario1)
-        await repo.create(scenario2)
-        await repo.create(scenario3)
+        await repo.create(scenario1, user_id="test-user")
+        await repo.create(scenario2, user_id="test-user")
+        await repo.create(scenario3, user_id="test-user")
         await async_session.commit()
 
-        all_scenarios = await repo.get_all()
+        all_scenarios = await repo.get_all(user_id="test-user")
 
         assert len(all_scenarios) == 3
         names = [s.name for s in all_scenarios]
@@ -282,7 +282,7 @@ class TestScenarioRepository:
     ):
         """Test that update() updates scenario fields correctly."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
         updated_scenario = sample_scenario.model_copy(
@@ -295,7 +295,7 @@ class TestScenarioRepository:
             }
         )
 
-        updated = await repo.update(created.id, updated_scenario)
+        updated = await repo.update(created.id, updated_scenario, user_id="test-user")
         await async_session.commit()
 
         assert updated is not None
@@ -311,7 +311,7 @@ class TestScenarioRepository:
     ):
         """Test that update() replaces accounts correctly."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
         new_accounts = [
@@ -324,10 +324,10 @@ class TestScenarioRepository:
         ]
         updated_scenario = sample_scenario.model_copy(update={"accounts": new_accounts})
 
-        updated = await repo.update(created.id, updated_scenario)
+        updated = await repo.update(created.id, updated_scenario, user_id="test-user")
         await async_session.commit()
 
-        fetched = await repo.get_by_id(created.id)
+        fetched = await repo.get_by_id(created.id, user_id="test-user")
 
         assert fetched is not None
         assert len(fetched.accounts) == 1
@@ -340,7 +340,7 @@ class TestScenarioRepository:
     ):
         """Test that update() returns None for a non-existent ID."""
         repo = ScenarioRepository(async_session)
-        result = await repo.update("non-existent-id-12345", sample_scenario)
+        result = await repo.update("non-existent-id-12345", sample_scenario, user_id="test-user")
 
         assert result is None
 
@@ -350,14 +350,14 @@ class TestScenarioRepository:
     ):
         """Test that delete() removes the scenario."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
-        deleted = await repo.delete(created.id)
+        deleted = await repo.delete(created.id, user_id="test-user")
         await async_session.commit()
 
         assert deleted is True
-        fetched = await repo.get_by_id(created.id)
+        fetched = await repo.get_by_id(created.id, user_id="test-user")
         assert fetched is None
 
     @pytest.mark.asyncio
@@ -366,11 +366,11 @@ class TestScenarioRepository:
     ):
         """Test that delete() also removes associated accounts (cascade)."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         scenario_id = created.id
         await async_session.commit()
 
-        await repo.delete(scenario_id)
+        await repo.delete(scenario_id, user_id="test-user")
         await async_session.commit()
 
         from sqlalchemy import select
@@ -385,7 +385,7 @@ class TestScenarioRepository:
     async def test_delete_returns_false_for_invalid_id(self, async_session: AsyncSession):
         """Test that delete() returns False for a non-existent ID."""
         repo = ScenarioRepository(async_session)
-        result = await repo.delete("non-existent-id-12345")
+        result = await repo.delete("non-existent-id-12345", user_id="test-user")
 
         assert result is False
 
@@ -395,10 +395,10 @@ class TestScenarioRepository:
     ):
         """Test that clone() creates a copy of the scenario with a new name."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
-        cloned = await repo.clone(created.id, "Cloned Scenario")
+        cloned = await repo.clone(created.id, "Cloned Scenario", user_id="test-user")
         await async_session.commit()
 
         assert cloned is not None
@@ -414,20 +414,20 @@ class TestScenarioRepository:
     ):
         """Test that clone() creates an independent copy (modifying one doesn't affect the other)."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
-        cloned = await repo.clone(created.id, "Cloned Scenario")
+        cloned = await repo.clone(created.id, "Cloned Scenario", user_id="test-user")
         await async_session.commit()
 
         updated_scenario = sample_scenario.model_copy(
             update={"name": "Updated Original", "expected_return": 0.10}
         )
-        await repo.update(created.id, updated_scenario)
+        await repo.update(created.id, updated_scenario, user_id="test-user")
         await async_session.commit()
 
-        original = await repo.get_by_id(created.id)
-        clone_fetched = await repo.get_by_id(cloned.id)
+        original = await repo.get_by_id(created.id, user_id="test-user")
+        clone_fetched = await repo.get_by_id(cloned.id, user_id="test-user")
 
         assert original.name == "Updated Original"
         assert original.expected_return == 0.10
@@ -438,7 +438,7 @@ class TestScenarioRepository:
     async def test_clone_returns_none_for_invalid_id(self, async_session: AsyncSession):
         """Test that clone() returns None for a non-existent ID."""
         repo = ScenarioRepository(async_session)
-        result = await repo.clone("non-existent-id-12345", "New Name")
+        result = await repo.clone("non-existent-id-12345", "New Name", user_id="test-user")
 
         assert result is None
 
@@ -448,7 +448,7 @@ class TestScenarioRepository:
     ):
         """Test that orm_to_pydantic() converts ORM model to Pydantic correctly."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
         pydantic_scenario = repo.orm_to_pydantic(created)
@@ -471,7 +471,7 @@ class TestScenarioRepository:
     ):
         """Test that orm_to_pydantic() converts accounts correctly."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
         pydantic_scenario = repo.orm_to_pydantic(created)
@@ -488,7 +488,7 @@ class TestScenarioRepository:
     ):
         """Test that orm_to_pydantic() handles spouse correctly."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario_with_spouse)
+        created = await repo.create(sample_scenario_with_spouse, user_id="test-user")
         await async_session.commit()
 
         pydantic_scenario = repo.orm_to_pydantic(created)
@@ -503,7 +503,7 @@ class TestScenarioRepository:
     ):
         """Test that orm_to_pydantic() handles scenarios without spouse."""
         repo = ScenarioRepository(async_session)
-        created = await repo.create(sample_scenario)
+        created = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
 
         pydantic_scenario = repo.orm_to_pydantic(created)
@@ -520,7 +520,7 @@ class TestSimulationResultRepository:
     ) -> ScenarioORM:
         """Create a scenario in the database for simulation result tests."""
         repo = ScenarioRepository(async_session)
-        scenario = await repo.create(sample_scenario)
+        scenario = await repo.create(sample_scenario, user_id="test-user")
         await async_session.commit()
         return scenario
 
@@ -713,7 +713,7 @@ class TestSimulationResultRepository:
         await async_session.commit()
 
         scenario_id = scenario_in_db.id
-        await scenario_repo.delete(scenario_id)
+        await scenario_repo.delete(scenario_id, user_id="test-user")
         await async_session.commit()
 
         all_results = await result_repo.get_all_for_scenario(scenario_id)

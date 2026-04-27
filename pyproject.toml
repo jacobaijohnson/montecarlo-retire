@@ -39,7 +39,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=7.4,<9",              # Bound to pytest 7.x/8.x
-    "pytest-asyncio>=0.23,<2",     # Pre-1.0; bound to 0.x
+    "pytest-asyncio>=0.26,<2",
     "pytest-cov>=5.0",             # Coverage reporting
     "pytest-xdist>=3.5",           # Parallel test execution
     "pytest-mock>=3.12",           # Mock fixtures
@@ -99,8 +99,8 @@ skips = ["B101"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "strict"
-asyncio_default_fixture_loop_scope = "session"
-asyncio_default_test_loop_scope = "session"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
 testpaths = ["tests"]
 markers = [
     "requires_postgres: tests requiring real PostgreSQL",
