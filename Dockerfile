@@ -33,14 +33,14 @@ ENV PATH="/opt/venv/bin:$PATH"
 # Install all dependencies including dev tools
 # ============================================================================
 FROM builder AS dev-builder
-RUN uv pip install -e ".[dev,ai]"
+RUN uv pip install ".[dev,ai]"
 
 # ============================================================================
 # PRODUCTION BUILD
 # Install only production dependencies (smaller image, reduced attack surface)
 # ============================================================================
 FROM builder AS prod-builder
-RUN uv pip install -e ".[ai]"
+RUN uv pip install ".[ai]"
 
 # ============================================================================
 # DEVELOPMENT STAGE
