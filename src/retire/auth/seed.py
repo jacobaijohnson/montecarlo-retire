@@ -31,7 +31,7 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from retire.db.models import UserORM
+from retire.adapters.outbound.postgres.models import UserORM
 
 logger = logging.getLogger(__name__)
 

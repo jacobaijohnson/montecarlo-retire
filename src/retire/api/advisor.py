@@ -24,10 +24,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.auth.dependencies import require_auth
 from retire.auth.models import User
-from retire.db.engine import get_db
+from retire.adapters.outbound.postgres.engine import get_db
 
 logger = logging.getLogger(__name__)
-from retire.db.repository import ScenarioRepository
+from retire.adapters.outbound.postgres.repository import ScenarioRepository
 from retire.models.scenario import Scenario
 
 router = APIRouter()

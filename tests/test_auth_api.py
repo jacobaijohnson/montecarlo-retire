@@ -37,7 +37,7 @@ async def test_app(async_engine):
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from retire.config import AuthMode, settings
-    from retire.db.engine import get_db
+    from retire.adapters.outbound.postgres.engine import get_db
     from retire.main import app
 
     # Override settings for auth tests — CI may set AUTH_MODE=local which

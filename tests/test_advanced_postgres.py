@@ -12,7 +12,7 @@ class TestTransactionIsolation:
 
     def test_isolation_level_enum(self):
         """Test IsolationLevel enum values."""
-        from retire.db.transactions import IsolationLevel
+        from retire.adapters.outbound.postgres.transactions import IsolationLevel
 
         assert IsolationLevel.READ_COMMITTED.value == "READ COMMITTED"
         assert IsolationLevel.REPEATABLE_READ.value == "REPEATABLE READ"
@@ -20,7 +20,7 @@ class TestTransactionIsolation:
 
     def test_transaction_manager_creation(self):
         """Test TransactionManager instantiation."""
-        from retire.db.transactions import TransactionManager
+        from retire.adapters.outbound.postgres.transactions import TransactionManager
 
         mock_factory = MagicMock()
         manager = TransactionManager(mock_factory)
@@ -35,7 +35,7 @@ class TestLedgerTransaction:
 
     def test_ledger_transaction_add_entry(self):
         """Test adding entries to a ledger transaction."""
-        from retire.db.transactions import LedgerTransaction
+        from retire.adapters.outbound.postgres.transactions import LedgerTransaction
 
         mock_session = MagicMock()
         tx = LedgerTransaction(mock_session)
@@ -49,7 +49,7 @@ class TestLedgerTransaction:
 
     def test_ledger_transaction_debit_credit_helpers(self):
         """Test debit() and credit() helper methods."""
-        from retire.db.transactions import LedgerTransaction
+        from retire.adapters.outbound.postgres.transactions import LedgerTransaction
 
         mock_session = MagicMock()
         tx = LedgerTransaction(mock_session)
@@ -63,7 +63,7 @@ class TestLedgerTransaction:
 
     def test_ledger_transaction_validates_balance(self):
         """Test that validation checks debits == credits."""
-        from retire.db.transactions import LedgerTransaction
+        from retire.adapters.outbound.postgres.transactions import LedgerTransaction
 
         mock_session = MagicMock()
         tx = LedgerTransaction(mock_session)
@@ -79,7 +79,7 @@ class TestLedgerTransaction:
 
     def test_ledger_transaction_prevents_double_commit(self):
         """Test that committed transactions cannot add more entries."""
-        from retire.db.transactions import LedgerTransaction
+        from retire.adapters.outbound.postgres.transactions import LedgerTransaction
 
         mock_session = MagicMock()
         tx = LedgerTransaction(mock_session)
@@ -97,7 +97,7 @@ class TestAuditAction:
 
     def test_audit_actions_defined(self):
         """Test that all expected audit actions exist."""
-        from retire.db.audit import AuditAction
+        from retire.adapters.outbound.postgres.audit import AuditAction
 
         # Authentication events
         assert AuditAction.LOGIN.value == "login"
@@ -114,7 +114,7 @@ class TestAuditAction:
 
     def test_audit_severity_levels(self):
         """Test audit severity enum values."""
-        from retire.db.audit import AuditSeverity
+        from retire.adapters.outbound.postgres.audit import AuditSeverity
 
         assert AuditSeverity.INFO.value == "info"
         assert AuditSeverity.WARNING.value == "warning"
@@ -127,7 +127,7 @@ class TestAuditLogORM:
 
     def test_audit_log_has_retention_field(self):
         """Test that audit log model has retention_days column defined."""
-        from retire.db.audit import AuditLogORM
+        from retire.adapters.outbound.postgres.audit import AuditLogORM
 
         # Check that the model has the retention_days column
         assert hasattr(AuditLogORM, "retention_days")
@@ -140,7 +140,7 @@ class TestAuditLogger:
 
     def test_audit_logger_set_request_context(self):
         """Test setting request context."""
-        from retire.db.audit import AuditLogger
+        from retire.adapters.outbound.postgres.audit import AuditLogger
 
         mock_db = MagicMock()
         logger = AuditLogger(mock_db)
@@ -161,7 +161,7 @@ class TestPgAuditConfig:
 
     def test_pgaudit_sql_templates_defined(self):
         """Test that SQL templates are defined."""
-        from retire.db.audit import PgAuditConfig
+        from retire.adapters.outbound.postgres.audit import PgAuditConfig
 
         assert "CREATE EXTENSION" in PgAuditConfig.ENABLE_SESSION_AUDIT
         assert "pgaudit.log" in PgAuditConfig.ENABLE_SESSION_AUDIT
@@ -176,7 +176,7 @@ class TestJobStatus:
 
     def test_job_status_values(self):
         """Test all job status values."""
-        from retire.db.jobs import JobStatus
+        from retire.adapters.outbound.postgres.jobs import JobStatus
 
         assert JobStatus.PENDING.value == "pending"
         assert JobStatus.RUNNING.value == "running"
@@ -191,7 +191,7 @@ class TestJobPriority:
 
     def test_job_priority_ordering(self):
         """Test that priorities are ordered correctly."""
-        from retire.db.jobs import JobPriority
+        from retire.adapters.outbound.postgres.jobs import JobPriority
 
         # Lower number = higher priority
         assert JobPriority.CRITICAL.value < JobPriority.HIGH.value
@@ -205,7 +205,7 @@ class TestRetirementJobTypes:
 
     def test_job_types_defined(self):
         """Test that standard job types are defined."""
-        from retire.db.jobs import RetirementJobTypes
+        from retire.adapters.outbound.postgres.jobs import RetirementJobTypes
 
         assert RetirementJobTypes.MONTE_CARLO_SIMULATION == "monte_carlo_simulation"
         assert RetirementJobTypes.REPORT_GENERATION == "report_generation"
@@ -218,7 +218,7 @@ class TestJobWorker:
 
     def test_job_worker_register_decorator(self):
         """Test handler registration decorator."""
-        from retire.db.jobs import JobWorker
+        from retire.adapters.outbound.postgres.jobs import JobWorker
 
         mock_factory = MagicMock()
         worker = JobWorker(mock_factory, worker_id="test-worker")
@@ -232,7 +232,7 @@ class TestJobWorker:
 
     def test_job_worker_generates_id(self):
         """Test that worker generates ID if not provided."""
-        from retire.db.jobs import JobWorker
+        from retire.adapters.outbound.postgres.jobs import JobWorker
 
         mock_factory = MagicMock()
         worker = JobWorker(mock_factory)
@@ -242,7 +242,7 @@ class TestJobWorker:
 
     def test_job_worker_stop(self):
         """Test stopping the worker."""
-        from retire.db.jobs import JobWorker
+        from retire.adapters.outbound.postgres.jobs import JobWorker
 
         mock_factory = MagicMock()
         worker = JobWorker(mock_factory)
@@ -261,7 +261,7 @@ class TestFactoryFunctions:
 
     def test_create_transaction_manager(self):
         """Test transaction manager factory."""
-        from retire.db.transactions import TransactionManager, create_transaction_manager
+        from retire.adapters.outbound.postgres.transactions import TransactionManager, create_transaction_manager
 
         mock_factory = MagicMock()
         manager = create_transaction_manager(mock_factory)
@@ -270,7 +270,7 @@ class TestFactoryFunctions:
 
     def test_create_audit_logger(self):
         """Test audit logger factory."""
-        from retire.db.audit import AuditLogger, create_audit_logger
+        from retire.adapters.outbound.postgres.audit import AuditLogger, create_audit_logger
 
         mock_db = MagicMock()
         logger = create_audit_logger(mock_db)
@@ -279,7 +279,7 @@ class TestFactoryFunctions:
 
     def test_create_job_queue(self):
         """Test job queue factory."""
-        from retire.db.jobs import JobQueue, create_job_queue
+        from retire.adapters.outbound.postgres.jobs import JobQueue, create_job_queue
 
         mock_db = MagicMock()
         queue = create_job_queue(mock_db)
@@ -288,7 +288,7 @@ class TestFactoryFunctions:
 
     def test_create_job_worker(self):
         """Test job worker factory."""
-        from retire.db.jobs import JobWorker, create_job_worker
+        from retire.adapters.outbound.postgres.jobs import JobWorker, create_job_worker
 
         mock_factory = MagicMock()
         worker = create_job_worker(mock_factory, worker_id="test")

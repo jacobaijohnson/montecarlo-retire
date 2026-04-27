@@ -190,7 +190,7 @@ class TestRouteSecurityArchitecture:
         mock_engine = MagicMock()
         mock_engine.connect.side_effect = RuntimeError("Connection refused to postgres:5432/retire")
 
-        with patch("retire.db.engine.engine", mock_engine):
+        with patch("retire.adapters.outbound.postgres.engine.engine", mock_engine):
             client = TestClient(app, raise_server_exceptions=False)
             response = client.get("/health")
 

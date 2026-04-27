@@ -9,9 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.auth.dependencies import require_auth
 from retire.auth.models import User
-from retire.db.engine import get_db
-from retire.db.jobs import enqueue_job
-from retire.db.repository import ScenarioRepository, SimulationResultRepository
+from retire.adapters.outbound.postgres.engine import get_db
+from retire.adapters.outbound.postgres.jobs import enqueue_job
+from retire.adapters.outbound.postgres.repository import ScenarioRepository, SimulationResultRepository
 from retire.domain.simulator import Simulator, SimulationConfig
 from retire.domain.tax_optimizer import TaxOptimizer
 from retire.domain.advanced_monte_carlo import (

@@ -14,14 +14,14 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 
 def _engine_mod():
-    """Return the retire.db.engine module, bypassing the _EngineProxy attribute.
+    """Return the retire.adapters.outbound.postgres.engine module, bypassing the _EngineProxy attribute.
 
-    ``import retire.db.engine as m`` can resolve to the _EngineProxy (because
-    retire.db.__init__ exports ``engine = _EngineProxy()`` shadowing the
+    ``import retire.adapters.outbound.postgres.engine as m`` can resolve to the _EngineProxy (because
+    retire.adapters.outbound.postgres.__init__ exports ``engine = _EngineProxy()`` shadowing the
     sub-module).  Reading from sys.modules is always unambiguous.
     """
-    import retire.db.engine  # noqa: F401 — ensure it is in sys.modules
-    return sys.modules["retire.db.engine"]
+    import retire.adapters.outbound.postgres.engine  # noqa: F401 — ensure it is in sys.modules
+    return sys.modules["retire.adapters.outbound.postgres.engine"]
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +38,7 @@ def _reset_global_engine():
 
 
 def _mock_settings(**overrides) -> MagicMock:
-    """Build a MagicMock that satisfies retire.db.engine's settings access."""
+    """Build a MagicMock that satisfies retire.adapters.outbound.postgres.engine's settings access."""
     m = MagicMock()
     m.database_url = "sqlite+aiosqlite:///:memory:"
     m.debug = False
@@ -74,7 +74,7 @@ async def test_create_all_only_in_test_env():
         is_production=True,
         env="production",
     )
-    with patch("retire.db.engine.settings", prod_settings):
+    with patch("retire.adapters.outbound.postgres.engine.settings", prod_settings):
         with pytest.raises((RuntimeError, PermissionError, ValueError)):
             await _engine_mod().init_db()
 
@@ -95,8 +95,8 @@ def test_db_url_redacted_in_logs(caplog):
 
     mock_settings = _mock_settings(database_url=url_with_creds)
 
-    with patch("retire.db.engine.settings", mock_settings):
-        with caplog.at_level(logging.DEBUG, logger="retire.db.engine"):
+    with patch("retire.adapters.outbound.postgres.engine.settings", mock_settings):
+        with caplog.at_level(logging.DEBUG, logger="retire.adapters.outbound.postgres.engine"):
             try:
                 _engine_mod()._create_engine()
             except Exception:
@@ -125,7 +125,7 @@ def test_db_url_redacted_in_value_error():
 
     mock_settings = _mock_settings(database_url=url_with_creds)
 
-    with patch("retire.db.engine.settings", mock_settings):
+    with patch("retire.adapters.outbound.postgres.engine.settings", mock_settings):
         with pytest.raises(ValueError) as exc_info:
             _engine_mod()._create_engine()
 
@@ -194,7 +194,7 @@ async def test_get_db_doesnt_commit_on_read():
 
     mock_factory = MagicMock(return_value=ctx)
 
-    with patch("retire.db.engine.get_async_session_factory", return_value=mock_factory):
+    with patch("retire.adapters.outbound.postgres.engine.get_async_session_factory", return_value=mock_factory):
         gen = _engine_mod().get_db()
         session = await gen.__anext__()
         assert session is mock_session

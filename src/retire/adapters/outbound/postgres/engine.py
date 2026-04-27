@@ -160,9 +160,9 @@ async def init_db() -> None:
     """
     import asyncio
     from sqlalchemy.exc import OperationalError
-    from retire.db.models import Base, SimulationJobORM
-    from retire.db.audit import AuditLogORM
-    from retire.db.jobs import JobORM
+    from retire.adapters.outbound.postgres.models import Base, SimulationJobORM
+    from retire.adapters.outbound.postgres.audit import AuditLogORM
+    from retire.adapters.outbound.postgres.jobs import JobORM
 
     # Force model registration
     _ = AuditLogORM, JobORM, SimulationJobORM
@@ -195,7 +195,7 @@ async def drop_db() -> None:
 
     WARNING: This is destructive! Only use for testing or development reset.
     """
-    from retire.db.models import Base
+    from retire.adapters.outbound.postgres.models import Base
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
@@ -270,7 +270,7 @@ async def get_db_info() -> dict:
 # TRANSACTION MANAGER
 
 try:
-    from retire.db.transactions import (
+    from retire.adapters.outbound.postgres.transactions import (
         TransactionManager,
         create_transaction_manager,
         IsolationLevel,

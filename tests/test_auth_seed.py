@@ -13,7 +13,7 @@ import pytest
 pytestmark = pytest.mark.asyncio
 
 from retire.auth.seed import seed_admin
-from retire.db.models import UserORM
+from retire.adapters.outbound.postgres.models import UserORM
 
 
 # ── Shared fixtures ───────────────────────────────────────────────────────────

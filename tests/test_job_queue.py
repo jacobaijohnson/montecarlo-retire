@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
     create_async_engine,
 )
 
-from retire.db.models import Base  # noqa: E402
+from retire.adapters.outbound.postgres.models import Base  # noqa: E402
 from retire.main import app  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -124,7 +124,7 @@ def test_enqueue_returns_202_and_job_id():
     mock_scenario.id = scenario_id
 
     # Override get_db to avoid real DB connections
-    from retire.db.engine import get_db
+    from retire.adapters.outbound.postgres.engine import get_db
 
     async def _mock_get_db():
         yield _mock_db_session()
@@ -216,7 +216,7 @@ async def pg_session(pg_session_factory):
 @pytest.mark.asyncio
 async def test_get_job_status_owner_scoped(pg_session_factory):
     """A job owned by user A must return 404 when queried by user B."""
-    from retire.db.jobs import enqueue_job
+    from retire.adapters.outbound.postgres.jobs import enqueue_job
 
     user_a = "user-owner-" + uuid.uuid4().hex[:8]
     user_b = "user-other-" + uuid.uuid4().hex[:8]
@@ -234,7 +234,7 @@ async def test_get_job_status_owner_scoped(pg_session_factory):
     token_b = _make_token(user_b, "userb@test.com")
 
     # Wire the test PG engine into the app's get_db dependency
-    from retire.db.engine import get_db
+    from retire.adapters.outbound.postgres.engine import get_db
 
     async with pg_session_factory() as session:
         app.dependency_overrides[get_db] = lambda: _override_get_db(pg_session_factory)
@@ -280,8 +280,8 @@ async def _override_get_db(session_factory):
 @pytest.mark.asyncio
 async def test_worker_processes_simulation_end_to_end(pg_session_factory, pg_engine):
     """Enqueue a real MC job, run the worker, verify result is stored."""
-    from retire.db.jobs import enqueue_job, JobORM, JobStatus
-    from retire.db.models import ScenarioORM, AccountORM
+    from retire.adapters.outbound.postgres.jobs import enqueue_job, JobORM, JobStatus
+    from retire.adapters.outbound.postgres.models import ScenarioORM, AccountORM
 
     user_id = "worker-test-user-" + uuid.uuid4().hex[:8]
     scenario_id = str(uuid.uuid4())
@@ -370,7 +370,7 @@ async def test_worker_processes_simulation_end_to_end(pg_session_factory, pg_eng
 async def test_recover_interrupted_jobs_re_queues(pg_session_factory):
     """Jobs stuck in 'running' with stale heartbeat should become 'pending'."""
     from sqlalchemy import select
-    from retire.db.jobs import enqueue_job, JobORM, JobStatus, recover_interrupted_jobs
+    from retire.adapters.outbound.postgres.jobs import enqueue_job, JobORM, JobStatus, recover_interrupted_jobs
 
     user_id = "recovery-user-" + uuid.uuid4().hex[:8]
 
@@ -409,7 +409,7 @@ async def test_recover_interrupted_jobs_re_queues(pg_session_factory):
 @pytest.mark.asyncio
 async def test_listen_notify_streams_progress(pg_session_factory):
     """A job emitting 5 pg_notify updates should be received by the SSE stream."""
-    from retire.db.jobs import enqueue_job, update_progress
+    from retire.adapters.outbound.postgres.jobs import enqueue_job, update_progress
 
     user_id = "sse-user-" + uuid.uuid4().hex[:8]
 

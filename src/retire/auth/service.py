@@ -25,7 +25,7 @@ from sqlalchemy import select, and_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from retire.config import settings
-from retire.db.models import UserORM, RefreshTokenORM
+from retire.adapters.outbound.postgres.models import UserORM, RefreshTokenORM
 from .models import (
     AuthProvider,
     Token,

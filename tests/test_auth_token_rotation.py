@@ -32,7 +32,7 @@ os.environ.setdefault(
 )
 os.environ.setdefault("RETIRE_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
-from retire.db.models import Base, UserORM, RefreshTokenORM
+from retire.adapters.outbound.postgres.models import Base, UserORM, RefreshTokenORM
 from retire.auth.service import AuthService
 from retire.auth.models import UserCreate
 

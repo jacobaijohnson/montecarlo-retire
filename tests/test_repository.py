@@ -8,8 +8,8 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from retire.db.models import AccountORM, ScenarioORM, UserORM
-from retire.db.repository import ScenarioRepository, SimulationResultRepository
+from retire.adapters.outbound.postgres.models import AccountORM, ScenarioORM, UserORM
+from retire.adapters.outbound.postgres.repository import ScenarioRepository, SimulationResultRepository
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
 from retire.models.scenario import ReturnModel, Scenario, WithdrawalStrategy

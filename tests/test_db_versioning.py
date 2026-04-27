@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-from retire.db.versioning import ScenarioVersionManager
+from retire.adapters.outbound.postgres.versioning import ScenarioVersionManager
 
 
 @pytest.fixture

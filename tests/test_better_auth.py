@@ -25,7 +25,7 @@ class TestJWKSVerifierInit:
 
     def test_init_jwks_verifier_creates_singleton(self):
         """REQ-AUTH-001: init_jwks_verifier creates a properly configured singleton."""
-        from retire.auth.jwks_verifier import get_jwks_verifier, init_jwks_verifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import get_jwks_verifier, init_jwks_verifier
 
         verifier = init_jwks_verifier(
             frontend_url="http://localhost:3000",
@@ -41,7 +41,7 @@ class TestJWKSVerifierInit:
 
     def test_init_jwks_verifier_strips_trailing_slash(self):
         """REQ-AUTH-002: Frontend URL trailing slash is handled correctly."""
-        from retire.auth.jwks_verifier import init_jwks_verifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import init_jwks_verifier
 
         verifier = init_jwks_verifier(
             frontend_url="http://localhost:3000/",
@@ -50,8 +50,8 @@ class TestJWKSVerifierInit:
 
     def test_get_jwks_verifier_raises_if_not_initialized(self):
         """REQ-AUTH-003: get_jwks_verifier raises RuntimeError before init."""
-        import retire.auth.jwks_verifier as mod
-        from retire.auth.jwks_verifier import get_jwks_verifier
+        import retire.adapters.outbound.better_auth.jwks_verifier as mod
+        from retire.adapters.outbound.better_auth.jwks_verifier import get_jwks_verifier
 
         # Reset the singleton
         original = mod._verifier
@@ -64,14 +64,14 @@ class TestJWKSVerifierInit:
 
     def test_jwks_verifier_default_cache_ttl(self):
         """REQ-AUTH-004: Default cache TTL is 1 hour (3600 seconds)."""
-        from retire.auth.jwks_verifier import JWKSVerifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier
 
         verifier = JWKSVerifier(jwks_url="http://test/.well-known/jwks.json")
         assert verifier.cache_ttl == 3600
 
     def test_jwks_verifier_custom_cache_ttl(self):
         """REQ-AUTH-005: Custom cache TTL is respected."""
-        from retire.auth.jwks_verifier import JWKSVerifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier
 
         verifier = JWKSVerifier(
             jwks_url="http://test/.well-known/jwks.json",
@@ -85,7 +85,7 @@ class TestJWKSTokenVerification:
 
     @pytest.fixture
     def verifier(self):
-        from retire.auth.jwks_verifier import JWKSVerifier
+        from retire.adapters.outbound.better_auth.jwks_verifier import JWKSVerifier
 
         return JWKSVerifier(
             jwks_url="http://localhost:3000/api/auth/.well-known/jwks.json",
