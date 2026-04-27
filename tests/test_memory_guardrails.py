@@ -1,6 +1,6 @@
 """Tests for cross-platform memory guardrails."""
 
-from retire.engine.memory_guardrails import (
+from retire.domain.memory_guardrails import (
     MemoryEstimate,
     calculate_max_safe_sims,
     check_memory_budget,

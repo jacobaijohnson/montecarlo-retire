@@ -4,7 +4,7 @@ Regression guard for the conditional-LE inversion bug fixed in
 src/retire/engine/annuity_integration.py.
 """
 
-from retire.engine.annuity_integration import AnnuityParams, LifetimeIncomeCalculator
+from retire.domain.annuity_integration import AnnuityParams, LifetimeIncomeCalculator
 
 
 def _conditional_le(start_age: int, gender: str = "male") -> float:

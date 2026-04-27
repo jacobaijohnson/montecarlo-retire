@@ -7,7 +7,7 @@ Covers: per-year wage cap, AWI indexing, WEP, GPO, SS provisional income,
 
 import pytest
 
-from retire.engine.social_security import (
+from retire.domain.social_security import (
     AWI_HISTORY,
     SS_WAGE_BASE_HISTORY,
     WEP_MAX_REDUCTION_BY_YEAR,
@@ -21,7 +21,7 @@ from retire.engine.social_security import (
     _get_awi,
     get_bend_points,
 )
-from retire.engine.tax_engine import TaxEngine
+from retire.domain.tax_engine import TaxEngine
 
 
 # ---------------------------------------------------------------------------

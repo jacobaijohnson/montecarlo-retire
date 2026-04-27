@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from datetime import date
 
-from retire.engine.return_generation import (
+from retire.domain.return_generation import (
     ReturnGenerator,
     CorrelatedPortfolioReturnGenerator,
     EnhancedDynamicsReturnGenerator,
@@ -18,7 +18,7 @@ from retire.engine.return_generation import (
 from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy
 from retire.models.person import Person
 from retire.models.account import Account, AccountType
-from retire.engine.simulator import Simulator, SimulationConfig
+from retire.domain.simulator import Simulator, SimulationConfig
 
 
 # ---------------------------------------------------------------------------

@@ -11,12 +11,12 @@ from typing import Any
 import numpy as np
 import pytest
 
-from retire.engine.withdrawal_routing import (
+from retire.domain.withdrawal_routing import (
     WithdrawalRouter,
     StandardWithdrawalRouter,
     ProportionalWithdrawalRouter,
 )
-from retire.engine.simulator import Simulator, SimulationConfig
+from retire.domain.simulator import Simulator, SimulationConfig
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
 from retire.models.scenario import Scenario, ReturnModel, WithdrawalStrategy

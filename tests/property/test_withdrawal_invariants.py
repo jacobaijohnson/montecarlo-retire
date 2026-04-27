@@ -3,7 +3,7 @@
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from retire.engine.withdrawal import (
+from retire.domain.withdrawal import (
     FixedPercentageStrategy,
     FixedDollarStrategy,
     DynamicPercentageStrategy,

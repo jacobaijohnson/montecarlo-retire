@@ -12,7 +12,7 @@ import respx
 import httpx
 from datetime import date
 
-from retire.engine.ollama_advisor import (
+from retire.domain.ollama_advisor import (
     OllamaAdvisor,
     OllamaConfig,
     OllamaConnectionError,

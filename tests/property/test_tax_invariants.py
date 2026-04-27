@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given, settings, assume
 from hypothesis import strategies as st
 
-from retire.engine.tax_engine import TaxEngine
+from retire.domain.tax_engine import TaxEngine
 
 FILING_STATUSES = ["single", "married_filing_jointly", "head_of_household"]
 

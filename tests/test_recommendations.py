@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from datetime import date
 
-from retire.engine.recommendations import (
+from retire.domain.recommendations import (
     RecommendationEngine,
     RecommendationPriority,
     RecommendationCategory,

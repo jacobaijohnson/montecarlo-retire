@@ -13,7 +13,7 @@ Tests cover:
 
 import pytest
 
-from retire.engine.rsu_withholding import (
+from retire.domain.rsu_withholding import (
     ADDITIONAL_MEDICARE_RATE,
     FEDERAL_SUPPLEMENTAL_RATE,
     FEDERAL_SUPPLEMENTAL_RATE_OVER_1M,

@@ -18,7 +18,7 @@ import pytest
 
 def test_path_traversal_rejected():
     """process_document('../../etc/passwd') must raise before reading the file."""
-    from retire.engine.document_processor import DocumentProcessor
+    from retire.domain.document_processor import DocumentProcessor
 
     processor = DocumentProcessor()
 
@@ -29,7 +29,7 @@ def test_path_traversal_rejected():
 
 def test_path_outside_tempdir_rejected():
     """A resolved path outside tempdir must be rejected."""
-    from retire.engine.document_processor import DocumentProcessor
+    from retire.domain.document_processor import DocumentProcessor
 
     processor = DocumentProcessor()
 
@@ -40,7 +40,7 @@ def test_path_outside_tempdir_rejected():
 
 def test_path_traversal_via_null_bytes():
     """Paths with null bytes must be handled without crashes."""
-    from retire.engine.document_processor import DocumentProcessor
+    from retire.domain.document_processor import DocumentProcessor
 
     processor = DocumentProcessor()
 
@@ -50,7 +50,7 @@ def test_path_traversal_via_null_bytes():
 
 def test_resolved_path_used(tmp_path):
     """A valid PDF path in tempdir must not be rejected as traversal."""
-    from retire.engine.document_processor import DocumentProcessor
+    from retire.domain.document_processor import DocumentProcessor
 
     processor = DocumentProcessor()
 
@@ -92,7 +92,7 @@ def test_resolved_path_used(tmp_path):
 
 def test_pdf_magic_byte_check_engine(tmp_path):
     """engine.document_processor must reject files without %PDF- magic bytes."""
-    from retire.engine.document_processor import DocumentProcessor
+    from retire.domain.document_processor import DocumentProcessor
 
     processor = DocumentProcessor()
 

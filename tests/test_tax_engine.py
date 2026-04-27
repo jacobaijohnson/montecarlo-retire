@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from retire.engine.tax_engine import (
+from retire.domain.tax_engine import (
     TaxEngine,
     FEDERAL_BRACKETS_HOH_2024,
     CAPITAL_GAINS_BRACKETS_HOH_2024,
@@ -668,21 +668,21 @@ class TestHeadOfHouseholdBrackets:
 
 class TestTaxYearConfig:
     def test_2024_config(self):
-        from retire.engine.tax_year_config import get_tax_year_config
+        from retire.domain.tax_year_config import get_tax_year_config
 
         config = get_tax_year_config(2024)
         assert config.year == 2024
         assert config.oasdi_wage_base == 168_600
 
     def test_2025_config(self):
-        from retire.engine.tax_year_config import get_tax_year_config
+        from retire.domain.tax_year_config import get_tax_year_config
 
         config = get_tax_year_config(2025)
         assert config.year == 2025
         assert config.oasdi_wage_base == 176_100
 
     def test_unknown_year_falls_back(self):
-        from retire.engine.tax_year_config import get_tax_year_config
+        from retire.domain.tax_year_config import get_tax_year_config
 
         config = get_tax_year_config(2030)
         # Falls back to the latest configured year (not 2030)
@@ -720,7 +720,7 @@ class TestIRMAASurcharge:
     """IRMAA surcharge triggers correctly at tier thresholds."""
 
     def test_irmaa_tier1_surcharge_single(self):
-        from retire.engine.withdrawal import (
+        from retire.domain.withdrawal import (
             get_irmaa_surcharge,
             IRMAA_THRESHOLDS_BY_YEAR,
         )
@@ -730,7 +730,7 @@ class TestIRMAASurcharge:
         assert surcharge == tier1_surcharge
 
     def test_irmaa_no_surcharge_below_threshold(self):
-        from retire.engine.withdrawal import (
+        from retire.domain.withdrawal import (
             get_irmaa_surcharge,
             IRMAA_THRESHOLDS_BY_YEAR,
         )

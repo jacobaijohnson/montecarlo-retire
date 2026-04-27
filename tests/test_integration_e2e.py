@@ -13,37 +13,37 @@ import numpy as np
 from retire.models.person import Person
 from retire.models.account import Account, AccountType
 from retire.models.scenario import Scenario, WithdrawalStrategy, ReturnModel
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.asset_allocation import (
+from retire.domain.simulator import Simulator, SimulationConfig
+from retire.domain.asset_allocation import (
     CorrelatedReturnGenerator,
     glide_path,
     ALLOCATION_MODERATE,
     ALLOCATION_AGGRESSIVE,
     ALLOCATION_CONSERVATIVE,
 )
-from retire.engine.dynamics.ar1_inflation import StochasticInflationModel
-from retire.engine.rebalancing import (
+from retire.domain.dynamics.ar1_inflation import StochasticInflationModel
+from retire.domain.rebalancing import (
     RebalanceConfig,
     RebalanceFrequency,
     rebalance_vectorized,
 )
-from retire.engine.dividend_yield import (
+from retire.domain.dividend_yield import (
     calculate_dividend_income,
     calculate_dividend_income_vectorized,
     DividendIncome,
 )
-from retire.engine.sequence_risk import (
+from retire.domain.sequence_risk import (
     identify_risk_zone,
     apply_sequence_risk_adjustment,
     sequence_risk_adjusted_returns,
 )
-from retire.engine.fica import calculate_fica, FICAResult
-from retire.engine.protocols import (
+from retire.domain.fica import calculate_fica, FICAResult
+from retire.domain.protocols import (
     ReturnEngine,
     TaxCalculator,
 )
-from retire.engine.returns.lognormal import MonteCarloEngine
-from retire.engine.tax_engine import TaxEngine
+from retire.domain.returns.lognormal import MonteCarloEngine
+from retire.domain.tax_engine import TaxEngine
 
 
 # ---------------------------------------------------------------------------

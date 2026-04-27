@@ -1,7 +1,7 @@
 """Monte Carlo return generator using log-normal distribution.
 
-Canonical location: ``retire.engine.returns.lognormal``.
-The old path ``retire.engine.monte_carlo`` is a deprecated re-export shim.
+Canonical location: ``retire.domain.returns.lognormal``.
+The old path ``retire.domain.monte_carlo`` is a deprecated re-export shim.
 """
 
 from typing import Optional

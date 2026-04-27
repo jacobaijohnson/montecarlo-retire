@@ -754,15 +754,15 @@ def calculate_expected_shortfall(
 
 
 # Sequence Risk Score
-# Canonical implementation is in retire.engine.sequence_risk.
+# Canonical implementation is in retire.domain.sequence_risk.
 # Re-exported here for backward compatibility.
-from retire.engine.sequence_risk import calculate_sequence_risk_score  # noqa: F401, E402
+from retire.domain.sequence_risk import calculate_sequence_risk_score  # noqa: F401, E402
 
 
 # Antithetic Variates for Variance Reduction
-# Moved to retire.engine.sampling.antithetic (Phase 4.3b).
+# Moved to retire.domain.sampling.antithetic (Phase 4.3b).
 # Re-exported below for backward compatibility.
-from retire.engine.sampling.antithetic import generate_antithetic_returns  # noqa: F401, E402
+from retire.domain.sampling.antithetic import generate_antithetic_returns  # noqa: F401, E402
 
 
 # Correlated Returns and Inflation

@@ -595,7 +595,7 @@ class WhatIfAnalyzer:
         Returns:
             ComparisonResult with detailed comparison data
         """
-        from retire.engine.simulator import SimulationConfig, Simulator
+        from retire.domain.simulator import SimulationConfig, Simulator
 
         config = SimulationConfig(**(simulation_config or {}))
 
@@ -679,7 +679,7 @@ class WhatIfAnalyzer:
         Raises:
             ValueError: If change_type is not recognized
         """
-        from retire.engine.simulator import SimulationConfig, Simulator
+        from retire.domain.simulator import SimulationConfig, Simulator
 
         # Create a modified copy of the scenario
         modified = scenario.model_copy(deep=True)

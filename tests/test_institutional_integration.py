@@ -10,18 +10,18 @@ from datetime import date
 import numpy as np
 import pytest
 
-from retire.engine.annuity_integration import (
+from retire.domain.annuity_integration import (
     LifetimeIncomeCalculator,
     analyze_income_floor,
     analyze_lifepath_paycheck_impact,
     should_consider_annuity,
 )
-from retire.engine.benchmarks import (
+from retire.domain.benchmarks import (
     calculate_readiness_score,
     calculate_salary_multiplier,
     get_benchmark_comparison,
 )
-from retire.engine.glide_paths import (
+from retire.domain.glide_paths import (
     BLACKROCK_TO_PARAMS,
     FIDELITY_EXTENDED_THROUGH_PARAMS,
     RISING_EQUITY_PARAMS,
@@ -29,18 +29,18 @@ from retire.engine.glide_paths import (
     GlidePathCalculator,
     select_glide_path,
 )
-from retire.engine.institutional_models import (
+from retire.domain.institutional_models import (
     ConsumptionSmoothingModel,
     HumanCapitalModel,
     UtilityOptimizer,
 )
-from retire.engine.risk_metrics import (
+from retire.domain.risk_metrics import (
     calculate_cape_adjusted_withdrawal_rate,
     calculate_downside_metrics,
     calculate_var,
     run_all_stress_tests,
 )
-from retire.engine.simulator import SimulationConfig, Simulator
+from retire.domain.simulator import SimulationConfig, Simulator
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
 from retire.models.scenario import (
@@ -449,7 +449,7 @@ class TestInstitutionalModels:
 
     def test_human_capital_npv(self):
         """Test human capital NPV calculation."""
-        from retire.engine.institutional_models import HumanCapitalParams
+        from retire.domain.institutional_models import HumanCapitalParams
 
         params = HumanCapitalParams(
             current_age=35,
@@ -469,7 +469,7 @@ class TestInstitutionalModels:
 
     def test_utility_optimizer(self):
         """Test CRRA utility optimization."""
-        from retire.engine.institutional_models import UtilityParams
+        from retire.domain.institutional_models import UtilityParams
 
         params = UtilityParams(
             risk_aversion=3.0,
@@ -492,7 +492,7 @@ class TestInstitutionalModels:
 
     def test_consumption_smoothing(self):
         """Test consumption smoothing model."""
-        from retire.engine.institutional_models import ConsumptionSmoothingParams
+        from retire.domain.institutional_models import ConsumptionSmoothingParams
 
         params = ConsumptionSmoothingParams(
             target_annual_spending=80_000,

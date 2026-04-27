@@ -2,7 +2,7 @@
 
 import pytest
 
-from retire.engine.social_security import (
+from retire.domain.social_security import (
     SocialSecurityCalculator,
     EarningsRecord,
     SSBenefit,

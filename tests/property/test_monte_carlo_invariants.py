@@ -17,7 +17,7 @@ import pytest
 from hypothesis import given, settings, assume, HealthCheck
 from hypothesis import strategies as st
 
-from retire.engine._lognormal import compute_lognormal_params
+from retire.domain._lognormal import compute_lognormal_params
 
 
 # ---------------------------------------------------------------------------
@@ -79,7 +79,7 @@ def test_portfolio_returns_correlation_is_psd(
     Violations indicate the Cholesky decomposition is being applied incorrectly
     or the antithetic transform is breaking the correlation structure.
     """
-    from retire.engine.asset_allocation import CorrelatedReturnGenerator, AssetAllocation
+    from retire.domain.asset_allocation import CorrelatedReturnGenerator, AssetAllocation
 
     gen = CorrelatedReturnGenerator(seed=seed)
     allocation = AssetAllocation(weights={"us_equity": 0.6, "us_bond": 0.4})
@@ -121,7 +121,7 @@ def test_sequential_parallel_parity(seed: int) -> None:
     success rates (within ±2 percentage points for n=500 sims).
     """
     from datetime import date
-    from retire.engine.simulator import Simulator, SimulationConfig
+    from retire.domain.simulator import Simulator, SimulationConfig
     from retire.models.scenario import Scenario
     from retire.models.person import Person
     from retire.models.account import Account, AccountType

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from retire.engine.tax_year_config import SS_WAGE_BASE, AWI_GROWTH_RATE
+from retire.domain.tax_year_config import SS_WAGE_BASE, AWI_GROWTH_RATE
 
 # 2024 FICA parameters (updated annually by SSA)
 OASDI_RATE_EMPLOYEE = 0.062

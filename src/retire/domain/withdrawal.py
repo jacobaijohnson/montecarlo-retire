@@ -188,7 +188,7 @@ RMD_UNIFORM_LIFETIME_TABLE = {
 logger = logging.getLogger(__name__)
 
 # Single source of truth for RMD start age is rmd.py; import it here.
-from retire.engine.rmd import get_rmd_start_age  # noqa: E402
+from retire.domain.rmd import get_rmd_start_age  # noqa: E402
 
 
 def get_rmd_divisor(age: int) -> float:

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from retire.engine.rmd import UNIFORM_LIFETIME_TABLE, RMDCalculator
+from retire.domain.rmd import UNIFORM_LIFETIME_TABLE, RMDCalculator
 
 
 class TestRMDCalculatorInitialization:

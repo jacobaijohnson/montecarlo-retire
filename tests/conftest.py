@@ -20,10 +20,10 @@ from retire.models.scenario import (
     RiskToleranceLevel,
     AnnuityStrategy,
 )
-from retire.engine.tax_engine import TaxEngine
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.rmd import RMDCalculator
-from retire.engine.social_security import SocialSecurityCalculator
+from retire.domain.tax_engine import TaxEngine
+from retire.domain.simulator import Simulator, SimulationConfig
+from retire.domain.rmd import RMDCalculator
+from retire.domain.social_security import SocialSecurityCalculator
 
 
 def get_test_database_url() -> str:

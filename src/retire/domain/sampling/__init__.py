@@ -8,14 +8,14 @@ Public surface
 - ``sobol``:       :class:`EnhancedSobol`, :class:`BrownianBridge`
 """
 
-from retire.engine.sampling.simple import generate_simple_samples
-from retire.engine.sampling.antithetic import (
+from retire.domain.sampling.simple import generate_simple_samples
+from retire.domain.sampling.antithetic import (
     VarianceReductionStats,
     AntitheticVariates,
     generate_antithetic_returns,
 )
-from retire.engine.sampling.lhs import generate_lhs_samples
-from retire.engine.sampling.sobol import EnhancedSobol, BrownianBridge
+from retire.domain.sampling.lhs import generate_lhs_samples
+from retire.domain.sampling.sobol import EnhancedSobol, BrownianBridge
 
 __all__ = [
     # simple

@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from retire.engine.simulator import SimulationConfig, Simulator
+from retire.domain.simulator import SimulationConfig, Simulator
 from retire.models.account import Account, AccountType
 from retire.models.person import Person
 from retire.models.scenario import (

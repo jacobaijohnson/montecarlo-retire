@@ -1,13 +1,13 @@
 """Block-bootstrap return generator using historical S&P 500 data.
 
-Canonical location: ``retire.engine.returns.historical_bootstrap``.
+Canonical location: ``retire.domain.returns.historical_bootstrap``.
 
 Extracts the stochastic bootstrap mode from ``HistoricalEngine`` so that
 callers who want randomised historical sampling can use this class without
 coupling to the deprecated deterministic-tile projection mode (years 2024-2070)
 that P3.1 removes from ``HistoricalEngine``.
 
-The old path ``retire.engine.historical.HistoricalEngine(use_provided_data=False)``
+The old path ``retire.domain.historical.HistoricalEngine(use_provided_data=False)``
 continues to work via the shim in ``historical.py``, but new code should
 prefer this class.
 """

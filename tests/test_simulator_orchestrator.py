@@ -17,8 +17,8 @@ from unittest.mock import MagicMock, patch, call
 import numpy as np
 import pytest
 
-from retire.engine.simulator import Simulator, SimulationConfig
-from retire.engine.roth_conversion import RothConversionPlanner, NoOpRothConversionPlanner
+from retire.domain.simulator import Simulator, SimulationConfig
+from retire.domain.roth_conversion import RothConversionPlanner, NoOpRothConversionPlanner
 from numpy.typing import NDArray
 
 
@@ -92,8 +92,8 @@ class _FixedReturnGenerator:
 class _RecordingTaxApplier:
     """Delegates to real StandardTaxApplier but counts calls."""
     def __init__(self):
-        from retire.engine.tax_engine import TaxEngine
-        from retire.engine.tax_application import StandardTaxApplier
+        from retire.domain.tax_engine import TaxEngine
+        from retire.domain.tax_application import StandardTaxApplier
         te = TaxEngine(filing_status="single", state="TX", inflation_rate=0.03)
         self._real = StandardTaxApplier(te)
         self.call_count = 0
@@ -111,7 +111,7 @@ class _RecordingTaxApplier:
 class _RecordingWithdrawalRouter:
     """Delegates to StandardWithdrawalRouter but counts calls."""
     def __init__(self):
-        from retire.engine.withdrawal_routing import StandardWithdrawalRouter
+        from retire.domain.withdrawal_routing import StandardWithdrawalRouter
         self._real = StandardWithdrawalRouter()
         self.call_count = 0
 
@@ -123,8 +123,8 @@ class _RecordingWithdrawalRouter:
 class _RecordingIncomeCalculator:
     """Delegates to StandardIncomeStreamCalculator but counts calls."""
     def __init__(self):
-        from retire.engine.income_streams import StandardIncomeStreamCalculator
-        from retire.engine.social_security import SocialSecurityCalculator
+        from retire.domain.income_streams import StandardIncomeStreamCalculator
+        from retire.domain.social_security import SocialSecurityCalculator
         ss = SocialSecurityCalculator(birth_year=1960, life_expectancy=70)
         self._real = StandardIncomeStreamCalculator(ss_calc_primary=ss)
         self.call_count = 0
@@ -137,7 +137,7 @@ class _RecordingIncomeCalculator:
 class _RecordingRebalancer:
     """Delegates to TargetWeightRebalancer but counts calls."""
     def __init__(self):
-        from retire.engine.rebalancing import TargetWeightRebalancer, RebalanceConfig, RebalanceFrequency
+        from retire.domain.rebalancing import TargetWeightRebalancer, RebalanceConfig, RebalanceFrequency
         self._real = TargetWeightRebalancer(
             initial_pretax_pct=1.0,
             initial_roth_pct=0.0,

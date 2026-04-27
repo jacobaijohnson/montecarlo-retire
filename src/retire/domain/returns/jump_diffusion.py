@@ -1,7 +1,7 @@
 """Merton Jump-Diffusion return generator.
 
-Canonical location: ``retire.engine.returns.jump_diffusion``.
-The old path ``retire.engine.enhanced_monte_carlo.MertonJumpDiffusion``
+Canonical location: ``retire.domain.returns.jump_diffusion``.
+The old path ``retire.domain.enhanced_monte_carlo.MertonJumpDiffusion``
 is a deprecated re-export shim.
 
 Reference: Merton (1976) "Option pricing when underlying stock returns

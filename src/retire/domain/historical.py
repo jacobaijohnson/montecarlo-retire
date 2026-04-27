@@ -206,6 +206,6 @@ class HistoricalEngine:
 # Phase 4.3a: bootstrap mode extracted to a dedicated class.
 # New code should import HistoricalBootstrapEngine from its canonical location.
 # Re-exported here so existing callers don't need immediate updates.
-from retire.engine.returns.historical_bootstrap import (  # noqa: E402, F401
+from retire.domain.returns.historical_bootstrap import (  # noqa: E402, F401
     HistoricalBootstrapEngine,
 )

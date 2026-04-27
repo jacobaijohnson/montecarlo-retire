@@ -153,7 +153,7 @@ class StandardIncomeStreamCalculator:
         if primary.estimated_ss_benefit:
             pia = primary.estimated_ss_benefit
         elif primary.earnings_history:
-            from retire.engine.social_security import EarningsRecord
+            from retire.domain.social_security import EarningsRecord
 
             earnings = [
                 EarningsRecord(year=e.year, earnings=e.earnings)

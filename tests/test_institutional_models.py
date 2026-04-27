@@ -13,7 +13,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from retire.engine.institutional_models import (
+from retire.domain.institutional_models import (
     HumanCapitalModel,
     HumanCapitalParams,
     UtilityOptimizer,

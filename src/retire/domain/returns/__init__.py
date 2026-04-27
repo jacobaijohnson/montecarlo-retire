@@ -9,17 +9,17 @@ Public surface
 - ``historical_bootstrap``:class:`HistoricalBootstrapEngine` — block-bootstrap from history
 """
 
-from retire.engine.returns.lognormal import MonteCarloEngine
-from retire.engine.returns.jump_diffusion import (
+from retire.domain.returns.lognormal import MonteCarloEngine
+from retire.domain.returns.jump_diffusion import (
     JumpDiffusionParams,
     MertonJumpDiffusion,
 )
-from retire.engine.returns.regime_switching import (
+from retire.domain.returns.regime_switching import (
     RegimeSwitchingConfig,
     EnhancedRegimeSwitching,
 )
-from retire.engine.returns.evt import EVTParams, ExtremeValueTheory
-from retire.engine.returns.historical_bootstrap import HistoricalBootstrapEngine
+from retire.domain.returns.evt import EVTParams, ExtremeValueTheory
+from retire.domain.returns.historical_bootstrap import HistoricalBootstrapEngine
 
 __all__ = [
     # lognormal

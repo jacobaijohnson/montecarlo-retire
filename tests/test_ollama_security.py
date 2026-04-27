@@ -6,7 +6,7 @@ Refs: Backend review §Critical Security · LLM/Document/Network Surface
 import ipaddress
 import pytest
 
-from retire.engine.ollama_advisor import (
+from retire.domain.ollama_advisor import (
     _validate_ollama_host,
     _is_rfc1918,
     detect_ollama_servers,
@@ -31,7 +31,7 @@ async def test_lan_scan_disabled_by_default(monkeypatch):
         return None
 
     # Patch the inner check_host so we can observe what was probed
-    import retire.engine.ollama_advisor as mod
+    import retire.domain.ollama_advisor as mod
 
     original_detect = mod.detect_ollama_servers
 

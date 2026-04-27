@@ -647,7 +647,7 @@ class DocumentProcessor:
 
         # Fix C: wrap document text in untrusted-input fence to prevent prompt injection
         try:
-            from retire.engine.ollama_advisor import USER_INPUT_FENCE, SYSTEM_PROMPT_GUARDRAIL
+            from retire.domain.ollama_advisor import USER_INPUT_FENCE, SYSTEM_PROMPT_GUARDRAIL
             fenced_text = USER_INPUT_FENCE.format(sanitized_text)
         except ImportError:
             fenced_text = "\n" + sanitized_text + "\n"

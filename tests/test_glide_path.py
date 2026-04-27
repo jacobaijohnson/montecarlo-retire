@@ -12,7 +12,7 @@ sequence-of-returns risk:
 import numpy as np
 import pytest
 
-from retire.engine.modern_techniques import (
+from retire.domain.modern_techniques import (
     GlidePathConfig,
     GlidePathResult,
     GlidePathType,

@@ -3,7 +3,7 @@
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from retire.engine.social_security import SocialSecurityCalculator
+from retire.domain.social_security import SocialSecurityCalculator
 
 
 @settings(max_examples=200, deadline=None)

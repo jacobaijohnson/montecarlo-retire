@@ -10,7 +10,7 @@ Comprehensive tax data for 2020-2026, including:
 
 Usage::
 
-    from retire.engine.tax_year_config import get_tax_year_config
+    from retire.domain.tax_year_config import get_tax_year_config
     config = get_tax_year_config(2026)
     print(config.oasdi_wage_base)  # 184_500
 """
