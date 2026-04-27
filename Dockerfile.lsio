@@ -127,10 +127,10 @@ RUN set -eux; \
         aarch64) ARCH_SHA="${S6_OVERLAY_AARCH64_SHA256}" ;; \
         *)       echo "Unsupported arch: ${ARCH}"; exit 1 ;; \
     esac; \
-    wget -O /tmp/s6-overlay-noarch.tar.xz \
+    wget --tries=3 --retry-connrefused --waitretry=5 -O /tmp/s6-overlay-noarch.tar.xz \
         "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz"; \
     echo "${S6_OVERLAY_NOARCH_SHA256}  /tmp/s6-overlay-noarch.tar.xz" | sha256sum -c -; \
-    wget -O /tmp/s6-overlay-arch.tar.xz \
+    wget --tries=3 --retry-connrefused --waitretry=5 -O /tmp/s6-overlay-arch.tar.xz \
         "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-${ARCH}.tar.xz"; \
     echo "${ARCH_SHA}  /tmp/s6-overlay-arch.tar.xz" | sha256sum -c -; \
     tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz; \
