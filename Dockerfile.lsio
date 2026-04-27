@@ -8,11 +8,19 @@
 # ---- Stage 1: Build Next.js frontend ----
 FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS frontend-builder
 WORKDIR /app
+# better-sqlite3 needs build tools for native compilation
+RUN apk add --no-cache python3 make g++
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
 COPY frontend/ .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+# Better Auth client uses NEXT_PUBLIC_APP_URL as its baseURL.
+# Empty string → relative URLs → works on any host/port (LSIO, proxy, etc.)
+ENV NEXT_PUBLIC_APP_URL=""
+# During build, Better Auth must not try to connect to a database.
+# The NEXT_PHASE env var is set automatically by Next.js during `next build`,
+# which auth.ts checks to skip secret validation.
 RUN pnpm build
 
 # ---- Stage 2: Build Python backend ----
@@ -120,18 +128,27 @@ ARG S6_OVERLAY_VERSION="3.2.2.0"
 ARG S6_OVERLAY_NOARCH_SHA256="85848f6baab49fb7832a5557644c73c066899ed458dd1601035cf18e7c759f26"
 ARG S6_OVERLAY_AARCH64_SHA256="50a5d4919e688fafc95ce9cf0055a46f74847517bcf08174bac811de234ec7d2"
 ARG S6_OVERLAY_X86_64_SHA256="5a09e2f1878dc5f7f0211dd7bafed3eee1afe4f813e872fff2ab1957f266c7c0"
+# retry_wget: BusyBox wget doesn't support --tries/--retry-connrefused,
+# so we implement a simple shell retry loop (3 attempts, 5s backoff).
 RUN set -eux; \
+    retry_wget() { \
+        local url="$1" dest="$2" attempt=1; \
+        while [ $attempt -le 3 ]; do \
+            if wget -q -O "$dest" "$url"; then return 0; fi; \
+            echo "wget attempt $attempt failed, retrying in 5s..."; \
+            sleep 5; attempt=$((attempt + 1)); \
+        done; \
+        echo "wget failed after 3 attempts: $url"; return 1; \
+    }; \
     ARCH="$(uname -m)"; \
     case "${ARCH}" in \
         x86_64)  ARCH_SHA="${S6_OVERLAY_X86_64_SHA256}" ;; \
         aarch64) ARCH_SHA="${S6_OVERLAY_AARCH64_SHA256}" ;; \
         *)       echo "Unsupported arch: ${ARCH}"; exit 1 ;; \
     esac; \
-    wget --tries=3 --retry-connrefused --waitretry=5 -O /tmp/s6-overlay-noarch.tar.xz \
-        "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz"; \
+    retry_wget "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz" /tmp/s6-overlay-noarch.tar.xz; \
     echo "${S6_OVERLAY_NOARCH_SHA256}  /tmp/s6-overlay-noarch.tar.xz" | sha256sum -c -; \
-    wget --tries=3 --retry-connrefused --waitretry=5 -O /tmp/s6-overlay-arch.tar.xz \
-        "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-${ARCH}.tar.xz"; \
+    retry_wget "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-${ARCH}.tar.xz" /tmp/s6-overlay-arch.tar.xz; \
     echo "${ARCH_SHA}  /tmp/s6-overlay-arch.tar.xz" | sha256sum -c -; \
     tar -C / -Jxpf /tmp/s6-overlay-noarch.tar.xz; \
     tar -C / -Jxpf /tmp/s6-overlay-arch.tar.xz; \
@@ -168,6 +185,8 @@ RUN if [ "${INCLUDE_CLOUDFLARED}" = "true" ]; then \
 RUN apk add --no-cache \
     # PostgreSQL client library (for psycopg2)
     libpq \
+    # C++ runtime for better-sqlite3 native module
+    libstdc++ \
     # Node.js runtime
     nodejs \
     # npm removed — not needed at runtime (Next.js standalone doesn't use it)
@@ -188,6 +207,8 @@ ENV PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
 COPY src/ ./src/
+COPY alembic.ini ./alembic.ini
+COPY migrations/ ./migrations/
 
 # ---- Copy Next.js frontend ----
 COPY --from=frontend-builder /app/.next/standalone /app/frontend/
@@ -232,6 +253,11 @@ ENV RETIRE_DEBUG=false
 ENV RETIRE_DATABASE_URL=sqlite+aiosqlite:////config/db/retirement.db
 # RETIRE_AUTH_MODE set at runtime
 ENV RETIRE_CORS_ORIGINS=http://localhost:4010
+# JWKS: backend verifies Better Auth JWTs via the frontend's JWKS endpoint.
+# In the LSIO container, frontend is on localhost:4010 (internal, HTTP).
+ENV RETIRE_FRONTEND_URL=http://localhost:4010
+ENV RETIRE_ALLOW_INTERNAL_JWKS=true
+ENV RETIRE_ALLOW_INSECURE_JWKS=true
 
 # Frontend
 ENV NODE_ENV=production
@@ -240,8 +266,12 @@ ENV PORT=4010
 ENV HOSTNAME=0.0.0.0
 
 # Better Auth
-# Better Auth URL (set at runtime via .env)
-# ENV BETTER_AUTH_URL — set in docker-compose
+# Server-side Better Auth URL — must match the frontend's listen address.
+# Override at runtime if behind a reverse proxy (e.g., https://retire.example.com).
+ENV BETTER_AUTH_URL=http://localhost:4010
+# DATABASE_URL for Better Auth (frontend) — points to the same SQLite file as the backend.
+# db.ts detects paths starting with / as SQLite mode and uses better-sqlite3.
+ENV DATABASE_URL=/config/db/retirement.db
 # ENV BETTER_AUTH_SECRET — set in docker-compose
 # ENV ADMIN_EMAIL — set in docker-compose
 # ENV ADMIN_PASSWORD — set in docker-compose

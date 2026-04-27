@@ -370,11 +370,33 @@ async def setup_create_admin(
         user_orm.id,
     )
 
-    return {
-        "success": True,
-        "message": "Admin account created successfully.",
-        "userId": user_orm.id,
-    }
+    # Also register the user in Better Auth (frontend auth system) so that
+    # the login page works. Better Auth has its own "user" table.
+    import httpx
+    frontend_url = settings.frontend_url.rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            ba_resp = await client.post(
+                f"{frontend_url}/api/auth/sign-up/email",
+                json={
+                    "email": body.email.lower(),
+                    "password": body.password,
+                    "name": body.name or body.email.split("@")[0],
+                },
+            )
+            if ba_resp.status_code < 300:
+                logger.info("[setup] Better Auth account created for %s", body.email)
+            else:
+                logger.warning(
+                    "[setup] Better Auth sign-up returned %s: %s",
+                    ba_resp.status_code,
+                    ba_resp.text[:200],
+                )
+    except Exception as e:
+        logger.warning("[setup] Better Auth sign-up call failed: %s", e)
+
+    # Auto-login: issue tokens so the frontend can redirect to the dashboard
+    return await auth_service.create_tokens(db, user_orm)
 
 
 # Admin Routes

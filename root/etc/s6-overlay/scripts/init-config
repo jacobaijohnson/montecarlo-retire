@@ -48,7 +48,7 @@ mkdir -p /config/db /config/logs /config/backups
 # Existing databases created before Alembic was introduced must be stamped
 # once with: alembic stamp head
 echo "[init-config] Running database migrations..."
-alembic upgrade head
+cd /app && /opt/venv/bin/alembic upgrade head
 echo "[init-config] Migrations complete."
 
 # Initialize SQLite databases if they don't exist

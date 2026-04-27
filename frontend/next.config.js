@@ -2,6 +2,8 @@
 const nextConfig = {
   output: "standalone",
   reactStrictMode: true,
+  // Native modules that must not be bundled by webpack
+  serverExternalPackages: ["better-sqlite3"],
 
   async redirects() {
     return [

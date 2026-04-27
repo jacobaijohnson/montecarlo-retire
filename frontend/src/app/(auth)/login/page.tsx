@@ -81,7 +81,7 @@ export default function LoginPage() {
             )}
             <div className="space-y-2">
               <label htmlFor="email" className="text-sm font-medium">
-                Email or Username
+                Email
               </label>
               <Input
                 id="email"

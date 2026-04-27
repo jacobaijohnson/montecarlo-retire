@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { jwt, admin } from "better-auth/plugins";
-import { getPool, ensureSettingsTable } from "./db";
+import { getPool, getBetterAuthDb, isSqliteMode, ensureSettingsTable } from "./db";
 import { sendEmail } from "./email";
 import { resetPasswordText, resetPasswordHtml } from "./email-templates";
 
@@ -140,6 +140,20 @@ async function validateAndConsumeInvite(
 let _bootstrapPromise: Promise<void> | null = null;
 
 async function _doBootstrap(): Promise<void> {
+  // Run Better Auth migrations to ensure tables exist (user, session, account, etc.)
+  // This is idempotent — it only creates missing tables/columns.
+  try {
+    const { getMigrations } = await import("better-auth/db/migration");
+    const { toBeCreated, runMigrations } = await getMigrations(auth.options);
+    if (toBeCreated.length > 0) {
+      console.log(`[Auth] Creating Better Auth tables: ${toBeCreated.map(t => t.table).join(", ")}`);
+      await runMigrations();
+      console.log("[Auth] Better Auth migrations complete.");
+    }
+  } catch (e) {
+    console.error("[Auth] Migration failed:", e);
+  }
+
   if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return;
   const pool = getPool();
 
@@ -191,7 +205,7 @@ export function ensureBootstrapped(): Promise<void> {
 // --- Better Auth Instance ---
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
-  database: getPool(),
+  database: isSqliteMode() ? getBetterAuthDb() : getPool(),
   secret: process.env.BETTER_AUTH_SECRET,
 
   emailAndPassword: {
@@ -258,6 +272,20 @@ export const auth = betterAuth({
 
           // Admin always passes all gates
           if (isAdminEmail(email)) {
+            return { data: user };
+          }
+
+          // First-user bypass: allow sign-up when no users exist yet.
+          // This supports the setup wizard flow where ADMIN_EMAIL is not set.
+          try {
+            const pool = getPool();
+            const countResult = await pool.query('SELECT COUNT(*) as cnt FROM "user"');
+            const userCount = Number(countResult.rows[0]?.cnt ?? 0);
+            if (userCount === 0) {
+              return { data: user };
+            }
+          } catch {
+            // Table might not exist yet during migration — allow through
             return { data: user };
           }
 

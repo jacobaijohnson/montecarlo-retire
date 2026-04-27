@@ -206,17 +206,14 @@ class JobQueue:
         now = datetime.now(UTC)
         lock_until = now + timedelta(seconds=self.lock_duration_seconds)
 
-        # Use raw SQL for FOR UPDATE SKIP LOCKED (not all ORMs support this)
-        result = await self.db.execute(
-            text("""
-            UPDATE jobs
-            SET
-                status = :running,
-                started_at = :now,
-                worker_id = :worker_id,
-                locked_until = :lock_until,
-                attempts = attempts + 1
-            WHERE id = (
+        # Detect SQLite vs PostgreSQL to use appropriate locking strategy
+        dialect = self.db.bind.dialect.name if self.db.bind else "sqlite"
+
+        if dialect == "sqlite":
+            # SQLite doesn't support FOR UPDATE SKIP LOCKED or RETURNING.
+            # Use a two-step SELECT + UPDATE with the implicit write lock.
+            select_result = await self.db.execute(
+                text("""
                 SELECT id FROM jobs
                 WHERE queue = :queue
                 AND status IN (:pending, :retry)
@@ -224,28 +221,80 @@ class JobQueue:
                 AND (locked_until IS NULL OR locked_until < :now)
                 ORDER BY priority ASC, scheduled_at ASC
                 LIMIT 1
-                FOR UPDATE SKIP LOCKED
+                """),
+                {
+                    "pending": JobStatus.PENDING.value,
+                    "retry": JobStatus.RETRY.value,
+                    "now": now,
+                    "queue": queue,
+                },
             )
-            RETURNING *
-        """),
-            {
-                "running": JobStatus.RUNNING.value,
-                "pending": JobStatus.PENDING.value,
-                "retry": JobStatus.RETRY.value,
-                "now": now,
-                "worker_id": worker_id or "unknown",
-                "lock_until": lock_until,
-                "queue": queue,
-            },
-        )
+            row = select_result.fetchone()
+            if row is None:
+                return None
 
-        row = result.fetchone()
+            await self.db.execute(
+                text("""
+                UPDATE jobs
+                SET
+                    status = :running,
+                    started_at = :now,
+                    worker_id = :worker_id,
+                    locked_until = :lock_until,
+                    attempts = attempts + 1
+                WHERE id = :job_id
+                """),
+                {
+                    "running": JobStatus.RUNNING.value,
+                    "now": now,
+                    "worker_id": worker_id or "unknown",
+                    "lock_until": lock_until,
+                    "job_id": row.id,
+                },
+            )
+            result_id = row.id
+        else:
+            # PostgreSQL: Use FOR UPDATE SKIP LOCKED for concurrent workers
+            result = await self.db.execute(
+                text("""
+                UPDATE jobs
+                SET
+                    status = :running,
+                    started_at = :now,
+                    worker_id = :worker_id,
+                    locked_until = :lock_until,
+                    attempts = attempts + 1
+                WHERE id = (
+                    SELECT id FROM jobs
+                    WHERE queue = :queue
+                    AND status IN (:pending, :retry)
+                    AND scheduled_at <= :now
+                    AND (locked_until IS NULL OR locked_until < :now)
+                    ORDER BY priority ASC, scheduled_at ASC
+                    LIMIT 1
+                    FOR UPDATE SKIP LOCKED
+                )
+                RETURNING *
+                """),
+                {
+                    "running": JobStatus.RUNNING.value,
+                    "pending": JobStatus.PENDING.value,
+                    "retry": JobStatus.RETRY.value,
+                    "now": now,
+                    "worker_id": worker_id or "unknown",
+                    "lock_until": lock_until,
+                    "queue": queue,
+                },
+            )
+            pg_row = result.fetchone()
+            if pg_row is None:
+                return None
+            result_id = pg_row.id
 
-        if row is None:
+        # Convert to JobORM using the fetched ID
+        job = await self.db.get(JobORM, result_id)
+        if job is None:
             return None
-
-        # Convert row to JobORM
-        job = await self.db.get(JobORM, row.id)
         logger.debug(f"Fetched job {job.id} ({job.job_type}) for worker {worker_id}")
 
         return job
