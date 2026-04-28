@@ -14,7 +14,9 @@ import { adminClient } from "better-auth/client/plugins";
  *   - admin.*: Admin user management (if user has admin role)
  */
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  // When NEXT_PUBLIC_APP_URL is unset/empty, omit baseURL so Better Auth
+  // falls back to window.location.origin (works for any deployment URL).
+  ...(process.env.NEXT_PUBLIC_APP_URL ? { baseURL: process.env.NEXT_PUBLIC_APP_URL } : {}),
 
   plugins: [
     jwtClient({

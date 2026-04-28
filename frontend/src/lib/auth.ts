@@ -265,8 +265,9 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (user) => {
-          // E) Bootstrap admin on first user creation (deferred, memoised)
-          await ensureBootstrapped();
+          // NOTE: ensureBootstrapped() is NOT called here to avoid deadlock.
+          // It is already triggered by the catch-all route module on first
+          // request (see src/app/api/auth/[...all]/route.ts line 26).
 
           const email = (user.email || "").toLowerCase();
 
@@ -371,6 +372,11 @@ export const auth = betterAuth({
 
   trustedOrigins: [
     process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",
+    process.env.BETTER_AUTH_URL || "http://localhost:4010",
+    // Allow any origin — in LSIO mode the container may be accessed via
+    // reverse proxy, custom domain, or arbitrary port mapping.
+    "http://*",
+    "https://*",
   ],
 
   plugins: [
