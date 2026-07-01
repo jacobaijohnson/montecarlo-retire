@@ -31,7 +31,7 @@ dependencies = [
     "cachetools>=5.3,<7",              # TTLCache for rate limiting + LRU cache for simulation results
     "alembic>=1.13,<2",            # Schema migrations (upgrade head in entrypoint)
     "aiosqlite>=0.19,<1",          # Async SQLite driver (self-hosted / tests)
-    "structlog>=23.1,<25",         # Structured logging with JSON and dev renderers
+    "structlog>=23.1,<27",         # Structured logging with JSON and dev renderers
     "prometheus-client>=0.20,<1",  # Prometheus metrics exposition
     "python-jose[cryptography]>=3.3,<4",  # JOSE/JWT for JWKS verification
 ]
