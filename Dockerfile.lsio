@@ -24,7 +24,7 @@ ENV NEXT_PUBLIC_APP_URL=""
 RUN pnpm build
 
 # ---- Stage 2: Build Python backend ----
-FROM python:3.13.13-alpine3.23@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc AS backend-builder
+FROM python:3.14.6-alpine3.23@sha256:b165067c5afc37fa5608a3c05609cc3d51aafd808a30fbfd822ee594fef55ad4 AS backend-builder
 WORKDIR /build
 
 RUN apk add --no-cache \
@@ -103,7 +103,7 @@ RUN cd /opt/venv/lib/python3.13/site-packages && \
     echo "Tier 1d: Removed numpy test .so, watchfiles, websockets, plotly, narwhals"
 
 # ---- Stage 3: Production runtime ----
-FROM python:3.13.13-alpine3.23@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
+FROM python:3.14.6-alpine3.23@sha256:b165067c5afc37fa5608a3c05609cc3d51aafd808a30fbfd822ee594fef55ad4
 
 # Use busybox ash with pipefail so pipes in RUN fail correctly (DL4006)
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
