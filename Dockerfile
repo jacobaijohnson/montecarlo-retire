@@ -5,7 +5,7 @@
 # ============================================================================
 # BUILD STAGE (Common)
 # ============================================================================
-FROM python:3.13.13-slim@sha256:d2462a6bed37b4fc6cabecf5a2132ae70df772fe03c7393c4d98a0c2fb48aa2e AS builder
+FROM python:3.14.6-slim@sha256:b877e50bd90de10af8d82c57a022fc2e0dc731c5320d762a27986facfc3355c1 AS builder
 
 WORKDIR /build
 
@@ -46,7 +46,7 @@ RUN uv pip install ".[ai]"
 # DEVELOPMENT STAGE
 # Full development environment with dev tools
 # ============================================================================
-FROM python:3.13.13-slim@sha256:d2462a6bed37b4fc6cabecf5a2132ae70df772fe03c7393c4d98a0c2fb48aa2e AS development
+FROM python:3.14.6-slim@sha256:b877e50bd90de10af8d82c57a022fc2e0dc731c5320d762a27986facfc3355c1 AS development
 
 WORKDIR /app
 
@@ -87,7 +87,7 @@ CMD ["uvicorn", "retire.main:app", "--host", "0.0.0.0", "--port", "8000", "--rel
 # PRODUCTION STAGE
 # Minimal production image
 # ============================================================================
-FROM python:3.13.13-slim@sha256:d2462a6bed37b4fc6cabecf5a2132ae70df772fe03c7393c4d98a0c2fb48aa2e AS production
+FROM python:3.14.6-slim@sha256:b877e50bd90de10af8d82c57a022fc2e0dc731c5320d762a27986facfc3355c1 AS production
 
 WORKDIR /app
 
